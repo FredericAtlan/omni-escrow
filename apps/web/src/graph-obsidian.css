@@ -197,8 +197,10 @@
 /* Where the flow is: the node reached by the latest step carries a turning halo (a bright arc running around a thin
    ring) until the next step. The ring is a mask on .node-halo; the arc is its ::before, turned by transform only.
    Reduced motion: still ring. */
-.graph .node.is-here { isolation: isolate; }
-.graph .node-halo {
+.graph .node.is-here, .step-row.is-current { isolation: isolate; }
+/* Same halo on the current row of the steps panel, so the graph and the steps move together. */
+.step-row.is-current { position: relative; }
+.graph .node-halo, .step-row .step-halo {
   position: absolute;
   inset: -8px;
   z-index: -1;
@@ -211,7 +213,7 @@
   mask: linear-gradient(black 0 0) content-box exclude, linear-gradient(black 0 0);
   pointer-events: none;
 }
-.graph .node-halo::before {
+.graph .node-halo::before, .step-row .step-halo::before {
   content: '';
   position: absolute;
   inset: -60%;
@@ -219,6 +221,7 @@
   animation: node-halo-turn 2.2s linear infinite;
 }
 @keyframes node-halo-turn { to { transform: rotate(360deg); } }
+.step-row .step-halo { inset: -3px; border-radius: calc(var(--oe-radius-sm) + 3px); }
 @media (prefers-reduced-motion: reduce) {
-  .graph .node-halo::before { animation: none; background: var(--oe-accent); }
+  .graph .node-halo::before, .step-row .step-halo::before { animation: none; background: var(--oe-accent); }
 }

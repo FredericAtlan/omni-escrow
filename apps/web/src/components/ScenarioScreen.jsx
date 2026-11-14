@@ -25,14 +25,14 @@ import { freshNotifications, notifyBrowser } from '../logic/browser-notify.js';
 import NotifyToggle from './NotifyToggle.jsx';
 import {
   captionFor, firstUnsettled, liveCurrent, liveRunPlan, liveSettled, RUN_STATUS, SCENARIO_STEP_MS, settledCount, simSchedule,
-  stepAnimation, stepMarks, statusText,
+  playingRow, stepAnimation, stepMarks, statusText, withPlaying,
 } from '../logic/scenario-run.js';
 import { dataModeOf, initialView, LEVELS, openingLevel, stepViewRows, viewReducer } from '../logic/scenario-view.js';
 import { createLiveSource, DEFAULT_INTERVAL_MS, liveObservations } from '../logic/sources/live-source.js';
 import { simulateScenario } from '../logic/sources/sim-source.js';
 import { chapterTimeline, createLiveWatchdog, liveHoldMs, resumeSchedule } from '../logic/tour.js';
 import { walletRunPlan, walletScriptFor } from '../logic/wallet-scripts.js';
-import { autoPane, nextStepKey, walletNeedsYou } from '../logic/compact-pane.js';
+import { autoPane, nextStepKey, walletHereNode, walletNeedsYou, withHere } from '../logic/compact-pane.js';
 import { useWalletRun } from '../hooks/useWalletRun.js';
 
 const clock = () => performance.now();
@@ -369,7 +369,12 @@ export default function ScenarioScreen({
   }), [scenario, inWallet, dataMode, rows, simStatus, liveStatus, wallet.closed, wallet.ended, wallet.reached, wallet.raceLost, wallet.run.toppedUp, walletScript]);
   const current = dataMode === 'live' ? (live.ran ? liveCurrent(rows) : -1) : sim.revealed - 1;
   const captionStatus = dataMode === 'live' && live.ran && status === RUN_STATUS.IDLE ? RUN_STATUS.RUNNING : status;
-  const marks = stepMarks(rows, { mode: dataMode, status, revealed: sim.revealed });
+  // Your wallet: the run is under way from the first action, before any event is indexed (first unsettled step current).
+  const markStatus = inWallet && !wallet.closed && status === RUN_STATUS.IDLE && wallet.step !== null ? RUN_STATUS.RUNNING : status;
+  const baseMarks = stepMarks(rows, { mode: dataMode, status: markStatus, revealed: sim.revealed });
+  // Real run and Your wallet: while the graph plays the events, the current row is the one being played.
+  const playing = dataMode === 'live' ? playingRow(rows, graph) : -1;
+  const marks = withPlaying(baseMarks, playing);
   const notifications = useMemo(() => (dataMode === 'live'
     ? notificationsByStep(scenario.steps, live.observations)
     : notificationsByStep(scenario.steps.slice(0, sim.revealed), sim.observations, { simulated: true })),
@@ -444,6 +449,10 @@ export default function ScenarioScreen({
   // wallet opens the Wallet pane; once only Reactive is left to act (or the run is over), back to the Graph.
   const walletNow = { step: inWallet ? wallet.step : null, closed: Boolean(wallet.closed), busy: wallet.busy };
   const needsYou = inWallet && walletNeedsYou(walletNow);
+  // Your wallet: while the next action is the visitor's, the turning halo sits on the node it lands on (the graph only
+  // moves once the subgraph has indexed the transaction).
+  const youHere = inWallet ? walletHereNode(walletNow) : null;
+  const graphNodes = useMemo(() => withHere(graph.nodes, youHere), [graph.nodes, youHere]);
   const walletPrev = useRef(null);
   useEffect(() => {
     if (!inWallet) { walletPrev.current = null; return; }
@@ -611,7 +620,7 @@ export default function ScenarioScreen({
             escrow={dataMode === 'live' ? data : null}
           />
           <ResultBanner verdict={verdict} scenarioId={scenario.id} mode={inWallet ? 'wallet' : dataMode === 'live' ? 'live' : 'simulate'} next={!inTour && onNavigate ? nextScenario : null} onNext={onNavigate} />
-          <CockpitGraph nodes={graph.nodes} edges={graph.edges} fitKey={fitKey} />
+          <CockpitGraph nodes={graphNodes} edges={graph.edges} fitKey={fitKey} />
           <div className="caption-bar hud-recorder" role="group" aria-label={t('hud.recorder.aria')}>
             <span className={`hud-rec is-${status}`}>{t(REC_KEY[status] ?? REC_KEY.idle)}</span>
             <p className="caption" aria-live="polite">{caption}</p>

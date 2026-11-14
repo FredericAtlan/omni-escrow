@@ -100,6 +100,7 @@ function StepsLevel({
                   className={`step-row is-${marks[i]} status-${row.status ?? 'neutral'}${row.step.type === STEP_TYPES.REJECTED ? ' is-rejected' : ''}${open ? ' is-open' : ''}`}
                   aria-current={marks[i] === 'current' ? 'step' : undefined}
                 >
+                  {marks[i] === 'current' && <span className="step-halo" aria-hidden="true" />}
                   <span className="step-mark" title={t(mark.key)}><Icon name={mark.icon} size={14} /></span>
                   <span className="step-main">
                     <span className="step-label">{scenarioSentence(row.step.labelKey, { mode, escrow: proofProps?.data ?? null })}</span>

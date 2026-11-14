@@ -94,6 +94,31 @@ export function stepMarks(rows, { mode, status, revealed }) {
   });
 }
 
+/**
+ * Live (Real run, Your wallet): index of the row whose event the graph is playing now (latest started animation of
+ * logic/cockpit-reducer.js, matched by event name and transaction), or -1 when nothing plays. The subgraph returns a
+ * whole history at once while the graph plays it step by step: the steps panel follows the graph, not the fetch.
+ */
+export function playingRow(rows, { activeAnimations = [], now = 0, log = [] } = {}) {
+  let latest = null;
+  for (const a of activeAnimations) {
+    if (a.eventId !== null && a.eventId !== undefined && a.startedAt <= now && (latest === null || a.startedAt >= latest.startedAt)) latest = a;
+  }
+  if (latest === null) return -1;
+  const ev = log.find((e) => e.id === latest.eventId);
+  if (!ev) return -1;
+  const tx = ev.txHash ? String(ev.txHash).toLowerCase() : null;
+  const same = (r) => r.actualObs && r.actualObs.event === ev.name;
+  const byTx = tx === null ? -1 : rows.findIndex((r) => same(r) && String(r.actualObs.txHash ?? '').toLowerCase() === tx);
+  return byTx >= 0 ? byTx : rows.findIndex(same);
+}
+
+/** Marks with the played row as 'current' and the rows after it back to 'next' until the graph reaches them. */
+export function withPlaying(marks, index) {
+  if (index < 0) return marks;
+  return marks.map((m, i) => (i === index ? 'current' : i > index ? 'next' : m === 'current' ? 'done' : m));
+}
+
 const isSettled = (r) => r.status !== COMPARISON.PENDING && r.status !== COMPARISON.NOT_RUN;
 
 /** True when every step of a Live run is settled (Matched, Diverged or Not indexed): the run is done. */

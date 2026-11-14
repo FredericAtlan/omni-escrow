@@ -167,7 +167,7 @@ test('CockpitGraph.jsx: ResizeObserver on the panel, re-framing by computeFit on
   // The scenario screen re-frames on every Play; the "Play the demo" tour replays this screen (S1 then S2).
   const screen = read(...WEB_SRC, 'components', 'ScenarioScreen.jsx');
   assert.match(screen, /setFitKey\(\(k\) => k \+ 1\)/);
-  assert.match(screen, /<CockpitGraph nodes=\{graph\.nodes\} edges=\{graph\.edges\} fitKey=\{fitKey\} \/>/);
+  assert.match(screen, /<CockpitGraph nodes=\{graphNodes\} edges=\{graph\.edges\} fitKey=\{fitKey\} \/>/);
 });
 
 test('tour: each chapter (S1 then S2) and each Replay re-trigger the framing, in Live as in Simulate', () => {

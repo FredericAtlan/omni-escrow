@@ -1,4 +1,4 @@
-import { WAIT_ACTIONS } from './wallet-scripts.js';
+import { WAIT_ACTIONS, WALLET_ACTIONS as A } from './wallet-scripts.js';
 
 /**
  * Compact screens (Graph | Steps | Wallet, one pane at a time): which pane the run should show by itself.
@@ -21,4 +21,27 @@ export function nextStepKey(step) {
   if (step === 'connect') return 'wallet.connect';
   if (step === 'switch') return 'wallet.switch';
   return `wallet.step.${step}`;
+}
+
+/**
+ * Graph node where the visitor's next wallet action lands (logic/graph-model.js node ids): the DAO approves, locks,
+ * extends or refunds; the proof goes to ProofVerifier; the fallback is claimed on DAOEscrow; the faucet and the top-up
+ * feed the Reactive contract. Wait actions (Reactive acts, nothing to click) → null: the graph's own halo stays.
+ */
+const ACTION_NODE = Object.freeze({
+  [A.APPROVE]: 'dao', [A.LOCK]: 'dao', [A.EXTEND]: 'dao', [A.REFUND]: 'dao', [A.REAPPROVE]: 'dao', [A.RELOCK]: 'dao', [A.BATCH]: 'dao',
+  [A.SIGN]: 'verifier', [A.SUBMIT]: 'verifier', [A.FORGE]: 'verifier', [A.LATE]: 'verifier', [A.RECORD]: 'verifier',
+  [A.CLAIM]: 'escrow', [A.RESYNC]: 'escrow',
+  [A.FAUCET]: 'reactive', [A.TOPUP]: 'reactive',
+});
+
+export function walletHereNode(now) {
+  // While the transaction is mined the halo stays where the action lands.
+  return walletNeedsYou({ ...now, busy: null }) ? ACTION_NODE[now.step] ?? null : null;
+}
+
+/** Nodes with the turning halo moved to `here` (references kept for the nodes that do not change). */
+export function withHere(nodes, here) {
+  if (here === null) return nodes;
+  return nodes.map((n) => (Boolean(n.data.here) === (n.id === here) ? n : { ...n, data: { ...n.data, here: n.id === here } }));
 }

@@ -110,6 +110,19 @@ export const EVENT_TO_EDGES = Object.freeze({
   FundsRefunded: Object.freeze(['escrow-dao']),
 });
 
+/**
+ * Node where the turning halo lands after an event, when it is not the target of its last edge: the DAO extends the
+ * deadline itself (the edge only shows that the proof window reopens).
+ */
+export const EVENT_HERE = Object.freeze({ DeadlineExtended: 'dao' });
+
+/** Node where the halo lands on a step with no on-chain event: the deadline alert reaches the DAO; E4's gas story is the Reactive contract's. */
+export const STEP_HERE = Object.freeze({
+  'E3.alert': 'dao', 'E4.alert': 'dao',
+  // E4: the Reactive contract runs out of gas, stalls, then is topped up.
+  'E4.debt': 'reactive', 'E4.stalled': 'reactive', 'E4.topup': 'reactive',
+});
+
 /** Edge that pulses once in --oe-danger for an 'Attempt rejected' step: DAO → ProofVerifier. */
 export const REJECTED_ATTEMPT_EDGE = 'dao-verifier';
 

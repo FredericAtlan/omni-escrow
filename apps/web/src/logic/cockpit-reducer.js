@@ -1,12 +1,12 @@
 // Pure reducer of the cockpit graph: (state, action) → state.
-// Actions: { type:'event', event, now? } | { type:'attempt', escrowId?, now? } | { type:'mode', mode }
+// Actions: { type:'event', event, now? } | { type:'attempt', escrowId?, now? } | { type:'here', node, now? } | { type:'mode', mode }
 //        | { type:'tick', now } | { type:'reset' }.
 // Referential stability: an action with no effect returns the same state; a 'tick' that does not change the set
 // of active edges returns the same state.nodes / state.edges (no XYFlow re-render).
 import { DEFAULT_DURATION, isRunning, prune } from './animation.js';
 import { applyTarget, toState } from './escrow-states.js';
 import {
-  EVENT_TO_EDGES, EVENT_TO_STATE, initialEdges, initialNodes, isAnimatedEvent, REJECTED_ATTEMPT_EDGE,
+  EVENT_HERE, EVENT_TO_EDGES, EVENT_TO_STATE, initialEdges, initialNodes, isAnimatedEvent, REJECTED_ATTEMPT_EDGE,
 } from './graph-model.js';
 import { edgeValue, mergeFacts, nodeRows, sameRows } from './node-facts.js';
 
@@ -85,7 +85,8 @@ export function deriveNodes(nodes, edges, focusId, escrows, here = null) {
 
 /**
  * Node where the flow is: target of the latest animation already started at `now` (queued ones do not count yet);
- * otherwise the previous one (animations are pruned once over, the halo stays until the next step).
+ * otherwise the previous one (animations are pruned once over, the halo stays until the next step). An animation may
+ * name its own node (`here`: EVENT_HERE, or a 'here' action with no edge).
  */
 export function hereOf(edges, animations, now, previous = null) {
   let latest = null;
@@ -93,7 +94,7 @@ export function hereOf(edges, animations, now, previous = null) {
     if (a.startedAt <= now && (latest === null || a.startedAt >= latest.startedAt)) latest = a;
   }
   if (latest === null) return previous;
-  return edges.find((e) => e.id === latest.edgeId)?.target ?? previous;
+  return latest.here ?? edges.find((e) => e.id === latest.edgeId)?.target ?? previous;
 }
 
 function withDerived(state, patch) {
@@ -129,11 +130,13 @@ function applyEvent(state, event, now) {
   // Events received together (one Live poll) play one after another, never on top of each other.
   const pending = prune(state.activeAnimations, now);
   const start = pending.reduce((end, a) => Math.max(end, a.startedAt + a.duration), now);
-  const added = EVENT_TO_EDGES[event.name].map((edgeId, i) => ({
+  const edgeIds = EVENT_TO_EDGES[event.name];
+  const added = edgeIds.map((edgeId, i) => ({
     edgeId,
     startedAt: start + i * DEFAULT_DURATION,
     duration: DEFAULT_DURATION,
     eventId: event.id ?? null,
+    ...(i === edgeIds.length - 1 && EVENT_HERE[event.name] ? { here: EVENT_HERE[event.name] } : {}),
   }));
   const activeAnimations = [...pending, ...added];
   return withDerived(state, { now, log, escrows, activeAnimations, focusId: escrowId });
@@ -146,6 +149,18 @@ function applyEvent(state, event, now) {
 function applyAttempt(state, now) {
   const anim = { edgeId: REJECTED_ATTEMPT_EDGE, startedAt: now, duration: DEFAULT_DURATION, eventId: null, rejected: true };
   return withDerived(state, { now, activeAnimations: [...prune(state.activeAnimations, now), anim] });
+}
+
+/**
+ * Step with no on-chain event (e.g. the deadline alert): the halo moves to `node` once the animations already queued
+ * are over. No edge, no state change.
+ */
+function applyHere(state, node, now) {
+  if (!state.nodes.some((n) => n.id === node)) return state;
+  const pending = prune(state.activeAnimations, now);
+  const start = pending.reduce((end, a) => Math.max(end, a.startedAt + a.duration), now);
+  const marker = { edgeId: null, startedAt: start, duration: 1, eventId: null, here: node };
+  return withDerived(state, { now, activeAnimations: [...pending, marker] });
 }
 
 function applyTick(state, now) {
@@ -166,6 +181,8 @@ export function reducer(state, action) {
       return applyEvent(state, action.event, Number.isFinite(action.now) ? action.now : state.now);
     case 'attempt':
       return applyAttempt(state, Number.isFinite(action.now) ? action.now : state.now);
+    case 'here':
+      return applyHere(state, action.node, Number.isFinite(action.now) ? action.now : state.now);
     case 'tick':
       return applyTick(state, action.now);
     case 'mode':

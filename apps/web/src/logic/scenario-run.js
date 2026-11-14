@@ -6,6 +6,7 @@ import { t } from '../copy/en.js';
 import { DEFAULT_DURATION } from './animation.js';
 import { COMPARISON } from './comparison.js';
 import { resolveLiveEscrow, scenarioSentence } from './live-scenarios.js';
+import { STEP_HERE } from './graph-model.js';
 import { chapterOf, STEP_TYPES } from './scenarios.js';
 import { observationEvent } from './sources/sim-source.js';
 
@@ -31,12 +32,14 @@ export const RUN_STATUS = Object.freeze({ IDLE: 'idle', RUNNING: 'running', DONE
 
 /**
  * Graph action of a step (cockpit-reducer.js): the event of a transition, a single --oe-danger pulse for a rejected
- * attempt (no event, the escrow badge stays as it is), nothing for a wait or a skipped callback.
- * @returns {{type:'event', event:object} | {type:'attempt'} | null}
+ * attempt (no event, the escrow badge stays as it is), the halo moved to a node for a step listed in STEP_HERE (the
+ * deadline alert reaches the DAO), nothing for another wait or a skipped callback.
+ * @returns {{type:'event', event:object} | {type:'attempt'} | {type:'here', node:string} | null}
  */
 export function stepAnimation(step, obs) {
   if (!step) return null;
   if (step.type === STEP_TYPES.REJECTED) return obs ? { type: 'attempt' } : null;
+  if (STEP_HERE[step.id]) return { type: 'here', node: STEP_HERE[step.id] };
   const event = observationEvent(obs);
   return event ? { type: 'event', event } : null;
 }

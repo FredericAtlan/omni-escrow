@@ -38,7 +38,7 @@ test('fake secret in a tracked file at the root: detected, CLI exit code 1, valu
 test('rules: PEM, SECRET/API_KEY/TOKEN variables, sponsor key; no obvious false positive', () => withRepo((root) => {
   write(root, 'deploy/key.pem', `${fakePemHeader()}\nabc\n`);
   write(root, 'conf.yml', `api_key: ${fakeHexKey()}\nclient_secret = '${fakeHexKey()}'\nGITHUB_TOKEN=${fakeHexKey()}\n`);
-  write(root, 'deploy.env', `GRAPH_DEPLOY_KEY=${fakeToken()}\nREACTIVE_RPC_URL=\nPUSH_ENV= # to fill in\n`);
+  write(root, 'deploy.env', `GRAPH_DEPLOY_KEY=${fakeToken()}\nREACTIVE_RPC_URL=\nPUSH_ENV= # to fill in\nPUSH_ENV=<staging_or_prod>\nPUSH_ENV=<${fakeToken()}> extra\n`);
   write(root, 'config/env.example', `GRAPH_DEPLOY_KEY=${fakeToken()}\n`);
   write(root, 'notes.md', `TX_HASH=${fakeHexKey()}\nUSDC_ADDRESS_DOC=see docs\n`);
   git(root, ['add', '-A']);
@@ -48,6 +48,7 @@ test('rules: PEM, SECRET/API_KEY/TOKEN variables, sponsor key; no obvious false 
     'conf.yml:2 hex-private-key',
     'conf.yml:3 hex-private-key',
     'deploy.env:1 sponsor-env-assignment',
+    'deploy.env:5 sponsor-env-assignment',
     'deploy/key.pem:1 pem-private-key',
   ]);
 }));

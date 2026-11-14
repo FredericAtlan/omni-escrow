@@ -199,15 +199,8 @@ test('existing secret scan (rules and baseline of scripts/check-repo.mjs): no de
       .filter((f) => !(f.rule === 'sponsor-env-assignment' && TEMPLATE.test(lines[f.line - 1].trim())));
     assert.deepEqual(found, [], `${rel}: secret scan detection`);
   }
-  // Tracked files: the only tolerated detections are the `export NAME=<...>` templates of the runbook live loop
-  // (locked by tests/runbook-live-loop.test.mjs); none targets a private key or a demo file.
-  const tracked = scanSecrets({ cwd: ROOT });
-  for (const f of tracked) {
-    assert.equal(f.rule, 'sponsor-env-assignment', `${f.file}:${f.line} ${f.rule}`);
-    assert.equal(f.file, 'docs/RUNBOOK.md', `${f.file}:${f.line}`);
-    const line = read('docs', 'RUNBOOK.md').split('\n')[f.line - 1];
-    assert.match(line.trim(), /^export [A-Z_]+=<[^>]+>$/, `template expected, not a value: line ${f.line}`);
-  }
+  // Tracked files: no detection at all (the `export NAME=<...>` templates of the runbook live loop are placeholders).
+  assert.deepEqual(scanSecrets({ cwd: ROOT }).map((f) => `${f.file}:${f.line} ${f.rule}`), []);
 });
 
 // ---------- docs/DEMO.md ----------

@@ -130,7 +130,8 @@ export const RULES = [
     },
   },
   {
-    // Non-empty assignment of a key declared in sponsors.json, except in the config/env.example template.
+    // Non-empty assignment of a key declared in sponsors.json, except in the config/env.example template and except a
+    // value that is entirely a <PLACEHOLDER>.
     id: 'sponsor-env-assignment',
     appliesTo: (file) => file !== ENV_TEMPLATE_PATH,
     find(line, ctx) {
@@ -139,6 +140,8 @@ export const RULES = [
       let v = m[2].trim();
       if (v === '' || v.startsWith('#')) return [];
       v = v.replace(/^(["'])(.*)\1$/, '$2').trim();
+      // A value that is entirely a <PLACEHOLDER> is a template to fill in, not a secret.
+      if (/^<[^<>\s]+>$/.test(v)) return [];
       return v === '' ? [] : [line.trim()];
     },
   },

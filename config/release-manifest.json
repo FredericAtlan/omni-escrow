@@ -1,0 +1,4 @@
+{
+  "_comment": "Paths excluded from the public export (scripts/opsec/export-release-tree.mjs), editable by the maintainer before publication. Exact relative path; a path ending with \"/\" excludes the whole folder; no wildcards. Everything else in the tree tracked at HEAD is published after the scans.",
+  "exclude": []
+}

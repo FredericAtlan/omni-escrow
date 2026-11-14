@@ -1,0 +1,23 @@
+{
+  "purpose": "Dedicated E4 stack (reactive contract out of funds): funded with 0.2 lREACT at deployment, it runs dry after a few CRON ticks; a top-up (lREACT) then coverDebt restarts it and the CRON catches up on the late refunds. A visitor who tops up only the debt plus a small margin leaves the contract to run dry again for the next visitor.",
+  "originChainId": 11155111,
+  "reactiveChainId": 5318007,
+  "deployedAt": "2026-11-14T08:27:01Z",
+  "sepoliaDeployer": "0x911f2f7457cA964C3903332539B44D6734C468b2",
+  "lasnaDeployer": "0x911f2f7457cA964C3903332539B44D6734C468b2",
+  "proofVerifier": "0x4036F630B2d4A477b470798E81C69a166A8B0AE9",
+  "proofVerifierStartBlock": "12131903",
+  "daoEscrow": "0x7a34Dd9568FA708Fc465501cA7Adbd98E5eFEafe",
+  "escrowStartBlock": "12131904",
+  "reactiveContract": "0xf49e2017ac86AA9Ef3E59F3B5946Ba06211bb293",
+  "usdc": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+  "callbackProxy": "0xAa14d9Cd0f788Ca23d11805986C1d8bd035D23b4",
+  "reactiveCron": "100",
+  "reactiveFundingWei": "200000000000000000",
+  "fallbackDelay": "300",
+  "callbackDeposit": {
+    "amountWei": "20000000000000000",
+    "tx": "0x7a93a3b37abc6ea627bb29b37f6684c82352c51cf7d40a70ff76166e84f541df"
+  },
+  "setFallbackDelayTx": "0x04ad21024ee9e89e4793119bae61de5d18d0d70f36a2ddd438bb30739cf0ad27"
+}

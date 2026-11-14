@@ -1,0 +1,12 @@
+{
+  "description": "Scenario S5 (Manual refund), SIMULATED events. The DAO locks with a deadline at lock + 600 s (EscrowTermsSet); no proof is submitted; the deadline passes; the DAO that locked calls refund(escrowId) itself, without waiting for the CRON (FundsRefunded to that same DAO, state 3 = REFUNDED). A refunded escrow can never be released. Same event shape as local-sim.json; fictitious, traceable addresses and hashes; timestamps in November 2026.",
+  "source": "apps/web/src/logic/scenarios.js (S5) and packages/contracts/src/DAOEscrow.sol (refund)",
+  "simulated": true,
+  "scenario": "S5",
+  "events": [
+    { "contract": "ProofVerifier", "event": "MilestoneRegistered", "args": { "escrowId": "1", "signer": "0x000000000000000000000000000000000000519a" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000a5501", "blockNumber": 100, "logIndex": 0, "timestamp": 1794520000 },
+    { "contract": "DAOEscrow", "event": "FundsLocked", "args": { "escrowId": "1", "dao": "0x000000000000000000000000000000000000da0a", "beneficiary": "0x000000000000000000000000000000000000be01", "amount": "50000000000" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000a5501", "blockNumber": 100, "logIndex": 1, "timestamp": 1794520000 },
+    { "contract": "DAOEscrow", "event": "EscrowTermsSet", "args": { "escrowId": "1", "signer": "0x000000000000000000000000000000000000519a", "deadline": "1794520600" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000a5501", "blockNumber": 100, "logIndex": 2, "timestamp": 1794520000 },
+    { "contract": "DAOEscrow", "event": "FundsRefunded", "args": { "escrowId": "1", "dao": "0x000000000000000000000000000000000000da0a", "amount": "50000000000" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000f5501", "blockNumber": 160, "logIndex": 0, "timestamp": 1794520720 }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "originChainId": 11155111,
+  "reactiveChainId": 5318007,
+  "deployedAt": "2026-11-13T23:40:27Z",
+  "sepoliaDeployer": "0x911f2f7457cA964C3903332539B44D6734C468b2",
+  "lasnaDeployer": "0x911f2f7457cA964C3903332539B44D6734C468b2",
+  "proofVerifier": "0x0028c8080B41F2d3C1a3E2CF1335562EbD88fe09",
+  "proofVerifierStartBlock": "12129285",
+  "daoEscrow": "0x0EEF3f896A86325dB2c264b4Df0F99F7Ca0C4c32",
+  "escrowStartBlock": "12129286",
+  "reactiveContract": "0x96d2177BDd20dA0fF7987920a698004fD373Bce5",
+  "usdc": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+  "callbackProxy": "0xAa14d9Cd0f788Ca23d11805986C1d8bd035D23b4",
+  "reactiveCron": "100",
+  "reactiveFundingWei": "1000000000000000000",
+  "fallbackDelay": "300",
+  "callbackDeposit": {
+    "amountWei": "20000000000000000",
+    "tx": "0xc3ee1ac9b7f4f1b0549e01799560b43113a091c49ecf583681464b67e6cf22c7"
+  },
+  "setFallbackDelayTx": "0x68721361e1b6a9b0385db8a4a3ba5aac9f6b7f1158e1caa64b9e75ecd029a18c"
+}

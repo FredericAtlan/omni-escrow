@@ -1,0 +1,28 @@
+{
+  "name": "reactive-omni-buildathon",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reactive Omni-Escrow: proof-released DAO treasury escrow (monorepo).",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "check:repo": "node scripts/check-repo.mjs",
+    "scan:secrets": "node scripts/check-repo.mjs --secrets-only",
+    "checklist": "node scripts/generate-checklist.mjs",
+    "checklist:check": "node scripts/generate-checklist.mjs --check",
+    "forge-std:check": "node scripts/setup-forge-std.mjs",
+    "opsec:scan": "node scripts/opsec/secret-scan.mjs",
+    "opsec:lexical": "node scripts/opsec/lexical-audit.mjs",
+    "opsec:clean-clone": "node scripts/opsec/clean-clone-check.mjs",
+    "opsec:export": "node scripts/opsec/export-release-tree.mjs",
+    "opsec:airlock": "node scripts/opsec/airlock.mjs"
+  }
+}

@@ -1,0 +1,81 @@
+# Single source of the schema: read by graph codegen/build (real subgraph) and by mock/server.mjs (simulation).
+
+"Escrow states: LOCKED → VERIFIED → RELEASED, LOCKED → RELEASED, or LOCKED → REFUNDED."
+enum EscrowStatus {
+  LOCKED
+  VERIFIED
+  RELEASED
+  REFUNDED
+}
+
+"Release path: Reactive callback (FundsReleased) or the beneficiary's fallback claim (FallbackClaimed)."
+enum ReleasePath {
+  REACTIVE
+  FALLBACK
+}
+
+type Escrow @entity(immutable: false) {
+  "escrowId in decimal (dedicated stack: offset, 1,000,000 + id for E1, 2,000,000 + id for E4)"
+  id: ID!
+  escrowId: BigInt!
+  "Dedicated stack (e1, e4); absent on the main stack"
+  stack: String
+  dao: Bytes
+  beneficiary: Bytes
+  amount: BigInt
+  signer: Bytes
+  deadline: BigInt
+  status: EscrowStatus!
+  proofHash: Bytes
+  lockTxHash: Bytes
+  proofTxHash: Bytes
+  releaseTxHash: Bytes
+  refundTxHash: Bytes
+  lockedAt: BigInt
+  verifiedAt: BigInt
+  closedAt: BigInt
+  updatedAtBlock: BigInt!
+  "Transaction that moved the escrow to VERIFIED (EscrowVerified, otherwise MilestoneVerified)"
+  verifyTxHash: Bytes
+  "Earliest time of the fallback claim (the contract's claimableAt(escrowId) at the EscrowVerified block)"
+  claimableAt: BigInt
+  releasePath: ReleasePath
+  "Amount actually released (FundsReleased / FallbackClaimed)"
+  releasedAmount: BigInt
+  callbackSkippedCount: BigInt!
+  deadlineExtensionCount: BigInt!
+  "Re-announcements to the reactive contract (EscrowResynced, v2 contracts): count, last time and last transaction"
+  resyncCount: BigInt
+  lastResyncAt: BigInt
+  resyncTxHash: Bytes
+  deadlineExtensions: [DeadlineExtension!]! @derivedFrom(field: "escrow")
+  callbackSkips: [CallbackSkip!]! @derivedFrom(field: "escrow")
+}
+
+"Deadline extension (DeadlineExtended)"
+type DeadlineExtension @entity(immutable: true) {
+  "txHash-logIndex"
+  id: ID!
+  escrow: Escrow!
+  oldDeadline: BigInt!
+  newDeadline: BigInt!
+  txHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+"Callback skipped by the escrow (CallbackSkipped): escrow already final, deadline not reached…"
+type CallbackSkip @entity(immutable: true) {
+  "txHash-logIndex"
+  id: ID!
+  escrow: Escrow!
+  "bytes4 selector of the callback function (releaseFunds or refundExpired)"
+  action: Bytes!
+  "ABI state code at callback time (0 none, 1 LOCKED, 2 RELEASED, 3 REFUNDED, 4 VERIFIED)"
+  stateCode: Int!
+  txHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}

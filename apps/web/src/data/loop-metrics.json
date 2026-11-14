@@ -1,0 +1,17 @@
+{
+  "generatedAt": "2026-11-14T17:11:57.119Z",
+  "escrows": 176,
+  "release": {
+    "n": 16,
+    "median": 12,
+    "p90": 24
+  },
+  "refunds": {
+    "cron": 151,
+    "total": 155
+  },
+  "forged": {
+    "rejected": 3,
+    "attempts": 3
+  }
+}

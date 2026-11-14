@@ -1,0 +1,23 @@
+{
+  "purpose": "Dedicated E1 stack (Reactive down): reactive contract never funded, it does not react; the beneficiary is paid through the fallback (recordVerification then claimFallback) after fallbackDelay.",
+  "originChainId": 11155111,
+  "reactiveChainId": 5318007,
+  "deployedAt": "2026-11-14T08:24:56Z",
+  "sepoliaDeployer": "0x911f2f7457cA964C3903332539B44D6734C468b2",
+  "lasnaDeployer": "0x911f2f7457cA964C3903332539B44D6734C468b2",
+  "proofVerifier": "0x63079e9Ef0fb3F51dc8F5AC6D0F570d9258c05Cd",
+  "proofVerifierStartBlock": "12131896",
+  "daoEscrow": "0x8C6017e0f56c15F40362feB3e292B7F02438119A",
+  "escrowStartBlock": "12131897",
+  "reactiveContract": "0x3e78d91c042E9B08E726E8069F9F05099f5Efe9A",
+  "usdc": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+  "callbackProxy": "0xAa14d9Cd0f788Ca23d11805986C1d8bd035D23b4",
+  "reactiveCron": "100",
+  "reactiveFundingWei": "0",
+  "fallbackDelay": "300",
+  "callbackDeposit": {
+    "amountWei": "2000000000000000",
+    "tx": "0xc3a40941a1c8d95b47cc6c44a1788bc621f6d7d3289687b7d8abab6c537bc6d3"
+  },
+  "setFallbackDelayTx": "0x0a5cf2ba841177366f78e33a9b520b94e76af7780e74d86d7b42947fcaaa3e0f"
+}

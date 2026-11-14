@@ -1,0 +1,15 @@
+{
+  "_comment": "Public constants of the Reactive Lasna network (testnet), read by the Your wallet mode of scenario E4 (apps/web/src/hooks/useWalletRun.js). Same values as scripts/reactive-topup.sh. No secret value.",
+  "chainId": 5318007,
+  "chainName": "Reactive Lasna",
+  "rpcUrl": "https://lasna-rpc.rnk.dev/",
+  "explorer": "https://lasna.reactscan.net",
+  "currency": { "name": "Lasna REACT", "symbol": "lREACT", "decimals": 18 },
+  "systemContract": "0x8888888888888888888888888888888888888888",
+  "faucet": {
+    "chainId": 11155111,
+    "address": "0x9b9BB25f1A81078C544C829c5EB7822d747Cf434",
+    "lreactPerEth": 100
+  },
+  "tickCostWei": "70000000000000000"
+}

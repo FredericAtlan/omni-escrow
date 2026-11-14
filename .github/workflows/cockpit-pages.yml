@@ -1,0 +1,67 @@
+# Online cockpit: publishes apps/web to GitHub Pages on every push to main (or on demand).
+# Anyone can open the cockpit without installing anything: Simulate (offline), Run live (reads the public subgraph) and
+# "Try it with your wallet" (visitors sign with their own wallet; the site holds no key).
+# No secret: the public subgraph URL is read from deployments/testnet.json (subgraph.queryUrl).
+# Activation (once, after the public repository is created): Settings → Pages → Source = "GitHub Actions".
+# Action versions (checkout@v4, setup-node@v4, configure-pages@v5, upload-pages-artifact@v3,
+# deploy-pages@v4) are pinned to their major version.
+name: cockpit-pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: cockpit-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the cockpit dependencies (exact versions of apps/web/package.json, ethers for the tests)
+        run: >-
+          npm install --no-save --no-package-lock --no-audit --no-fund --workspaces=false
+          vite@8.3.8 @vitejs/plugin-react@6.3.0 react@19.3.1 react-dom@19.3.1 @xyflow/react@12.12.1 @noble/curves@2.4.0 @noble/hashes@2.4.0 ethers@5.8.0
+
+      - name: Cockpit tests (offline)
+        run: node --test tests/cockpit-*.test.mjs
+
+      - name: Build the cockpit
+        working-directory: apps/web
+        # URL read from deployments/testnet.json and passed through `env` (no NAME=… assignment: secret scan).
+        run: |
+          env VITE_SUBGRAPH_URL="$(node -p "require('../../deployments/testnet.json').subgraph?.queryUrl ?? ''")" ../../node_modules/.bin/vite build
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Prepare the artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v4

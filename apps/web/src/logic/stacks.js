@@ -1,0 +1,40 @@
+// Contract stacks of the testnet deployment. The main stack (deployments/testnet.json) plays every scenario except two
+// that need a broken Reactive loop, each on its own dedicated stack (same contracts, other addresses):
+// - E1, Reactive outage: deployments/testnet-outage.json, a Reactive contract never funded, so it never reacts;
+// - E4, Reactive out of gas: deployments/testnet-dry.json, a Reactive contract left without lREACT.
+// The subgraph indexes the three stacks together; a dedicated stack's escrows get an id offset (packages/subgraph,
+// escrow-entity.ts): escrow 1 of the E1 stack is escrow 1000001 in the subgraph. Pure module (node --test): the
+// deployment records are passed in by the caller (hooks/stack-contracts.js).
+
+export const STACK_OFFSETS = Object.freeze({ e1: 1_000_000, e4: 2_000_000 });
+export const SCENARIO_STACKS = Object.freeze({ E1: 'e1', E4: 'e4' });
+
+/** Stack of a scenario: 'e1', 'e4', or null for the main stack. */
+export function stackOf(scenarioId) {
+  return Object.prototype.hasOwnProperty.call(SCENARIO_STACKS, scenarioId) ? SCENARIO_STACKS[scenarioId] : null;
+}
+
+/** Subgraph id of an escrow of a stack (decimal string): the contract's escrowId plus the stack's offset. */
+export function indexedEscrowId(escrowId, stack = null) {
+  if (escrowId === null || escrowId === undefined) return null;
+  const offset = stack ? STACK_OFFSETS[stack] : 0;
+  if (offset === undefined) throw new TypeError(`unknown stack: ${stack}`);
+  return (BigInt(escrowId) + BigInt(offset)).toString(10);
+}
+
+/**
+ * Contracts of a stack, from the deployment records { main, e1, e4 } (each one a deployments/*.json object):
+ * { stack, escrow, verifier, reactive, usdc, offset }. An unknown or missing stack falls back to the main one.
+ */
+export function stackContracts(deployments, stack = null) {
+  const dep = (stack && deployments?.[stack]) || deployments.main;
+  const used = stack && deployments?.[stack] ? stack : null;
+  return Object.freeze({
+    stack: used,
+    escrow: dep.daoEscrow,
+    verifier: dep.proofVerifier,
+    reactive: dep.reactiveContract ?? null,
+    usdc: dep.usdc ?? deployments.main.usdc,
+    offset: used ? STACK_OFFSETS[used] : 0,
+  });
+}

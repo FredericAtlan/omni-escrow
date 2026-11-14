@@ -1,0 +1,965 @@
+/* Omni-Escrow cockpit: design tokens and layout.
+   The --oe-* variables of :root are the ONLY source of colours (no colour literal elsewhere, neither here outside
+   :root nor in the components): checked by tests/cockpit-design-tokens.test.mjs (AA contrast included).
+   Animations and transitions: only transform, opacity, stroke-dashoffset (properties composited by the browser,
+   with no layout recalculation: 60 frames per second aimed), durations of 300 ms or less (--oe-dur-*).
+   Checked by tests/cockpit-web-config.test.mjs, tests/cockpit-design-tokens.test.mjs and tests/cockpit-layout.test.mjs. */
+
+/* Bundled variable fonts (assets/fonts, SIL OFL 1.1, licences in apps/web/licenses/fonts): served with the app, no network call. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./assets/fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url('./assets/fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+:root {
+  /* Backgrounds and text */
+  --oe-bg: #0b1020;
+  --oe-surface: #131a2e;
+  --oe-surface-2: #1c2541;
+  --oe-border: #2c3a5e;
+  --oe-text: #e8edf7;
+  --oe-text-muted: #9aa6c2;
+  /* Single accent: 'reactive' violet (Reactive Network, callback, call to action) */
+  --oe-accent: #b197fc;
+  --oe-accent-contrast: #140b2e;
+  --oe-accent-glow: rgba(177, 151, 252, 0.45);
+  /* Escrow states (+ FallbackClaimed fallback); text laid on a state colour */
+  --oe-state-locked: #f5b942;
+  --oe-state-verified: #6ea8ff;
+  --oe-state-released: #3ddc97;
+  --oe-state-refunded: #ff8a65;
+  --oe-state-fallback: #f472b6;
+  --oe-on-state: #0b1020;
+  /* Chains and alerts. --oe-danger: icon and border only, never text on it */
+  --oe-chain-sepolia: #8fa3c9;
+  --oe-chain-lasna: var(--oe-accent);
+  --oe-danger: #ff7b7b;
+  /* Phone frame (design palette; the phone overlay itself left the screen) */
+  --oe-phone-frame: #39425c;
+  --oe-phone-screen: #060912;
+  /* Spacing (4 to 32 px) */
+  --oe-space-1: 4px;
+  --oe-space-2: 8px;
+  --oe-space-3: 12px;
+  --oe-space-4: 16px;
+  --oe-space-5: 24px;
+  --oe-space-6: 32px;
+  /* Radii */
+  --oe-radius-sm: 3px;
+  --oe-radius-md: 4px;
+  --oe-radius-lg: 6px;
+  --oe-radius-pill: 999px;
+  /* Type: bundled faces (Inter, JetBrains Mono), then the system stacks as fallback. Mono carries every
+     on-chain value (addresses, hashes, amounts, events) and the UI labels; Inter carries the sentences. */
+  --oe-font-sans: 'Inter', 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --oe-font-mono: 'JetBrains Mono', 'IBM Plex Mono', 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* Desktop scale (dense, for a laptop screen); the phone keeps the larger scale (@media (max-width: 480px)).
+     Floors: 10 px (type 2 px smaller than the first dense scale). */
+  --oe-fs-xs: 10px;
+  --oe-fs-sm: 10px;
+  --oe-fs-md: 11px;
+  --oe-fs-lg: 14px;
+  --oe-fs-xl: 17px;
+  /* Minimum size of a click target: 32 px with a mouse (WCAG 2.5.8 asks 24 px), 44 px on touch screens and phones. */
+  --oe-target: 32px;
+  /* Durations (300 ms or less) */
+  --oe-dur-fast: 150ms;
+  --oe-dur-base: 240ms;
+  --oe-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Shadow */
+  --oe-shadow: 0 12px 32px rgba(3, 6, 15, 0.55);
+
+  font-family: var(--oe-font-sans);
+  color: var(--oe-text);
+  background: var(--oe-bg);
+  color-scheme: dark;
+  font-feature-settings: 'tnum', 'zero';
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--oe-bg); }
+a { color: var(--oe-state-verified); }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--oe-accent); outline-offset: 2px; }
+code { font-family: var(--oe-font-mono); }
+
+/* Scenario screen: full-height column (no page scroll at 1280×720), zones in a grid. */
+.cockpit { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--oe-space-3);
+  min-width: 0;
+  padding: var(--oe-space-3) var(--oe-space-5);
+  border-bottom: 1px solid var(--oe-border);
+  background: var(--oe-surface);
+}
+.brand { display: flex; align-items: center; gap: var(--oe-space-2); flex: none; }
+.brand-logo { flex: none; display: block; }
+.brand-name { font-family: var(--oe-font-mono); font-weight: 700; font-size: var(--oe-fs-lg); letter-spacing: -0.02em; }
+.topbar-title {
+  margin: 0;
+  min-width: 0;
+  flex: 1 1 auto;
+  font-family: var(--oe-font-mono);
+  font-size: var(--oe-fs-md);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar-side { display: flex; align-items: center; gap: var(--oe-space-3); flex: none; margin-left: auto; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--oe-space-3);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-pill);
+  color: var(--oe-text-muted);
+  font-family: var(--oe-font-mono);
+  font-size: var(--oe-fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.pill.is-live { border-color: var(--oe-state-released); color: var(--oe-text); }
+/* Tour timer: tour only, top right, muted. */
+.tour-timer { font-family: var(--oe-font-mono); font-variant-numeric: tabular-nums; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
+
+/* Mode control 'Simulate' / 'Real run': segmented radio group, state readable without colour (◉/○ + aria-checked). */
+.mode-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--oe-space-1);
+  padding: 3px;
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-md);
+  background: var(--oe-bg);
+  flex: none;
+}
+.mode-option { border-radius: var(--oe-radius-sm); border-color: transparent; background: transparent; padding: 5px 12px; font-size: var(--oe-fs-sm); }
+.mode-option.is-on { background: var(--oe-surface-2); border-color: var(--oe-accent); font-weight: 600; }
+.mode-indicator { margin-right: 6px; color: var(--oe-text-muted); }
+.mode-option.is-on .mode-indicator { color: var(--oe-accent); }
+
+button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  background: var(--oe-surface-2);
+  color: var(--oe-text);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-sm);
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity var(--oe-dur-fast) ease, transform var(--oe-dur-fast) ease;
+}
+button:hover:not(:disabled) { transform: translateY(-1px); }
+button:active:not(:disabled) { transform: translateY(0); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.primary { border-color: var(--oe-accent); font-weight: 600; }
+button.cta {
+  background: var(--oe-accent);
+  color: var(--oe-accent-contrast);
+  border-color: var(--oe-accent);
+  font-weight: 700;
+  padding: 8px 18px;
+  box-shadow: 0 0 0 4px var(--oe-accent-glow);
+}
+button.ghost { background: transparent; }
+
+.status { color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
+.error { margin: var(--oe-space-2) var(--oe-space-5); color: var(--oe-text); font-size: var(--oe-fs-sm); border-left: 3px solid var(--oe-danger); padding-left: var(--oe-space-2); }
+
+/* Command bar: mode control and Play. Under the top bar on desktop, fixed at the bottom on a phone. */
+.command-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--oe-space-2);
+  min-width: 0;
+  padding: var(--oe-space-2) var(--oe-space-5);
+  border-bottom: 1px solid var(--oe-border);
+  background: var(--oe-bg);
+}
+.run-status { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tour-chapter { font-weight: 600; font-size: var(--oe-fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tour-banner { margin: 0; padding: var(--oe-space-2) var(--oe-space-5); background: var(--oe-surface-2); border-bottom: 1px solid var(--oe-state-locked); font-size: var(--oe-fs-sm); }
+
+/* Zones: the stage (story, graph, caption) in the centre; the steps panel in a LEFT drawer (level 2) and, in Your
+   wallet, the wallet panel in a RIGHT drawer. Each drawer has its edge tab on the stage. */
+.layout {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "graph";
+  min-height: 0;
+}
+.layout.has-steps { grid-template-columns: var(--panel-width) minmax(0, 1fr); grid-template-areas: "steps graph"; }
+.layout.has-wallet { grid-template-columns: minmax(0, 1fr) var(--panel-width); grid-template-areas: "graph side"; }
+.layout.has-steps.has-wallet { grid-template-columns: var(--panel-width) minmax(0, 1fr) var(--panel-width); grid-template-areas: "steps graph side"; }
+.stage { grid-area: graph; position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+/* Edge tabs of the drawers (ScenarioScreen.jsx), half-way down the stage: steps on the LEFT edge, wallet on the
+   RIGHT edge. Each hangs on its panel's edge when the panel is open and on the screen's edge when it is closed. Never
+   over the graph's nodes: the fit keeps a margin (logic/graph-fit.js). */
+.steps-tab, .wallet-tab {
+  position: absolute;
+  top: 50%;
+  z-index: 6;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  /* 24 px wide with a mouse (WCAG 2.5.8; the graph fit keeps a 24 px margin, so the tab never covers a node), 44 px on
+     touch screens. */
+  width: 24px;
+  min-height: 80px;
+  padding: var(--oe-space-2) 0;
+  transform: translateY(-50%);
+  border: 1px solid var(--oe-accent);
+  background: var(--oe-surface-2);
+  color: var(--oe-text);
+}
+.steps-tab {
+  width: 24px;
+  left: 0;
+  border-left: 0;
+}
+.steps-tab { border-radius: 0 var(--oe-radius-sm) var(--oe-radius-sm) 0; }
+.wallet-tab { right: 0; border-right: 0; border-radius: var(--oe-radius-sm) 0 0 var(--oe-radius-sm); border-color: var(--oe-state-released); }
+.wallet-tab .icon { color: var(--oe-state-released); }
+.wallet-tab:hover:not(:disabled) { transform: translateY(-50%); background: var(--oe-surface); }
+.steps-tab:hover:not(:disabled) { transform: translateY(-50%); background: var(--oe-surface); }
+.steps-tab .icon { color: var(--oe-accent); }
+.steps-tab-label { writing-mode: vertical-rl; font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+/* The graph fills the whole panel (width and height); the fit is computed again on every resize. */
+.graph {
+  grid-area: graph;
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--oe-bg);
+  --xy-background-color: var(--oe-bg);
+  --xy-background-pattern-color: var(--oe-border);
+  --xy-attribution-background-color: var(--oe-surface);
+}
+.stage > .graph { flex: 1 1 0; height: auto; }
+/* Chain bands behind the horizontal graph (CockpitGraph.jsx, logic/graph-model.js chainBands): Sepolia on the
+   left, Reactive Lasna on the right with a light accent tint, a dashed boundary between them. Decorative only. */
+.chain-band { position: absolute; top: 0; left: 0; pointer-events: none; z-index: -1; border-radius: var(--oe-radius-lg); }
+.chain-band-sepolia { background: color-mix(in srgb, var(--oe-chain-sepolia) 4%, transparent); }
+.chain-band-lasna { background: color-mix(in srgb, var(--oe-chain-lasna) 9%, transparent); border-left: 2px dashed color-mix(in srgb, var(--oe-chain-lasna) 55%, transparent); border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.chain-band-label { position: absolute; top: 6px; left: 12px; font-family: var(--oe-font-mono); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--oe-text-muted); white-space: nowrap; }
+.chain-band-lasna .chain-band-label { color: var(--oe-chain-lasna); }
+.graph .react-flow__attribution a { color: var(--oe-text-muted); }
+.panel {
+  grid-area: steps;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  border-right: 1px solid var(--oe-border);
+  background: var(--oe-surface);
+  overflow: hidden;
+}
+.panel h2 {
+  margin: 0;
+  font-family: var(--oe-font-mono);
+  padding: var(--oe-space-3) var(--oe-space-4) var(--oe-space-2);
+  font-size: var(--oe-fs-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--oe-text-muted);
+}
+.steps-scroll { overflow-y: auto; min-height: 0; padding: 0 var(--oe-space-3) var(--oe-space-3); }
+.cockpit { --panel-width: 360px; overflow: hidden; }
+
+/* Level 1: story sentence and inline notes (never a banner over the graph). */
+.story-area { padding: var(--oe-space-2) var(--oe-space-5) 0; min-width: 0; }
+.story { margin: 0; font-size: var(--oe-fs-md); line-height: 1.4; }
+/* Result of a scenario once over (components/ResultBanner.jsx): the tone of its outcome on the border, the icon and a
+   light tint; the text stays in the text colours (never on the alert colour). */
+.result-banner { --result: var(--oe-state-released); display: flex; align-items: flex-start; gap: var(--oe-space-3); margin: var(--oe-space-2) 0; padding: var(--oe-space-2) var(--oe-space-3); border: 1px solid var(--result); border-left-width: 4px; border-radius: var(--oe-radius-md); background: color-mix(in srgb, var(--result) 12%, var(--oe-surface)); }
+.result-banner.tone-released { --result: var(--oe-state-released); }
+.result-banner.tone-refunded { --result: var(--oe-state-refunded); }
+.result-banner.tone-held { --result: var(--oe-state-locked); }
+.result-banner.tone-fallback { --result: var(--oe-state-fallback); }
+.result-banner.tone-diverged { --result: var(--oe-danger); }
+.result-icon { flex: none; display: flex; color: var(--result); padding-top: 2px; }
+.result-text { min-width: 0; }
+.result-text p { margin: 0; }
+.result-kicker { font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--oe-text-muted); }
+.result-title { font-size: var(--oe-fs-lg); font-weight: 800; color: var(--oe-text); }
+.result-detail { font-size: var(--oe-fs-sm); color: var(--oe-text-muted); }
+.story-note, .live-hint { display: flex; align-items: center; gap: 6px; margin: var(--oe-space-1) 0 0; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
+.live-hint .icon { color: var(--oe-danger); }
+.caption-bar { display: flex; align-items: center; gap: var(--oe-space-3); padding: var(--oe-space-1) var(--oe-space-5) var(--oe-space-2); min-width: 0; }
+.caption { margin: 0; flex: 1 1 auto; min-width: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Live unavailable: inline panel in the story area, --oe-danger on the border and icon only. */
+.live-unavailable {
+  display: flex;
+  align-items: center;
+  gap: var(--oe-space-3);
+  margin-top: var(--oe-space-2);
+  padding: var(--oe-space-2) var(--oe-space-3);
+  border: 1px solid var(--oe-danger);
+  border-radius: var(--oe-radius-md);
+  background: var(--oe-surface);
+  font-size: var(--oe-fs-sm);
+}
+.live-unavailable-text { flex: 1 1 auto; min-width: 0; }
+.live-unavailable p { margin: 2px 0 0; }
+.live-unavailable-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--oe-fs-sm); }
+.live-unavailable-title .icon { color: var(--oe-danger); }
+.live-unavailable-detail { font-family: var(--oe-font-mono); color: var(--oe-text-muted); }
+.live-unavailable-offer { color: var(--oe-text-muted); }
+.live-unavailable-actions { display: flex; gap: var(--oe-space-2); flex: none; }
+
+/* Level 2: steps Expected / Actual. Compact badges: icon + ABI term only. */
+.steps-head { display: flex; flex-direction: column; }
+.steps-cols {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1fr);
+  font-family: var(--oe-font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  gap: var(--oe-space-2);
+  padding: 0 var(--oe-space-3) var(--oe-space-1) var(--oe-space-3);
+  color: var(--oe-text-muted);
+  font-size: var(--oe-fs-xs);
+}
+.steps-cols span:first-child { display: none; }
+.steps-cols span:nth-child(2) { grid-column: 2; }
+.steps-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--oe-space-1); }
+.chapter-divider { padding: var(--oe-space-2) 0 2px; color: var(--oe-text-muted); font-size: var(--oe-fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--oe-border); }
+.step-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "mark main main" ". exp act" ". status proof" "panel panel panel";
+  gap: 2px var(--oe-space-2);
+  padding: 6px var(--oe-space-2);
+  border-radius: var(--oe-radius-sm);
+  border: 1px solid transparent;
+  background: var(--oe-bg);
+  font-size: var(--oe-fs-xs);
+}
+.step-row.is-current { border-color: var(--oe-accent); background: var(--oe-surface-2); }
+.step-row.is-next { opacity: 0.7; }
+.step-row.is-rejected { border-left: 3px solid var(--oe-danger); }
+.step-mark { grid-area: mark; display: inline-flex; color: var(--oe-text-muted); padding-top: 1px; }
+.step-row.is-done .step-mark { color: var(--oe-state-released); }
+.step-row.is-current .step-mark { color: var(--oe-accent); }
+.step-main { grid-area: main; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.step-label { font-weight: 600; font-size: var(--oe-fs-sm); overflow-wrap: anywhere; }
+.step-detail { color: var(--oe-text-muted); overflow-wrap: anywhere; font-family: var(--oe-font-mono); font-size: 10px; }
+.step-rejected .icon { color: var(--oe-tone, var(--oe-danger)); }
+.step-cell { display: flex; align-items: flex-start; min-width: 0; }
+.step-cell:nth-of-type(1) { grid-area: exp; }
+.step-row > .step-cell + .step-cell { grid-area: act; }
+.cell-note { color: var(--oe-text-muted); overflow-wrap: anywhere; }
+.step-status { grid-area: status; display: inline-flex; align-items: center; gap: 4px; color: var(--oe-text-muted); font-weight: 600; }
+.step-status.status-matched .icon { color: var(--oe-state-released); }
+.step-status.status-diverged .icon { color: var(--oe-danger); }
+.step-status.status-pending .icon { opacity: 0.8; }
+.step-proof { grid-area: proof; justify-self: end; min-height: 28px; padding: 3px 10px; font-size: var(--oe-fs-xs); }
+.steps-summary { margin: 0; padding: var(--oe-space-2) var(--oe-space-4); border-top: 1px solid var(--oe-border); color: var(--oe-text-muted); font-size: var(--oe-fs-xs); }
+.steps-panel { grid-template-rows: auto minmax(0, 1fr) auto; }
+.step-notification .icon { color: var(--oe-accent); }
+
+/* Level 3: proof of one step, under its row. */
+.proof-panel { grid-area: panel; margin-top: var(--oe-space-2); padding: var(--oe-space-2) var(--oe-space-3); border-radius: var(--oe-radius-sm); background: var(--oe-surface); border: 1px solid var(--oe-border); min-width: 0; }
+.proof-head { display: flex; justify-content: space-between; align-items: center; gap: var(--oe-space-2); }
+.proof-panel h3 { margin: 0; font-size: var(--oe-fs-sm); }
+.proof-panel h4 { margin: var(--oe-space-2) 0 var(--oe-space-1); font-size: var(--oe-fs-xs); color: var(--oe-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.proof-compare { display: flex; flex-wrap: wrap; align-items: center; gap: var(--oe-space-2); margin: 0; }
+.proof-fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--oe-space-3); margin: var(--oe-space-2) 0; }
+.proof-fields dt { color: var(--oe-text-muted); }
+.proof-fields dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.proof-hash { display: inline-flex; align-items: center; gap: var(--oe-space-2); flex-wrap: wrap; }
+.proof-copy { min-height: 24px; padding: 1px 8px; font-size: var(--oe-fs-xs); }
+.proof-sim { color: var(--oe-accent); font-style: italic; }
+.proof-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.proof-prove { margin: var(--oe-space-2) 0 0; color: var(--oe-text-muted); }
+.push-preview { margin-top: var(--oe-space-2); padding: var(--oe-space-2); border-radius: var(--oe-radius-md); background: var(--oe-surface-2); border-left: 3px solid var(--oe-accent); }
+.push-mode { display: flex; align-items: center; gap: 4px; margin: 0 0 4px; color: var(--oe-text-muted); }
+.push-title { display: block; margin: 2px 0; font-size: var(--oe-fs-sm); }
+.push-body { margin: 0 0 4px; line-height: 1.35; }
+
+/* State badge: colour (--oe-tone, from theme/state-style.js) + icon + label, never colour alone. */
+.state-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px var(--oe-space-2);
+  border-radius: var(--oe-radius-pill);
+  font-family: var(--oe-font-mono);
+  font-weight: 700;
+  font-size: var(--oe-fs-xs);
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  color: var(--oe-on-state);
+  background: var(--oe-tone, var(--oe-text-muted));
+  white-space: nowrap;
+}
+
+/* Home: scenario picker. The page scrolls. */
+.home { min-height: 100vh; min-height: 100dvh; }
+.picker { max-width: 1200px; margin: 0 auto; padding: var(--oe-space-5); }
+.picker-title { margin: 0; font-size: var(--oe-fs-xl); }
+.picker-promise { margin: var(--oe-space-1) 0 0; font-size: var(--oe-fs-md); }
+.picker-subtitle { margin: var(--oe-space-1) 0 0; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
+.picker-tour { display: flex; align-items: center; gap: var(--oe-space-3); flex-wrap: wrap; margin: var(--oe-space-4) 0; }
+.picker-tour-note { color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
+.picker-group h2 { margin: var(--oe-space-5) 0 var(--oe-space-2); font-size: var(--oe-fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--oe-text-muted); }
+.scenario-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--oe-space-3); }
+.scenario-card-button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--oe-space-2);
+  width: 100%;
+  height: 100%;
+  padding: var(--oe-space-3);
+  text-align: left;
+  white-space: normal;
+  background: var(--oe-surface);
+  border-radius: var(--oe-radius-md);
+}
+.scenario-card-head { display: flex; align-items: baseline; gap: var(--oe-space-2); flex-wrap: wrap; }
+.scenario-id { font-family: var(--oe-font-mono); color: var(--oe-accent); font-weight: 700; }
+.scenario-name { font-weight: 700; }
+.scenario-story { color: var(--oe-text-muted); font-size: var(--oe-fs-sm); line-height: 1.35; }
+.scenario-card-foot { display: flex; align-items: center; gap: var(--oe-space-2); flex-wrap: wrap; font-size: var(--oe-fs-xs); }
+.scenario-end { display: inline-flex; align-items: center; gap: 6px; }
+.scenario-no-fixture { display: inline-flex; align-items: center; gap: 4px; color: var(--oe-text-muted); font-size: var(--oe-fs-xs); }
+.tag { display: inline-flex; padding: 1px var(--oe-space-2); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-pill); color: var(--oe-text-muted); font-size: var(--oe-fs-xs); }
+.tag-jury { border-color: var(--oe-accent); color: var(--oe-text); }
+.tag-live { border-color: var(--oe-state-released); }
+
+/* Nodes: width, height and font (13 px) set by EscrowNode.jsx from logic/graph-fit.js. */
+.node {
+  padding: 10px 12px;
+  border-radius: var(--oe-radius-md);
+  border: 1px solid var(--oe-border);
+  background: var(--oe-surface);
+  color: var(--oe-text);
+  line-height: 1.3;
+  position: relative;
+  box-shadow: var(--oe-shadow);
+  background-image: linear-gradient(180deg, var(--oe-surface-2), var(--oe-surface) 46px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.node::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: var(--oe-radius-lg);
+  box-shadow: 0 0 0 2px var(--oe-accent), 0 0 24px var(--oe-accent-glow);
+  opacity: 0;
+  transition: opacity var(--oe-dur-base) ease;
+  pointer-events: none;
+}
+.node.is-active::after { opacity: 1; }
+.node.chain-sepolia { border-top: 3px solid var(--oe-chain-sepolia); }
+.node.chain-lasna { border-top: 3px solid var(--oe-chain-lasna); }
+.node.has-state { border-color: var(--oe-tone); border-top-color: var(--oe-tone); }
+.node.is-compact { display: flex; flex-direction: row; align-items: center; gap: var(--oe-space-2); padding: 4px 10px; border-top-width: 1px; border-left-width: 3px; }
+.node.is-compact.chain-sepolia { border-left-color: var(--oe-chain-sepolia); }
+.node.is-compact.chain-lasna { border-left-color: var(--oe-chain-lasna); }
+.node.is-compact .state-badge { margin-left: auto; }
+.node-head { display: flex; align-items: center; gap: var(--oe-space-2); }
+.node-titles { min-width: 0; }
+.node-label { font-family: var(--oe-font-mono); font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node-chain { display: flex; align-items: center; gap: 6px; color: var(--oe-text-muted); font-family: var(--oe-font-mono); text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Fact rows: key (muted, uppercase) and value (mono), one per line, explorer link when a real hash exists. */
+.node-facts { margin: 0; padding-top: 6px; border-top: 1px solid var(--oe-border); display: flex; flex-direction: column; gap: 2px; font-family: var(--oe-font-mono); }
+.node-fact { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: baseline; gap: 6px; }
+.node-fact dt { color: var(--oe-text-muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+.node-fact dd { margin: 0; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node-fact.is-muted dd { color: var(--oe-text-muted); font-style: italic; }
+.node-fact.tone-locked dd { color: var(--oe-state-locked); }
+.node-fact.tone-verified dd { color: var(--oe-state-verified); }
+.node-fact.tone-released dd { color: var(--oe-state-released); font-weight: 700; }
+.node-fact.tone-refunded dd { color: var(--oe-state-refunded); font-weight: 700; }
+.node-fact a { color: var(--oe-state-verified); text-decoration: none; border-bottom: 1px dotted var(--oe-state-verified); }
+.node-fact a:hover { color: var(--oe-text); }
+.chain-dot { width: 8px; height: 8px; flex: none; border-radius: var(--oe-radius-pill); background: var(--oe-chain-sepolia); }
+.chain-dot-lasna { background: var(--oe-chain-lasna); border-radius: 2px; }
+/* State row of the DAOEscrow node (.node-state: .node-escrow is the class of the node itself, node-<kind>). */
+.node-state { margin-top: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.node-escrow-id { font-family: var(--oe-font-mono); color: var(--oe-text-muted); }
+.node .react-flow__handle { opacity: 0; }
+.node.has-state .lock { color: var(--oe-tone); }
+
+/* Padlock: the shackle lifts (transform) when the escrow is released or refunded. */
+.lock { color: var(--oe-state-locked); flex: none; }
+.lock .lock-shackle {
+  transform-box: fill-box;
+  transform-origin: 85% 100%;
+  transition: transform var(--oe-dur-base) cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.lock.is-open { color: var(--oe-state-released); }
+.lock.is-open .lock-shackle { transform: translateY(-3px) rotate(-28deg); }
+
+/* Edges: resting, dashed in --oe-border with the call they stand for; travelled (.is-done), solid in the colour of
+   their event with what they carried; active, thicker and lit while the pulse runs. */
+.flow-edge { stroke: var(--oe-border); stroke-width: 2; stroke-dasharray: 5 5; }
+.flow-edge.is-done { stroke: var(--oe-tone, var(--oe-text-muted)); stroke-dasharray: none; opacity: 0.75; }
+.flow-edge.is-active { stroke: var(--oe-tone, var(--oe-text-muted)); stroke-width: 3; stroke-dasharray: none; }
+.flow-pulse {
+  fill: none;
+  stroke: var(--oe-tone, var(--oe-accent));
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 0.18 1;
+  stroke-dashoffset: 0.18;
+  pointer-events: none;
+  animation-name: edge-pulse;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: forwards;
+  will-change: stroke-dashoffset, opacity;
+}
+@keyframes edge-pulse {
+  0% { stroke-dashoffset: 0.18; opacity: 0; }
+  10% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { stroke-dashoffset: -1; opacity: 0; }
+}
+
+.edge-label {
+  position: absolute;
+  pointer-events: none;
+  z-index: 5;
+  font-size: 11px;
+  font-family: var(--oe-font-mono);
+  line-height: 1.25;
+  text-align: center;
+  white-space: pre;
+  color: var(--oe-text-muted);
+  background: var(--oe-bg);
+  border: 1px solid var(--oe-border);
+  padding: 2px var(--oe-space-2);
+  border-radius: var(--oe-radius-sm);
+  opacity: 0.85;
+  transition: opacity var(--oe-dur-fast) ease;
+}
+/* DAO -> ProofVerifier: the two nodes sit close on wide screens (fit gap down to 60 px), so this label wraps at its
+   spaces ("lock /" over "signer") instead of covering the node text. */
+.graph:not(.is-vertical) .edge-label-dao-verifier { white-space: pre-line; max-width: 72px; padding: 2px 3px; }
+/* Phone chain: no room between compact nodes, so only travelled or active edges are labelled, on one line. */
+.graph.is-vertical .edge-label { white-space: nowrap; }
+/* Magnetic chain (logic/layout.js magneticGap): the relations have room, so their labels stay visible at rest, muted. */
+.graph.is-vertical .edge-label:not(.is-done):not(.is-active) { opacity: 0.8; }
+.graph.is-vertical .react-flow__edge-path.flow-edge:not(.is-done):not(.is-active) { stroke: var(--oe-text-muted); }
+/* The refund lane runs along the right edge of the phone: its label keeps the event name only. */
+.graph.is-vertical .edge-label-escrow-dao .edge-label-value { display: none; }
+.graph.is-vertical .edge-label-escrow-dao { margin-left: -36px; }
+.edge-label.is-done { opacity: 1; color: var(--oe-text); border-color: var(--oe-tone, var(--oe-accent)); }
+.edge-label.is-active { opacity: 1; color: var(--oe-text); border-color: var(--oe-tone, var(--oe-accent)); font-weight: 700; box-shadow: 0 0 16px var(--oe-accent-glow); }
+
+.icon { flex: none; display: inline-block; vertical-align: middle; }
+
+/* Touch screens and phones: 44 px targets. Phones also keep the larger type scale (@media (max-width: 480px) below). */
+@media (pointer: coarse), (max-width: 480px) {
+  :root { --oe-target: 44px; }
+  .steps-tab { width: 44px; }
+  .wallet-tab { width: 44px; }
+}
+
+/* 1280×720 (video frame): fixed heights of the two bars → graph panel of 940 × 612 at level 2 (DEMO_LAYOUT of
+   logic/graph-fit.js). */
+@media (max-width: 1280px) {
+  .cockpit { --panel-width: 340px; }
+  .topbar { padding: 8px 20px; height: 56px; flex: none; }
+  .command-bar { height: 52px; flex: none; flex-wrap: nowrap; overflow: hidden; }
+}
+
+/* Beyond 1280 px (e.g. 1920×1080): fixed bar heights → computable graph panel
+   (WIDE_LAYOUT of logic/graph-fit.js: side panel 360 px, bars of 56 and 52 px). */
+@media (min-width: 1281px) {
+  .topbar { height: 56px; flex: none; }
+  .command-bar { height: 52px; flex: none; flex-wrap: nowrap; overflow: hidden; }
+}
+
+@media (max-width: 900px) {
+  .cockpit { overflow: auto; }
+  .layout, .layout.has-steps, .layout.has-wallet, .layout.has-steps.has-wallet { grid-template-columns: 1fr; grid-template-areas: "graph" "side" "steps"; grid-template-rows: auto auto auto; }
+  .graph { min-height: 420px; }
+  .panel { border-left: 0; border-top: 1px solid var(--oe-border); max-height: 40vh; overflow-y: auto; display: block; }
+}
+
+/* 390 px phone: one column story → graph → steps, no horizontal overflow; the page scrolls
+   vertically; vertical chain of compact nodes (logic/layout.js); command bar fixed at the bottom (56 px). */
+@media (max-width: 480px) {
+  .cockpit { height: auto; min-height: 100dvh; overflow: visible; padding-bottom: 128px; }
+  .topbar { height: auto; flex-wrap: wrap; padding: var(--oe-space-2) var(--oe-space-4); gap: var(--oe-space-2); }
+  .topbar-title { flex-basis: 100%; order: 3; }
+  .layout, .layout.has-steps, .layout.has-wallet, .layout.has-steps.has-wallet { display: grid; grid-template-columns: 1fr; grid-template-areas: "graph" "side" "steps"; grid-template-rows: auto auto auto; align-content: start; }
+  .stage > .graph, .graph { flex: none; min-height: 0; height: 320px; }
+  /* 16 px side margin around the vertical chain; MOBILE_SIDE_MARGIN_PX in logic/layout.js. */
+  .graph.is-vertical { box-sizing: border-box; padding-inline: 16px; margin-top: var(--oe-space-3); }
+  .story-area, .caption-bar { padding-left: var(--oe-space-4); padding-right: var(--oe-space-4); }
+  .story { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .caption { white-space: normal; }
+  .live-unavailable { flex-direction: column; align-items: stretch; }
+  .live-unavailable-actions { flex-wrap: wrap; }
+  .panel { display: flex; flex-direction: column; max-height: none; overflow: visible; border-left: 0; }
+  .steps-scroll { overflow: visible; }
+  .steps-cols { display: none; }
+  .step-row { grid-template-columns: 18px minmax(0, 1fr); grid-template-areas: "mark main" ". exp" ". act" ". status" ". proof" "panel panel"; }
+  .step-row > .step-cell::before { content: attr(data-label); color: var(--oe-text-muted); margin-right: var(--oe-space-2); }
+  .step-proof { justify-self: stretch; justify-content: center; min-height: 44px; }
+  .command-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    /* 320 to 480 px: the mode control takes the first row, Play (or Stop) the second, full width: both stay entirely
+       visible, no horizontal overflow (56 px for one row, the bar grows to two rows; .cockpit keeps 128 px free at
+       the bottom). */
+    height: auto;
+    min-height: 56px;
+    max-width: 100%;
+    padding: var(--oe-space-2) var(--oe-space-4);
+    border-top: 1px solid var(--oe-border);
+    border-bottom: 0;
+    background: var(--oe-surface);
+    flex-wrap: wrap;
+    row-gap: var(--oe-space-2);
+    overflow-x: hidden;
+  }
+  .command-bar .mode-switch { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+  .command-bar .mode-option { flex: 1 1 0; min-width: 0; max-width: 100%; min-height: 44px; justify-content: center; padding: 4px 6px; white-space: normal; text-align: center; line-height: 1.15; }
+  .command-bar > button { flex: 1 1 auto; min-width: 0; max-width: 100%; min-height: 44px; justify-content: center; white-space: normal; }
+  .command-bar button, .mode-option { min-height: 44px; }
+  .run-status { display: none; }
+  .picker { padding: var(--oe-space-4); }
+}
+/* Larger type scale on touch phones only: a desktop window narrowed under 480 px keeps the dense scale, so the type
+   never grows while the window shrinks. */
+@media (max-width: 480px) and (pointer: coarse) {
+  :root { --oe-fs-xs: 12px; --oe-fs-sm: 13px; --oe-fs-md: 15px; --oe-fs-lg: 18px; --oe-fs-xl: 22px; }
+  button { font-size: 14px; }
+}
+
+
+/* Window around 3/4 of a laptop screen: narrower drawers (300 px), so the graph keeps its readable fit beside one. */
+@media (min-width: 901px) and (max-width: 1100px) {
+  .cockpit { --panel-width: 300px; }
+}
+
+/* Mode 'Your wallet' (WalletPanel.jsx): right column of the scenario screen, the wallet panel above the steps panel.
+   Same column width as level 2, so the graph keeps its fit (logic/graph-fit.js); at 1280×720 the column scrolls
+   inside itself, never the page. */
+.layout > .wallet-panel { grid-area: side; min-width: 0; min-height: 0; max-height: none; border-bottom: 0; border-left: 1px solid var(--oe-border); background: var(--oe-surface); }
+.wallet-panel { flex: 0 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: var(--oe-space-2); padding: var(--oe-space-3) var(--oe-space-4); }
+.wallet-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--oe-space-2); }
+.wallet-head h2 { margin: 0; font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--oe-text); }
+.wallet-duration { display: inline-flex; align-items: center; gap: 4px; font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); color: var(--oe-text-muted); white-space: nowrap; }
+.wallet-note { margin: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); line-height: 1.4; }
+.wallet-alert { margin: 0; padding: var(--oe-space-2) var(--oe-space-3); border: 1px solid var(--oe-danger); border-radius: var(--oe-radius-sm); font-size: var(--oe-fs-sm); color: var(--oe-text); }
+.wallet-done { margin: 0; padding: var(--oe-space-2) var(--oe-space-3); border: 1px solid var(--oe-state-released); border-radius: var(--oe-radius-sm); font-weight: 600; font-size: var(--oe-fs-sm); }
+/* Forged attempt (S3, E6): warning before the wallet's own 'this transaction will fail' warning, then its result. */
+.wallet-warn { display: flex; flex-direction: column; gap: 4px; padding: var(--oe-space-2) var(--oe-space-3); border: 1px dashed var(--oe-danger); border-radius: var(--oe-radius-sm); font-size: var(--oe-fs-sm); }
+.wallet-warn p { margin: 0; }
+.wallet-forged { font-weight: 600; overflow-wrap: anywhere; }
+/* S5, E2: 'advanced' mention in the panel head (same discreet tag as the card), countdown of the race. */
+.wallet-advanced { margin-right: 6px; font-family: var(--oe-font-mono); font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 0 4px; border: 1px solid currentColor; border-radius: var(--oe-radius-sm); opacity: 0.8; }
+.wallet-race { font-variant-numeric: tabular-nums; }
+.wallet-forged a { font-family: var(--oe-font-mono); font-weight: 400; white-space: nowrap; }
+.wallet-checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px var(--oe-space-3); font-size: var(--oe-fs-xs); }
+.wallet-checklist li { display: inline-flex; align-items: center; gap: 4px; color: var(--oe-text-muted); }
+.wallet-checklist li.is-done { color: var(--oe-text); }
+.wallet-checklist li.is-done .icon { color: var(--oe-state-released); }
+.wallet-checklist li.is-current { color: var(--oe-text); font-weight: 700; }
+.wallet-checklist li.is-current .icon { color: var(--oe-accent); }
+.wallet-facts { margin: 0; display: flex; flex-direction: column; gap: 2px; font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); }
+.wallet-facts div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--oe-space-2); }
+.wallet-facts dt { color: var(--oe-text-muted); }
+.wallet-facts dd { margin: 0; overflow-wrap: anywhere; }
+.wallet-panel button.cta, .wallet-panel button.ghost { min-height: var(--oe-target); justify-content: center; white-space: normal; }
+.wallet-watch { display: flex; flex-direction: column; gap: var(--oe-space-2); }
+.wallet-state { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--oe-space-2); font-size: var(--oe-fs-sm); }
+.wallet-txs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); }
+.wallet-txs li { display: flex; justify-content: space-between; gap: var(--oe-space-2); }
+.wallet-txs a { display: inline-block; padding: 4px 0; }
+@media (max-width: 900px) {
+  .layout > .wallet-panel { border-left: 0; border-top: 1px solid var(--oe-border); overflow: visible; }
+}
+
+/* Top bar: 'Connect your wallet' (WalletButton.jsx) and help '?' (HelpButton.jsx), on every page. */
+.topbar-account { display: flex; align-items: center; gap: var(--oe-space-2); flex: none; }
+.wallet-button { position: relative; }
+.wallet-button-trigger { min-height: var(--oe-target); max-width: 280px; border-color: var(--oe-state-released); font-size: var(--oe-fs-sm); font-weight: 600; }
+.wallet-button-trigger .icon { color: var(--oe-state-released); }
+.wallet-button-account { font-family: var(--oe-font-mono); }
+.wallet-button-name { color: var(--oe-text-muted); overflow: hidden; text-overflow: ellipsis; }
+.wallet-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  width: 280px;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--oe-space-2);
+  padding: var(--oe-space-3);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-md);
+  background: var(--oe-surface);
+  box-shadow: var(--oe-shadow);
+}
+.wallet-menu button { min-height: var(--oe-target); justify-content: flex-start; }
+.wallet-menu-who { margin: 0; font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); color: var(--oe-text-muted); overflow-wrap: anywhere; }
+.help-trigger { width: var(--oe-target); min-height: var(--oe-target); justify-content: center; padding: 0; border-radius: var(--oe-radius-sm); font-weight: 800; font-size: var(--oe-fs-md); }
+.help-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  border: 1px solid var(--oe-accent);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface);
+  color: var(--oe-text);
+  box-shadow: var(--oe-shadow);
+}
+.help-dialog::backdrop { background: color-mix(in srgb, var(--oe-bg) 70%, transparent); }
+.help-body { display: flex; flex-direction: column; gap: var(--oe-space-3); padding: var(--oe-space-4) var(--oe-space-5) var(--oe-space-5); font-size: var(--oe-fs-sm); line-height: 1.45; }
+.help-head { display: flex; align-items: center; justify-content: space-between; gap: var(--oe-space-2); }
+.help-head h2 { margin: 0; font-size: var(--oe-fs-lg); }
+.help-close { width: var(--oe-target); min-height: var(--oe-target); justify-content: center; padding: 0; }
+.help-body h3 { margin: 0 0 var(--oe-space-1); font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--oe-accent); }
+.help-body p { margin: 0 0 var(--oe-space-2); }
+.help-about strong { color: var(--oe-text); font-weight: 700; }
+.help-body .help-measured { border-left: 3px solid var(--oe-state-released); padding-left: var(--oe-space-2); }
+.help-list { margin: 0 0 var(--oe-space-2); padding-left: var(--oe-space-4); display: flex; flex-direction: column; gap: 4px; }
+.help-contracts a { display: inline-block; padding: 4px 0; }
+@media (max-width: 480px) {
+  .wallet-button-text, .wallet-button-name { display: none; }
+  .wallet-button-trigger { padding-inline: var(--oe-space-3); }
+  .help-body { padding: var(--oe-space-3) var(--oe-space-4) var(--oe-space-4); }
+  .mode-option { padding: 5px 8px; }
+  .mode-indicator { margin-right: 3px; }
+}
+
+/* Reduced motion: no pulse nor slide; the active edge stays coloured and labelled. */
+@media (prefers-reduced-motion: reduce) {
+  .flow-pulse { animation-duration: 1ms !important; }
+  *, *::before, *::after { transition-duration: 1ms !important; }
+  button:hover:not(:disabled) { transform: none; }
+}
+
+.live-cutoff { margin: 0; padding: var(--oe-space-1) var(--oe-space-3); color: var(--oe-text-muted); font-size: var(--oe-fs-xs); }
+
+.notify-toggle { margin: var(--oe-space-1) 0; font-size: var(--oe-fs-xs); color: var(--oe-text); display: inline-flex; align-items: center; gap: var(--oe-space-1); }
+.notify-toggle.is-muted { color: var(--oe-text-muted); }
+button.notify-toggle { cursor: pointer; }
+
+/* #/try: drop-down list of the public faucets (FaucetList.jsx). */
+.faucets { border: 1px solid var(--oe-border); border-radius: var(--oe-radius-sm); background: var(--oe-surface-2); font-size: var(--oe-fs-sm); }
+.faucets summary { cursor: pointer; min-height: var(--oe-target); display: flex; align-items: center; padding: 0 var(--oe-space-3); color: var(--oe-accent); font-weight: 600; }
+.faucets summary:focus-visible { outline: 2px solid var(--oe-accent); outline-offset: 2px; }
+.faucets[open] summary { border-bottom: 1px solid var(--oe-border); }
+.faucet-group { padding: var(--oe-space-2) var(--oe-space-3) 0; }
+.faucet-kicker { margin: 0 0 4px; font-family: var(--oe-font-mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--oe-text-muted); }
+.faucet-group ul { margin: 0; padding-left: var(--oe-space-4); display: flex; flex-direction: column; gap: 2px; }
+.faucet-group a { color: var(--oe-text); display: inline-block; padding: 4px 0; }
+.faucet-group a:hover { color: var(--oe-accent); }
+.faucet-note { margin: 0; padding: var(--oe-space-2) var(--oe-space-3) var(--oe-space-3); color: var(--oe-text-muted); }
+
+/* #/try: wallet picker (EIP-6963, several extensions installed) and account actions. */
+.wallet-picker { margin: 0; padding: var(--oe-space-2) var(--oe-space-3) var(--oe-space-3); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-sm); display: flex; flex-direction: column; gap: var(--oe-space-2); }
+.wallet-picker legend { padding: 0 4px; font-size: var(--oe-fs-sm); color: var(--oe-text-muted); }
+.wallet-choice { min-height: var(--oe-target); display: flex; align-items: center; gap: var(--oe-space-2); padding: 0 var(--oe-space-3); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-sm); background: var(--oe-surface-2); color: var(--oe-text); font: inherit; cursor: pointer; text-align: left; }
+.wallet-choice:hover, .wallet-choice.is-chosen { border-color: var(--oe-accent); }
+.wallet-choice:focus-visible { outline: 2px solid var(--oe-accent); outline-offset: 2px; }
+.wallet-choice img { border-radius: var(--oe-radius-sm); }
+.wallet-account-actions { display: flex; flex-wrap: wrap; gap: var(--oe-space-2); }
+.wallet-account-actions button { min-height: var(--oe-target); }
+
+/* ---------- Compact screens (900 px or less: a window at half width, a tablet, a phone) ----------
+   iOS-style segmented control (Graph | Steps | Wallet) under the command bar; one pane at a time, full width, as a
+   rounded card on its own background, instead of panels stacked under the graph. Drawer tabs are hidden. */
+.pane-switch { display: none; }
+@media (max-width: 900px) {
+  .pane-switch {
+    display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 8;
+    gap: 2px;
+    margin: var(--oe-space-2) var(--oe-space-3);
+    padding: 2px;
+    border: 1px solid var(--oe-border);
+    border-radius: 9px;
+    background: var(--oe-surface-2);
+  }
+  .pane-switch-option {
+    flex: 1 1 0;
+    min-height: 32px;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--oe-text-muted);
+    font-weight: 600;
+    transition: opacity var(--oe-dur-fast) ease;
+  }
+  .pane-switch-option.is-on { background: var(--oe-surface); border-color: var(--oe-border); color: var(--oe-text); box-shadow: var(--oe-shadow); }
+  .cockpit .layout, .cockpit .layout.has-steps, .cockpit .layout.has-wallet, .cockpit .layout.has-steps.has-wallet { display: block; }
+  /* Title on its own row under the brand and the actions: never squeezed by the mode pill. */
+  .cockpit .topbar { flex-wrap: wrap; row-gap: var(--oe-space-2); height: auto; }
+  .cockpit .topbar-title { flex-basis: 100%; order: 3; }
+  .cockpit .layout > .stage, .cockpit .layout > .steps-panel, .cockpit .layout > .wallet-panel { display: none; }
+  .cockpit .layout.pane-graph > .stage { display: flex; }
+  .cockpit .layout.pane-steps > .steps-panel { display: grid; }
+  .cockpit .layout.pane-wallet > .wallet-panel { display: flex; }
+  .cockpit .steps-tab, .cockpit .wallet-tab { display: none; }
+  .cockpit .layout > .steps-panel, .cockpit .layout > .wallet-panel {
+    margin: var(--oe-space-1) var(--oe-space-3) var(--oe-space-4);
+    border: 1px solid var(--oe-border);
+    border-radius: 14px;
+    background: var(--oe-surface);
+    max-height: none;
+    overflow: visible;
+    animation: none;
+  }
+  .cockpit .layout > .steps-panel { background: var(--oe-surface-2); }
+  .cockpit .layout.pane-graph > .stage > .graph { min-height: 420px; }
+}
+@media (pointer: coarse), (max-width: 480px) {
+  .pane-switch-option { min-height: 40px; }
+}
+
+/* Your wallet, compact screens: '!' on the Wallet tab and a banner 'Next in your wallet' under the segmented control
+   while the wallet waits for the visitor (logic/compact-pane.js). Hidden on wide screens (the wallet drawer is open). */
+.pane-badge, .pane-next { display: none; }
+@media (max-width: 900px) {
+  .pane-switch-option { position: relative; gap: 6px; }
+  .pane-badge {
+    display: inline-grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--oe-state-locked);
+    color: var(--oe-on-state);
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+  }
+  .pane-next {
+    display: flex;
+    align-items: center;
+    gap: var(--oe-space-2);
+    width: calc(100% - 2 * var(--oe-space-3));
+    min-height: var(--oe-target);
+    margin: 0 var(--oe-space-3) var(--oe-space-2);
+    padding: 8px 12px;
+    border: 1px solid var(--oe-state-locked);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--oe-state-locked) 12%, var(--oe-surface));
+    color: var(--oe-text);
+    font-weight: 600;
+    text-align: left;
+    justify-content: flex-start;
+  }
+  .pane-next-text { flex: 1 1 auto; min-width: 0; }
+  .pane-next-badge {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--oe-state-locked);
+    color: var(--oe-on-state);
+    font-size: 11px;
+    font-weight: 800;
+  }
+}
+
+/* Previous / next scenario (components/ScenarioNav.jsx) and the result banner's 'Next' (fluid recording). */
+.scenario-nav { display: inline-flex; align-items: center; gap: 2px; }
+.scenario-nav .icon-only { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; padding: 4px; }
+.scenario-nav-count { font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); color: var(--oe-text-muted); min-width: 4.5ch; text-align: center; }
+.result-next { margin-left: auto; align-self: center; flex: none; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+@media (max-width: 480px) {
+  .result-banner { flex-wrap: wrap; }
+  .result-next { margin-left: 0; width: 100%; justify-content: center; white-space: normal; }
+}
+/* Screen change (home ↔ scenario, scenario → scenario): a short fade (opacity only: no transform, the fixed bars stay put), none when the visitor asks for less motion. */
+@keyframes oe-screen-in { from { opacity: 0; } to { opacity: 1; } }
+.cockpit, .home { animation: oe-screen-in var(--oe-dur-base, 200ms) var(--oe-ease, ease-out) both; }
+@media (prefers-reduced-motion: reduce) { .cockpit, .home { animation: none; } }
+
+/* Architecture boards (components/BoardsBar.jsx): one wireframe icon right of the help '?'; a wider floating reader
+   (same dialog as the help) with every board as a tab, one colour per board. */
+.board-trigger { width: var(--oe-target); min-height: var(--oe-target); padding: 0; justify-content: center; border-radius: var(--oe-radius-sm); color: var(--oe-accent); }
+.tone-accent { --board: var(--oe-accent); }
+.tone-released { --board: var(--oe-state-released); }
+.tone-verified { --board: var(--oe-state-verified); }
+.tone-danger { --board: var(--oe-danger); }
+.tone-fallback { --board: var(--oe-state-fallback); }
+.tone-locked { --board: var(--oe-state-locked); }
+.board-dialog { width: min(1080px, calc(100vw - 32px)); border-color: var(--board); }
+.board-dialog .help-head h2 { display: flex; align-items: center; gap: var(--oe-space-2); }
+.board-title-icon { color: var(--oe-accent); }
+.board-tabs { display: flex; flex-wrap: wrap; gap: var(--oe-space-1); }
+.board-tab { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; font-size: var(--oe-fs-xs); color: var(--oe-text-muted); border-color: color-mix(in srgb, var(--board) 35%, var(--oe-border)); }
+.board-tab .icon { color: var(--board); }
+.board-tab-n { font-family: var(--oe-font-mono); color: var(--board); }
+.board-tab:hover { color: var(--oe-text); border-color: var(--board); }
+.board-tab.is-active { color: var(--oe-text); border-color: var(--board); background: color-mix(in srgb, var(--board) 16%, var(--oe-surface)); }
+.board-panel h3 { color: var(--board); }
+.board-figure { display: block; margin: var(--oe-space-1) 0 var(--oe-space-2); padding: var(--oe-space-3); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-md); background: var(--oe-surface); }
+.board-figure img { display: block; width: 100%; height: auto; max-height: 58vh; object-fit: contain; }
+.board-table-wrap { overflow-x: auto; }
+.board-table { border-collapse: collapse; width: 100%; font-size: var(--oe-fs-xs); }
+.board-table th, .board-table td { border: 1px solid var(--oe-border); padding: 4px 8px; text-align: left; vertical-align: top; }
+.board-table th { color: var(--oe-text-muted); font-weight: 600; }
+.board-dialog code { font-family: var(--oe-font-mono); font-size: 0.92em; color: var(--oe-text); }
+.board-code { overflow-x: auto; padding: var(--oe-space-2); background: var(--oe-bg); border-radius: var(--oe-radius-sm); }
+/* Narrow screens: the tabs scroll sideways in one row, the board keeps the height. */
+@media (max-width: 760px) {
+  .board-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .board-tab { flex: none; white-space: nowrap; }
+}
+@media (max-width: 480px) {
+  .board-figure { padding: var(--oe-space-1); }
+  .board-figure img { max-height: none; }
+}
+
+/* Touch screens (phones and tablets, pointer: coarse): every control is a 44 px target, whatever its dense desktop
+   height (32 px buttons, scenario arrows, board tabs, mode options, the wallet icon, the help links). */
+@media (pointer: coarse) {
+  button, .mode-option, .board-tab, .pane-switch-option { min-height: 44px; }
+  .scenario-nav .icon-only, .wallet-button-trigger, .help-trigger, .board-trigger { min-width: 44px; }
+  .help-contracts a, .faucet-group a { display: inline-flex; align-items: center; min-height: 44px; padding-block: 0; }
+  .help-contracts li { padding-block: 0; }
+}
+/* Tablets (touch, wider than a phone): the dense desktop type (10 px floor) is unreadable at arm's length, so a touch
+   tablet gets a middle scale between the desktop and the phone. A desktop window keeps the dense scale. */
+@media (pointer: coarse) and (min-width: 481px) {
+  :root { --oe-fs-xs: 12px; --oe-fs-sm: 13px; --oe-fs-md: 14px; --oe-fs-lg: 16px; --oe-fs-xl: 20px; }
+}

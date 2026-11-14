@@ -1,0 +1,694 @@
+[
+  {
+    "type": "constructor",
+    "inputs": [
+      { "name": "verifier_", "type": "address", "internalType": "address" },
+      { "name": "token_", "type": "address", "internalType": "address" },
+      { "name": "callbackProxy_", "type": "address", "internalType": "address" },
+      { "name": "reactiveContract_", "type": "address", "internalType": "address" }
+    ],
+    "stateMutability": "payable"
+  },
+  { "type": "receive", "stateMutability": "payable" },
+  {
+    "type": "function",
+    "name": "DEFAULT_FALLBACK_DELAY",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "uint64", "internalType": "uint64" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MAX_FALLBACK_DELAY",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "uint64", "internalType": "uint64" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MAX_RESYNCS",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "uint8", "internalType": "uint8" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MIN_FALLBACK_DELAY",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "uint64", "internalType": "uint64" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "RESYNC_COOLDOWN",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "uint64", "internalType": "uint64" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "_CALLBACK_SENDER",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "address", "internalType": "address" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "_SERVICE_PROVIDER",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "address", "internalType": "contract IPayable" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "callbackProxy",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "address", "internalType": "address" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "claimFallback",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "claimableAt",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [
+      { "name": "", "type": "uint64", "internalType": "uint64" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "coverDebt",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "escrowCount",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "uint256", "internalType": "uint256" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "escrowState",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [
+      { "name": "", "type": "uint8", "internalType": "uint8" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "extendDeadline",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" },
+      { "name": "newDeadline", "type": "uint64", "internalType": "uint64" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "fallbackDelay",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "uint64", "internalType": "uint64" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "gasAlertThreshold",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "uint256", "internalType": "uint256" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "gasStatus",
+    "inputs": [],
+    "outputs": [
+      { "name": "balance", "type": "uint256", "internalType": "uint256" },
+      { "name": "debt", "type": "uint256", "internalType": "uint256" },
+      { "name": "alertThreshold", "type": "uint256", "internalType": "uint256" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getEscrow",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [
+      { "name": "dao", "type": "address", "internalType": "address" },
+      { "name": "beneficiary", "type": "address", "internalType": "address" },
+      { "name": "amount", "type": "uint256", "internalType": "uint256" },
+      { "name": "status", "type": "uint8", "internalType": "uint8" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getEscrowTerms",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [
+      { "name": "signer", "type": "address", "internalType": "address" },
+      { "name": "deadline", "type": "uint64", "internalType": "uint64" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getEscrowTimeline",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [
+      { "name": "lockedAt", "type": "uint64", "internalType": "uint64" },
+      { "name": "deadline", "type": "uint64", "internalType": "uint64" },
+      { "name": "verifiedAt", "type": "uint64", "internalType": "uint64" },
+      { "name": "closedAt", "type": "uint64", "internalType": "uint64" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "isExpired",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [
+      { "name": "", "type": "bool", "internalType": "bool" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "lastResyncAt",
+    "inputs": [
+      { "name": "", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [
+      { "name": "", "type": "uint64", "internalType": "uint64" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "lock",
+    "inputs": [
+      { "name": "beneficiary", "type": "address", "internalType": "address" },
+      { "name": "amount", "type": "uint256", "internalType": "uint256" },
+      { "name": "signer", "type": "address", "internalType": "address" },
+      { "name": "deadline", "type": "uint64", "internalType": "uint64" }
+    ],
+    "outputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "owner",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "address", "internalType": "address" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "pay",
+    "inputs": [
+      { "name": "amount_", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "reactiveRvmId",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "address", "internalType": "address" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "recordVerification",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "refund",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "refundExpired",
+    "inputs": [
+      { "name": "rvmId", "type": "address", "internalType": "address" },
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "releaseFunds",
+    "inputs": [
+      { "name": "rvmId", "type": "address", "internalType": "address" },
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" },
+      { "name": "proofHash", "type": "bytes32", "internalType": "bytes32" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "resyncCount",
+    "inputs": [
+      { "name": "", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [
+      { "name": "", "type": "uint8", "internalType": "uint8" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "resyncTerms",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setFallbackDelay",
+    "inputs": [
+      { "name": "newDelay", "type": "uint64", "internalType": "uint64" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setGasAlertThreshold",
+    "inputs": [
+      { "name": "newThreshold", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "token",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "address", "internalType": "address" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "verifier",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "address", "internalType": "address" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "withdrawGas",
+    "inputs": [
+      { "name": "to", "type": "address", "internalType": "address payable" },
+      { "name": "amount", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "event",
+    "name": "CallbackSkipped",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "indexed": true, "internalType": "uint256" },
+      { "name": "action", "type": "bytes4", "indexed": true, "internalType": "bytes4" },
+      { "name": "state", "type": "uint8", "indexed": false, "internalType": "uint8" }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "DeadlineExtended",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "indexed": true, "internalType": "uint256" },
+      { "name": "oldDeadline", "type": "uint64", "indexed": false, "internalType": "uint64" },
+      { "name": "newDeadline", "type": "uint64", "indexed": false, "internalType": "uint64" }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "EscrowResynced",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "indexed": true, "internalType": "uint256" },
+      { "name": "by", "type": "address", "indexed": true, "internalType": "address" },
+      { "name": "status", "type": "uint8", "indexed": false, "internalType": "uint8" },
+      { "name": "deadline", "type": "uint64", "indexed": false, "internalType": "uint64" },
+      { "name": "proofHash", "type": "bytes32", "indexed": false, "internalType": "bytes32" }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "EscrowTermsSet",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "indexed": true, "internalType": "uint256" },
+      { "name": "signer", "type": "address", "indexed": true, "internalType": "address" },
+      { "name": "deadline", "type": "uint64", "indexed": false, "internalType": "uint64" }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "EscrowVerified",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "indexed": true, "internalType": "uint256" },
+      { "name": "proofHash", "type": "bytes32", "indexed": false, "internalType": "bytes32" },
+      { "name": "verifiedAt", "type": "uint64", "indexed": false, "internalType": "uint64" }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "FallbackClaimed",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "indexed": true, "internalType": "uint256" },
+      { "name": "beneficiary", "type": "address", "indexed": true, "internalType": "address" },
+      { "name": "amount", "type": "uint256", "indexed": false, "internalType": "uint256" },
+      { "name": "proofHash", "type": "bytes32", "indexed": false, "internalType": "bytes32" }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "FallbackDelaySet",
+    "inputs": [
+      { "name": "oldDelay", "type": "uint64", "indexed": false, "internalType": "uint64" },
+      { "name": "newDelay", "type": "uint64", "indexed": false, "internalType": "uint64" }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "FundsLocked",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "indexed": true, "internalType": "uint256" },
+      { "name": "dao", "type": "address", "indexed": true, "internalType": "address" },
+      { "name": "beneficiary", "type": "address", "indexed": true, "internalType": "address" },
+      { "name": "amount", "type": "uint256", "indexed": false, "internalType": "uint256" }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "FundsRefunded",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "indexed": true, "internalType": "uint256" },
+      { "name": "dao", "type": "address", "indexed": true, "internalType": "address" },
+      { "name": "amount", "type": "uint256", "indexed": false, "internalType": "uint256" }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "FundsReleased",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "indexed": true, "internalType": "uint256" },
+      { "name": "beneficiary", "type": "address", "indexed": true, "internalType": "address" },
+      { "name": "amount", "type": "uint256", "indexed": false, "internalType": "uint256" },
+      { "name": "proofHash", "type": "bytes32", "indexed": false, "internalType": "bytes32" }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "GasAlertThresholdSet",
+    "inputs": [
+      { "name": "oldThreshold", "type": "uint256", "indexed": false, "internalType": "uint256" },
+      { "name": "newThreshold", "type": "uint256", "indexed": false, "internalType": "uint256" }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "GasFunded",
+    "inputs": [
+      { "name": "from", "type": "address", "indexed": true, "internalType": "address" },
+      { "name": "amount", "type": "uint256", "indexed": false, "internalType": "uint256" }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "GasWithdrawn",
+    "inputs": [
+      { "name": "to", "type": "address", "indexed": true, "internalType": "address" },
+      { "name": "amount", "type": "uint256", "indexed": false, "internalType": "uint256" }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "error",
+    "name": "AlreadyRefunded",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "CallbackNotAuthorized",
+    "inputs": [
+      { "name": "sender_", "type": "address", "internalType": "address" },
+      { "name": "expectedSender_", "type": "address", "internalType": "address" }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "DeadlineInPast",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "DeadlineNotExtended",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "DeadlineNotReached",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "EscrowNotOpen",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "FallbackDelayNotElapsed",
+    "inputs": [
+      { "name": "claimableAt", "type": "uint64", "internalType": "uint64" }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "FallbackDelayOutOfRange",
+    "inputs": [
+      { "name": "delay", "type": "uint64", "internalType": "uint64" }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "InsufficientFunds",
+    "inputs": [
+      { "name": "required_", "type": "uint256", "internalType": "uint256" },
+      { "name": "available_", "type": "uint256", "internalType": "uint256" }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "InvalidAmount",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidBeneficiary",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidEscrowStatus",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "MilestoneAlreadyVerified",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NativeTransferFailed",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotAuthorized",
+    "inputs": [
+      { "name": "sender_", "type": "address", "internalType": "address" },
+      { "name": "provider_", "type": "address", "internalType": "address" }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "NotBeneficiary",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotEscrowDAO",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotEscrowParty",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotLocked",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotOwner",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotVerified",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "ProofHashMismatch",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "ProofNotVerified",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "ResyncCooldown",
+    "inputs": [
+      { "name": "nextAt", "type": "uint64", "internalType": "uint64" }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "ResyncLimit",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "TokenTransferFailed",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "TransferFailed",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "UnknownEscrow",
+    "inputs": [
+      { "name": "escrowId", "type": "uint256", "internalType": "uint256" }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "VerifierMismatch",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ZeroAddress",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ZeroSigner",
+    "inputs": []
+  }
+]

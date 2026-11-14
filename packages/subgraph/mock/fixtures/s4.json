@@ -1,0 +1,12 @@
+{
+  "description": "Scenario S4 (Deadline extension), SIMULATED events. The DAO locks with a deadline at lock + 600 s (EscrowTermsSet); 300 s later the DAO that locked calls extendDeadline and pushes the deadline 3600 s later (DeadlineExtended, oldDeadline = the lock deadline < newDeadline); the old deadline passes and the CRON requests no refund (no event: the escrow is not expired any more); the escrow stays LOCKED (state 1) until the new deadline, then continues as S1 (proof) or S2 (refund). Same event shape as local-sim.json; fictitious, traceable addresses and hashes; timestamps in November 2026.",
+  "source": "apps/web/src/logic/scenarios.js (S4) and packages/contracts/src/DAOEscrow.sol (extendDeadline)",
+  "simulated": true,
+  "scenario": "S4",
+  "events": [
+    { "contract": "ProofVerifier", "event": "MilestoneRegistered", "args": { "escrowId": "1", "signer": "0x000000000000000000000000000000000000519a" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000a5401", "blockNumber": 100, "logIndex": 0, "timestamp": 1794510000 },
+    { "contract": "DAOEscrow", "event": "FundsLocked", "args": { "escrowId": "1", "dao": "0x000000000000000000000000000000000000da0a", "beneficiary": "0x000000000000000000000000000000000000be01", "amount": "50000000000" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000a5401", "blockNumber": 100, "logIndex": 1, "timestamp": 1794510000 },
+    { "contract": "DAOEscrow", "event": "EscrowTermsSet", "args": { "escrowId": "1", "signer": "0x000000000000000000000000000000000000519a", "deadline": "1794510600" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000a5401", "blockNumber": 100, "logIndex": 2, "timestamp": 1794510000 },
+    { "contract": "DAOEscrow", "event": "DeadlineExtended", "args": { "escrowId": "1", "oldDeadline": "1794510600", "newDeadline": "1794514200" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000d5401", "blockNumber": 125, "logIndex": 0, "timestamp": 1794510300 }
+  ]
+}

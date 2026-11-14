@@ -1,0 +1,43 @@
+{
+  "purpose": "Dedicated E1 stack (Reactive down): reactive contract never funded, it does not react; the beneficiary is paid through the fallback (recordVerification then claimFallback) after fallbackDelay.",
+  "version": "v2",
+  "originChainId": 11155111,
+  "reactiveChainId": 5318007,
+  "deployedAt": "2026-11-14T10:40:59Z",
+  "sepoliaDeployer": "0x911f2f7457cA964C3903332539B44D6734C468b2",
+  "lasnaDeployer": "0x911f2f7457cA964C3903332539B44D6734C468b2",
+  "proofVerifier": "0x62f8c254ec87E9822A58b4D39ee9B1335Ec1082C",
+  "proofVerifierStartBlock": "12132563",
+  "daoEscrow": "0x478dAF21a863058913949240dA98667c363B2382",
+  "escrowStartBlock": "12132564",
+  "reactiveContract": "0xD51327726A0119138FA9ecb7F50E88F0ED2d4116",
+  "reactiveFundingWei": "0",
+  "callbackDeposit": {
+    "amountWei": "2000000000000000",
+    "tx": "0x0b8889c247f5116383e3b9dae1072056ce4507693a52c57d927d966599de7cf2"
+  },
+  "setFallbackDelayTx": "0xf7e43fc9a8afa0781f0ee7578404d7b8be90686404901f266bab58d4583f96fa",
+  "usdc": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+  "callbackProxy": "0xAa14d9Cd0f788Ca23d11805986C1d8bd035D23b4",
+  "reactiveCron": "100",
+  "fallbackDelay": "300",
+  "orphans": {
+    "v1 (replaced by v2 on 11/14)": {
+      "proofVerifier": "0x63079e9Ef0fb3F51dc8F5AC6D0F570d9258c05Cd",
+      "daoEscrow": "0x8C6017e0f56c15F40362feB3e292B7F02438119A",
+      "reactiveContract": "0x3e78d91c042E9B08E726E8069F9F05099f5Efe9A"
+    }
+  },
+  "liveScenarios": {
+    "E1": {
+      "date": "2026-11-14",
+      "until": 1794673104,
+      "escrowId": 4,
+      "lockTx": "0xf361cbe23f4008053b0eb0df410ee47dc641c69b48ee5f9d31886c3452e57873",
+      "proofHash": "0xea462738987c5228eb0a2da134c6e8a2e4621e80b0acdb580e68b55636d2248a",
+      "submitProofTx": "0x39f13e65e975fb08ebacc2a5b8fbe4df8b304098bc798bed595392fc2af18b69",
+      "recordVerificationTx": "0x757363b417eae2acbe1f3975de331fc017f400ce133aa7733799dca23d78e828",
+      "claimFallbackTx": "0x6e3b80f498d34ceac4aad3129072c599bc5281c4dc268a317a0bbf8f7f737f05"
+    }
+  }
+}

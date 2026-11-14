@@ -1,0 +1,258 @@
+{
+  "sponsors": [
+    {
+      "id": "reactive",
+      "name": "Reactive Network",
+      "keys": [
+        {
+          "env": "REACTIVE_RPC_URL",
+          "description": "RPC endpoint of the Reactive Lasna testnet",
+          "required": true,
+          "owner": "public",
+          "where": "https://dev.reactive.network/"
+        },
+        {
+          "env": "REACTIVE_PRIVATE_KEY",
+          "description": "Private key of the test wallet that deploys the reactive contract on Lasna",
+          "required": true,
+          "owner": "maintainer",
+          "where": "test wallet generated locally with cast wallet new, test REACT from the Lasna faucet"
+        },
+        {
+          "env": "LASNA_RPC_URL",
+          "description": "Reactive Lasna RPC endpoint used by the live loop, empty = https://lasna-rpc.rnk.dev/",
+          "required": false,
+          "owner": "public",
+          "where": "https://dev.reactive.network/"
+        },
+        {
+          "env": "LASNA_EXPLORER",
+          "description": "Reactive Lasna explorer used to look up the reactive transaction, empty = https://lasna.reactscan.net/",
+          "required": false,
+          "owner": "public",
+          "where": "https://dev.reactive.network/"
+        },
+        {
+          "env": "LASNA_SYSTEM_CONTRACT",
+          "description": "Reactive system contract on Lasna, target of depositTo to fund the reactive contract in lREACT, empty = 0x8888888888888888888888888888888888888888",
+          "required": false,
+          "owner": "public",
+          "where": "https://dev.reactive.network/"
+        },
+        {
+          "env": "LASNA_DEPLOYER_ADDR",
+          "description": "Public address of the account that deploys the reactive contract on Lasna, used to predict its address",
+          "required": true,
+          "owner": "maintainer",
+          "where": "public address of the Lasna test wallet (cast wallet address), see docs/RUNBOOK.md loop step 1"
+        },
+        {
+          "env": "ORIGIN_CHAIN_ID",
+          "description": "Chain ID of the origin chain watched by the reactive contract, empty = 11155111 (Ethereum Sepolia)",
+          "required": false,
+          "owner": "public",
+          "where": "https://dev.reactive.network/"
+        },
+        {
+          "env": "DESTINATION_CHAIN_ID",
+          "description": "Chain ID of the destination chain of the releaseFunds callback, empty = 11155111 (Ethereum Sepolia)",
+          "required": false,
+          "owner": "public",
+          "where": "https://dev.reactive.network/"
+        },
+        {
+          "env": "PROOF_VERIFIER_ADDR",
+          "description": "ProofVerifier address on Sepolia, emitter of the MilestoneVerified event watched by the reactive contract",
+          "required": true,
+          "owner": "maintainer",
+          "where": "output of the Sepolia deployment, see docs/RUNBOOK.md loop step 2"
+        },
+        {
+          "env": "ESCROW_ADDR",
+          "description": "DAOEscrow address on Sepolia, recipient of the releaseFunds callback",
+          "required": true,
+          "owner": "maintainer",
+          "where": "output of the Sepolia deployment, see docs/RUNBOOK.md loop step 2"
+        },
+        {
+          "env": "CALLBACK_GAS_LIMIT",
+          "description": "Gas limit of the releaseFunds callback, empty = 1000000, minimum 100000",
+          "required": false,
+          "owner": "public",
+          "where": "https://dev.reactive.network/"
+        },
+        {
+          "env": "REACTIVE_FUNDING_WEI",
+          "description": "Amount in wei of lREACT paid to the reactive contract when it is deployed on Lasna, 0 by default",
+          "required": false,
+          "owner": "maintainer",
+          "where": "test budget approved by the maintainer, lREACT from the Lasna faucet"
+        },
+        {
+          "env": "REACTIVE_CRON",
+          "description": "Automatic refund CRON interval, in Lasna blocks (1, 10, 100, 1000, 10000); 1000 by default (~18 min), 100 for the demo (~2 min). Each tick is billed in lREACT",
+          "required": false,
+          "owner": "maintainer",
+          "where": "operating choice; see docs/ESCROW-SPEC.md, Gas section"
+        },
+        {
+          "env": "REACTIVE_MAX_PER_TICK",
+          "description": "Maximum number of escrows examined per CRON tick (1 to 50), 10 by default: bounds the gas of each reaction",
+          "required": false,
+          "owner": "maintainer",
+          "where": "operating choice"
+        }
+      ]
+    },
+    {
+      "id": "origin-chain",
+      "name": "Testnet origin chain",
+      "keys": [
+        {
+          "env": "ORIGIN_RPC_URL",
+          "description": "RPC endpoint of the origin testnet that hosts DAOEscrow and ProofVerifier",
+          "required": true,
+          "owner": "public",
+          "where": "RPC provider of the chosen testnet"
+        },
+        {
+          "env": "DEPLOYER_PRIVATE_KEY",
+          "description": "Private key of the test wallet that deploys DAOEscrow and ProofVerifier",
+          "required": true,
+          "owner": "maintainer",
+          "where": "test wallet generated locally with cast wallet new"
+        },
+        {
+          "env": "USDC_ADDRESS",
+          "description": "Address of the test USDC token on the origin testnet",
+          "required": true,
+          "owner": "public",
+          "where": "documentation of the chosen testnet"
+        },
+        {
+          "env": "SEPOLIA_RPC_URL",
+          "description": "Ethereum Sepolia RPC endpoint of the live loop, origin and destination chain",
+          "required": true,
+          "owner": "maintainer",
+          "where": "your own Sepolia RPC provider"
+        }
+      ]
+    },
+    {
+      "id": "thegraph",
+      "name": "The Graph",
+      "keys": [
+        {
+          "env": "GRAPH_DEPLOY_KEY",
+          "description": "Subgraph Studio deploy key",
+          "required": true,
+          "owner": "maintainer",
+          "where": "https://thegraph.com/studio/"
+        },
+        {
+          "env": "GRAPH_STUDIO_SUBGRAPH_SLUG",
+          "description": "Slug of the subgraph created in Subgraph Studio, generic (no event name), argument of graph deploy",
+          "required": true,
+          "owner": "maintainer",
+          "where": "https://thegraph.com/studio/, see docs/RUNBOOK.md, The Graph section"
+        },
+        {
+          "env": "ESCROW_START_BLOCK",
+          "description": "Sepolia block of the DAOEscrow deployment, startBlock of the subgraph",
+          "required": true,
+          "owner": "maintainer",
+          "where": "output of the Sepolia deployment, see docs/RUNBOOK.md loop step 2 and subgraph step 1"
+        },
+        {
+          "env": "PROOF_VERIFIER_START_BLOCK",
+          "description": "Sepolia block of the ProofVerifier deployment, startBlock of the subgraph",
+          "required": true,
+          "owner": "maintainer",
+          "where": "output of the Sepolia deployment, see docs/RUNBOOK.md loop step 2 and subgraph step 1"
+        },
+        {
+          "env": "SUBGRAPH_MOCK_PORT",
+          "description": "Local port of the simulated GraphQL endpoint (127.0.0.1), 8000 by default",
+          "required": false,
+          "owner": "public",
+          "where": "local choice, see packages/subgraph/README.md"
+        },
+        {
+          "env": "VITE_SUBGRAPH_URL",
+          "description": "GraphQL URL of the subgraph read by the apps/web cockpit in Live mode, empty = Live mode disabled (simulation only)",
+          "required": false,
+          "owner": "maintainer",
+          "where": "query URL of the subgraph published in Subgraph Studio, see docs/RUNBOOK.md, Cockpit Live section"
+        }
+      ]
+    },
+    {
+      "id": "push",
+      "name": "Push Protocol",
+      "keys": [
+        {
+          "env": "PUSH_CHANNEL_PRIVATE_KEY",
+          "description": "Private key of the test wallet that owns the Push channel",
+          "required": true,
+          "owner": "maintainer",
+          "where": "https://push.org/docs/"
+        },
+        {
+          "env": "PUSH_ENV",
+          "description": "Target Push environment, staging by default",
+          "required": true,
+          "owner": "public",
+          "where": "https://push.org/docs/"
+        },
+        {
+          "env": "PUSH_LIVE_ENABLED",
+          "description": "Live switch of the notifier (Push channel created on the target environment): validated enables live mode, any other value keeps the simulated toast",
+          "required": false,
+          "owner": "maintainer",
+          "where": "maintainer's decision once the channel is created, see docs/RUNBOOK.md, Push notifications section"
+        },
+        {
+          "env": "SUBGRAPH_URL",
+          "description": "GraphQL query URL of the subgraph read by the live notifier (packages/notifier/scripts/notify-live.mjs)",
+          "required": false,
+          "owner": "maintainer",
+          "where": "query URL shown by Subgraph Studio, see docs/RUNBOOK.md subgraph step 4"
+        },
+        {
+          "env": "EXPLORER_BASE_URL",
+          "description": "Base URL of the explorer of the chain of the notified transactions (/tx/ cta link), empty = notification without a link",
+          "required": false,
+          "owner": "public",
+          "where": "public explorer of the DAOEscrow chain, see docs/RUNBOOK.md, Push notifications section"
+        }
+      ]
+    },
+    {
+      "id": "core-deploy",
+      "name": "Core contract deployment",
+      "keys": [
+        {
+          "env": "REACTIVE_CONTRACT",
+          "description": "Predicted address of the reactive contract on Lasna, passed to the DAOEscrow constructor",
+          "required": true,
+          "owner": "maintainer",
+          "where": "cast compute-address with the deployer nonce on Lasna, see docs/RUNBOOK.md"
+        },
+        {
+          "env": "CALLBACK_PROXY_ADDR",
+          "description": "Address of the Reactive Callback Proxy on Sepolia, empty = 0xAa14d9Cd0f788Ca23d11805986C1d8bd035D23b4",
+          "required": false,
+          "owner": "public",
+          "where": "https://dev.reactive.network/"
+        },
+        {
+          "env": "GAS_FUNDING_WEI",
+          "description": "Amount in wei of Sepolia ETH paid to DAOEscrow at deployment for callback gas, 0 by default",
+          "required": false,
+          "owner": "maintainer",
+          "where": "test budget approved by the maintainer"
+        }
+      ]
+    }
+  ]
+}

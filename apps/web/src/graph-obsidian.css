@@ -1,0 +1,224 @@
+/* "Obsidian Telemetry" layer of the cockpit graph (CockpitGraph.jsx imports it after styles.css).
+   Colours only through the --oe-* tokens of styles.css (and --oe-tone, set by the components from
+   theme/state-style.js); no literal. Animated properties: transform, opacity, stroke-dashoffset, and offset-distance
+   for the comet (composited). State changes stay at --oe-dur-base; the only long animations are the ambient radar
+   ring of the Lasna contract and the comet, which lasts as long as the edge pulse (logic/animation.js, motion
+   section 6). All motion stops under prefers-reduced-motion (end of this sheet). */
+
+/* ---------- Background: telemetry grid (24 px dots + faint 96 px lines) and chain halos ---------- */
+.graph .graph-grid-major {
+  --xy-background-pattern-color: color-mix(in srgb, var(--oe-border) 38%, transparent);
+}
+.graph .chain-band-sepolia {
+  background:
+    radial-gradient(ellipse 70% 60% at 45% 60%, color-mix(in srgb, var(--oe-chain-sepolia) 9%, transparent), transparent 75%),
+    color-mix(in srgb, var(--oe-chain-sepolia) 3%, transparent);
+}
+.graph .chain-band-lasna {
+  border-left: 0;
+  background:
+    radial-gradient(ellipse 95% 60% at 50% 50%, color-mix(in srgb, var(--oe-chain-lasna) 16%, transparent), transparent 78%),
+    color-mix(in srgb, var(--oe-chain-lasna) 5%, transparent);
+}
+
+/* ---------- Cross-chain horizon: lit dashed line between Sepolia and Lasna, with its vertical label ---------- */
+.chain-horizon { position: absolute; top: 0; left: 0; pointer-events: none; z-index: -1; }
+.chain-horizon::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: repeating-linear-gradient(180deg, var(--oe-chain-lasna) 0 10px, transparent 10px 16px);
+  box-shadow: 0 0 14px 1px var(--oe-accent-glow);
+}
+.chain-horizon-label {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translate(-50%, -50%) rotate(180deg);
+  writing-mode: vertical-rl;
+  padding: 8px 3px;
+  background: var(--oe-bg);
+  border: 1px solid color-mix(in srgb, var(--oe-chain-lasna) 55%, transparent);
+  border-radius: var(--oe-radius-sm);
+  font-family: var(--oe-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--oe-chain-lasna);
+  white-space: nowrap;
+}
+
+/* ---------- DAOEscrow: the vault ---------- */
+/* Ring colour per state class (EscrowNode: state-<key>, same tokens as theme/state-style.js STATE_STYLE); no tracked
+   escrow or unknown code: neutral. */
+.graph .node.is-vault { --vault-tone: var(--oe-text-muted); }
+.graph .node.is-vault.state-locked { --vault-tone: var(--oe-state-locked); }
+.graph .node.is-vault.state-verified { --vault-tone: var(--oe-state-verified); }
+.graph .node.is-vault.state-released { --vault-tone: var(--oe-state-released); }
+.graph .node.is-vault.state-refunded { --vault-tone: var(--oe-state-refunded); }
+.graph .node.is-vault {
+  border: 1px solid color-mix(in srgb, var(--vault-tone) 70%, var(--oe-border));
+  border-top: 3px solid var(--vault-tone);
+  background-image:
+    radial-gradient(circle at 34px 34px, color-mix(in srgb, var(--vault-tone) 18%, transparent), transparent 72px),
+    linear-gradient(180deg, var(--oe-surface-2), var(--oe-surface) 46px);
+  box-shadow:
+    0 0 0 3px var(--oe-bg),
+    0 0 0 4px color-mix(in srgb, var(--vault-tone) 60%, transparent),
+    0 0 30px color-mix(in srgb, var(--vault-tone) 26%, transparent),
+    var(--oe-shadow);
+}
+.graph .node.is-vault.is-compact { border-top-width: 1px; border-left: 3px solid var(--vault-tone); }
+
+.vault-lock { flex: none; overflow: visible; color: var(--vault-tone, var(--oe-text-muted)); }
+.vault-bezel { fill: var(--oe-bg); stroke: currentColor; stroke-width: 2.5; }
+.vault-dial { fill: none; stroke: currentColor; stroke-width: 1; stroke-dasharray: 3 5; opacity: 0.55; }
+.vault-shackle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  transform-box: view-box;
+  transform-origin: 44px 31px;
+  transition: transform var(--oe-dur-base) cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* RELEASED only: the shackle lifts out of the body and pivots on its right leg. */
+.vault-lock.is-open .vault-shackle { transform: translateY(-7px) rotate(18deg); }
+.vault-body { fill: currentColor; }
+.vault-glyph-line { fill: none; stroke: var(--oe-on-state); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.vault-glyph-fill { fill: var(--oe-on-state); }
+
+/* ---------- Reactive Lasna contract: radar / CRON ring ---------- */
+.graph .node-reactive {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--oe-chain-lasna) 35%, transparent),
+    0 0 26px color-mix(in srgb, var(--oe-chain-lasna) 18%, transparent),
+    var(--oe-shadow);
+}
+.lasna-radar { flex: none; overflow: visible; color: var(--oe-chain-lasna); }
+.radar-disc { fill: var(--oe-bg); }
+.radar-ring { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-dasharray: 9 4; }
+.radar-sweep { fill: currentColor; opacity: 0.22; transition: opacity var(--oe-dur-base) ease; }
+.radar-inner { fill: none; stroke: currentColor; stroke-width: 1.5; opacity: 0.75; }
+.radar-hand { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.radar-core { fill: currentColor; }
+.radar-spin {
+  transform-box: view-box;
+  transform-origin: 25px 25px;
+  animation: radar-spin 12s linear infinite;
+}
+.lasna-radar.is-active .radar-spin { animation-duration: 3s; }
+.lasna-radar.is-active .radar-sweep { opacity: 0.5; }
+@keyframes radar-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* ---------- Edges: thin circuit traces at rest, halo and comet when active ---------- */
+.graph .flow-edge { stroke-width: 1.5; stroke-dasharray: 4 4; }
+.graph .flow-edge.is-done { stroke-width: 2; stroke-dasharray: none; }
+.graph .flow-edge.is-active { stroke-width: 3; stroke-dasharray: none; }
+.flow-halo {
+  fill: none;
+  stroke: var(--oe-tone, var(--oe-accent));
+  stroke-width: 12;
+  stroke-linecap: round;
+  opacity: 0.16;
+  pointer-events: none;
+}
+/* Comet: placed on the edge path by offset-path (same coordinates as the edge, EdgeLabelRenderer layer), the head
+   is the anchor, the trail follows the tangent (offset-rotate: auto). */
+.edge-comet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  width: 40px;
+  height: 6px;
+  pointer-events: none;
+  border-radius: var(--oe-radius-pill);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--oe-tone, var(--oe-accent)) 80%, transparent));
+  offset-anchor: 35px 50%;
+  offset-rotate: auto;
+  offset-distance: 0%;
+  opacity: 0;
+  animation-name: edge-comet;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: forwards;
+  will-change: offset-distance, opacity;
+}
+.edge-comet::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--oe-text);
+  box-shadow: 0 0 0 2px var(--oe-tone, var(--oe-accent)), 0 0 14px 4px var(--oe-tone, var(--oe-accent));
+}
+/* Rejected attempt: the comet stops short of the ProofVerifier and flares out. */
+.edge-comet.is-rejected { animation-name: edge-comet-rejected; }
+@keyframes edge-comet {
+  0% { offset-distance: 0%; opacity: 0; }
+  8% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { offset-distance: 100%; opacity: 0; }
+}
+@keyframes edge-comet-rejected {
+  0% { offset-distance: 0%; opacity: 0; transform: scale(1); }
+  8% { opacity: 1; }
+  70% { offset-distance: 82%; opacity: 1; transform: scale(1); }
+  85% { offset-distance: 82%; opacity: 1; transform: scale(1.6); }
+  100% { offset-distance: 82%; opacity: 0; transform: scale(1.6); }
+}
+
+/* ---------- Reduced motion: no comet, no spinning radar; colours, halos and labels stay ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .graph .edge-comet { display: none; }
+  .graph .radar-spin { animation: none; }
+  .graph .vault-shackle, .graph .radar-sweep { transition-duration: 1ms; }
+}
+
+/* Header of icon nodes (vault, radar): the icon must not truncate the name or the chain. */
+.graph .node.is-vault .node-head,
+.graph .node.node-reactive .node-head { gap: 6px; }
+.graph .node.is-vault .node-chain,
+.graph .node.node-reactive .node-chain { letter-spacing: 0; }
+.graph .node.node-reactive .node-label { letter-spacing: -0.02em; }
+
+/* Where the flow is: the node reached by the latest step carries a turning halo (a bright arc running around a thin
+   ring) until the next step. The ring is a mask on .node-halo; the arc is its ::before, turned by transform only.
+   Reduced motion: still ring. */
+.graph .node.is-here { isolation: isolate; }
+.graph .node-halo {
+  position: absolute;
+  inset: -8px;
+  z-index: -1;
+  padding: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--oe-accent) 22%, transparent);
+  border-radius: calc(var(--oe-radius-lg) + 4px);
+  -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(black 0 0) content-box exclude, linear-gradient(black 0 0);
+  pointer-events: none;
+}
+.graph .node-halo::before {
+  content: '';
+  position: absolute;
+  inset: -60%;
+  background: conic-gradient(transparent 0deg 150deg, var(--oe-accent-glow) 230deg, var(--oe-accent) 320deg, var(--oe-text) 350deg, transparent 360deg);
+  animation: node-halo-turn 2.2s linear infinite;
+}
+@keyframes node-halo-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .graph .node-halo::before { animation: none; background: var(--oe-accent); }
+}

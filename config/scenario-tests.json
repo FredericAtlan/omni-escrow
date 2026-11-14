@@ -1,0 +1,56 @@
+{
+  "S1": [
+    { "file": "packages/contracts/test/LocalSim.t.sol", "contract": "LocalSimTest", "test": "test_FullFlow_LockProofCallbackRelease" },
+    { "file": "packages/contracts/test/ReactiveBridge.t.sol", "contract": "ReactiveBridgeTest", "test": "test_FullLoopReleases" },
+    { "file": "packages/contracts/test/EscrowReactiveRelay.t.sol", "contract": "EscrowReactiveRelayTest", "test": "test_Loop_ProofReleases_AndNeverRefunds" }
+  ],
+  "S2": [
+    { "file": "packages/contracts/test/EscrowReactiveRelay.t.sol", "contract": "EscrowReactiveRelayTest", "test": "test_Loop_ExpiredEscrow_RefundedAutomatically" },
+    { "file": "packages/contracts/test/DAOEscrowV1.t.sol", "contract": "DAOEscrowV1Test", "test": "test_RefundExpired_AfterDeadline_RefundsLockingDaoOnly" }
+  ],
+  "S3": [
+    { "file": "packages/contracts/test/security/ThreatProof.t.sol", "contract": "ThreatProofTest", "test": "test_ThirdPartySignatureRejected" },
+    { "file": "packages/contracts/test/ProofVerifier.t.sol", "contract": "ProofVerifierTest", "test": "test_SignerOfOtherDaoIsRejected" },
+    { "file": "packages/contracts/test/ProofDigestVector.t.sol", "contract": "ProofDigestVectorTest", "test": "test_OtherSignerProof_IsRejected" }
+  ],
+  "S4": [
+    { "file": "packages/contracts/test/DAOEscrowV1.t.sol", "contract": "DAOEscrowV1Test", "test": "test_ExtendDeadline_OnlyLockingDao_OnlyLater" },
+    { "file": "packages/contracts/test/EscrowReactiveRelay.t.sol", "contract": "EscrowReactiveRelayTest", "test": "test_Loop_ExtendedDeadline_PostponesRefund" },
+    { "file": "packages/contracts/test/DAOEscrowV1.t.sol", "contract": "DAOEscrowV1Test", "test": "test_RefundExpired_BeforeDeadline_IsSkipped" }
+  ],
+  "S5": [
+    { "file": "packages/contracts/test/DAOEscrow.t.sol", "contract": "DAOEscrowTest", "test": "test_Refund_AfterDeadline_ReturnsFundsAndEmits" },
+    { "file": "packages/contracts/test/DAOEscrow.t.sol", "contract": "DAOEscrowTest", "test": "test_Refund_ByOtherAccountReverts" },
+    { "file": "packages/contracts/test/DAOEscrow.t.sol", "contract": "DAOEscrowTest", "test": "test_RefundedEscrowCannotBeReleased" }
+  ],
+  "E1": [
+    { "file": "packages/contracts/test/DAOEscrowV1.t.sol", "contract": "DAOEscrowV1Test", "test": "test_ClaimFallback_BeneficiaryAfterDelay" },
+    { "file": "packages/contracts/test/security/ThreatLifecycle.t.sol", "contract": "ThreatLifecycleTest", "test": "test_FallbackThenLateCallbackPaysOnce" },
+    { "file": "packages/contracts/test/security/ThreatLifecycle.t.sol", "contract": "ThreatLifecycleTest", "test": "test_I1_FallbackEmitsReleasedAndClaimed" }
+  ],
+  "E2": [
+    { "file": "packages/contracts/test/security/ThreatLifecycle.t.sol", "contract": "ThreatLifecycleTest", "test": "test_RaceProofBeforeDeadlineThenRefundExpired" },
+    { "file": "packages/contracts/test/DAOEscrowV1.t.sol", "contract": "DAOEscrowV1Test", "test": "test_RefundExpired_VerifiedProof_IsSkipped_ThenReleasePays" },
+    { "file": "packages/contracts/test/security/ThreatLifecycle.t.sol", "contract": "ThreatLifecycleTest", "test": "test_RaceRefundExpiredThenProof" },
+    { "file": "packages/contracts/test/LocalSim.t.sol", "contract": "LocalSimTest", "test": "test_RefundFlow_ThenLateCallbackSkipped" },
+    { "file": "packages/contracts/test/security/ThreatLifecycle.t.sol", "contract": "ThreatLifecycleTest", "test": "test_M1_ProofAfterDeadline_IsRejected_RefundStillWorks" }
+  ],
+  "E3": [
+    { "file": "packages/contracts/test/DAOEscrowV1.t.sol", "contract": "DAOEscrowV1Test", "test": "test_ExtendDeadline_OnlyLockingDao_OnlyLater" },
+    { "file": "packages/contracts/test/EscrowReactiveRelay.t.sol", "contract": "EscrowReactiveRelayTest", "test": "test_Loop_ExtendedDeadline_PostponesRefund" },
+    { "file": "packages/contracts/test/security/ThreatLifecycle.t.sol", "contract": "ThreatLifecycleTest", "test": "test_I4_RecordVerificationPermissionless" }
+  ],
+  "E4": [
+    { "file": "packages/contracts/test/ReactiveCoverDebt.t.sol", "contract": "ReactiveCoverDebtTest", "test": "test_CoverDebt_PaysAnnouncedDebt" },
+    { "file": "packages/contracts/test/DAOEscrow.t.sol", "contract": "DAOEscrowTest", "test": "test_CoverDebt_PaysAnnouncedDebt" },
+    { "file": "packages/contracts/test/security/ThreatProof.t.sol", "contract": "ThreatProofTest", "test": "test_I2_CoverDebtPermissionless" }
+  ],
+  "E5": [
+    { "file": "packages/contracts/test/EscrowReactiveRelay.t.sol", "contract": "EscrowReactiveRelayTest", "test": "test_Tick_IsBoundedAndRotates" },
+    { "file": "packages/contracts/test/EscrowReactiveRelay.t.sol", "contract": "EscrowReactiveRelayTest", "test": "test_Constructor_RejectsUnknownCronTopicAndBadPerTick" }
+  ],
+  "E6": [
+    { "file": "packages/contracts/test/security/ThreatProof.t.sol", "contract": "ThreatProofTest", "test": "test_ThirdPartySignatureRejected" },
+    { "file": "packages/contracts/test/ProofVerifier.t.sol", "contract": "ProofVerifierTest", "test": "test_DesignatedSignerIsAcceptedAndEmits" }
+  ]
+}

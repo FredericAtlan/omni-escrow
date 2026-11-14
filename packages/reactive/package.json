@@ -1,0 +1,7 @@
+{
+  "name": "@omni-escrow/reactive",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Reactive Network contract (MilestoneVerified -> releaseFunds) and LOCAL_SIM simulated relay."
+}

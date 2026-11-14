@@ -1,0 +1,24 @@
+{
+  "name": "@omni-escrow/web",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Vite / React / XYFlow cockpit: DAO -> ProofVerifier -> reactive contract -> DAOEscrow -> Beneficiary, Live and Simulate modes.",
+  "scripts": {
+    "dev": "../../node_modules/.bin/vite",
+    "build": "../../node_modules/.bin/vite build",
+    "preview": "../../node_modules/.bin/vite preview"
+  },
+  "dependencies": {
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "@xyflow/react": "12.12.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.3.0",
+    "vite": "8.3.8"
+  }
+}

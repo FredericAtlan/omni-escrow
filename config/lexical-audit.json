@@ -1,0 +1,25 @@
+{
+  "_comment": "Lexical audit of the OpSec airlock. rules: forbidden public terms (case-insensitive substring match) in the content and path of files under one of the scopes (path prefixes relative to the root). The escrow module is generic: no event or contest name in packages/contracts/src. pathWarnings: terms reported as a non-blocking WARNING in the file names of the scope (\"omni\" is also the name of the official reactive-lib-omni library; any rename is the maintainer's decision, the contracts being frozen). privateTerms: private denylist, never versioned (local file ignored by git, or path given by the named environment variable), applied to the whole tree.",
+  "rules": [
+    {
+      "id": "GENERIC_MODULE_EVENT_NAMES",
+      "scopes": ["packages/contracts/src/"],
+      "terms": ["buildathon", "hackathon", "dorahacks"],
+      "severity": "BLOCKING"
+    }
+  ],
+  "pathWarnings": [
+    {
+      "id": "GENERIC_MODULE_FILE_NAMES",
+      "scopes": ["packages/contracts/src/"],
+      "terms": ["omni"],
+      "severity": "WARNING"
+    }
+  ],
+  "privateTerms": {
+    "file": "config/lexical-denylist.local.json",
+    "env": "OPSEC_PRIVATE_TERMS_FILE",
+    "example": "config/lexical-denylist.example.json",
+    "severity": "BLOCKING"
+  }
+}

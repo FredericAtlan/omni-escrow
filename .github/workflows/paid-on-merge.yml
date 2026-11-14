@@ -1,0 +1,57 @@
+# "Paid on merge": EXAMPLE workflow, shipped disabled.
+# When a PR is merged into main: proofHash = keccak256 of the merge commit SHA, the designated signer signs the
+# ProofVerifier EIP-712 digest, then submitProof is called (scripts/paid-on-merge/submit-proof.mjs --live).
+# Reactive Network then observes MilestoneVerified and triggers the release of funds.
+#
+# Enabling it (repository maintainer only, see docs/RUNBOOK.md, "Enabling paid-on-merge"):
+#   - repository secret: PROOF_SIGNER_PRIVATE_KEY
+#   - repository variables: RPC_URL, PROOF_VERIFIER_ADDRESS, ESCROW_ID, PAID_ON_MERGE_ENABLED (= true to enable)
+# As long as PAID_ON_MERGE_ENABLED is not true, the job is skipped. No value is written in this file.
+# Action versions (actions/checkout@v4, actions/setup-node@v4): to be confirmed by the maintainer.
+name: paid-on-merge
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paid-on-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  submit-proof:
+    if: github.event.pull_request.merged == true && vars.PAID_ON_MERGE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository (merge commit)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install ethers (pinned version)
+        run: npm install --no-save --no-package-lock --no-audit --no-fund ethers@5.8.0
+
+      - name: Offline check (dry run)
+        env:
+          PROOF_VERIFIER_ADDRESS: ${{ vars.PROOF_VERIFIER_ADDRESS }}
+          ESCROW_ID: ${{ vars.ESCROW_ID }}
+          MERGE_COMMIT_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: node scripts/paid-on-merge/submit-proof.mjs --dry-run
+
+      - name: Submit the proof (submitProof)
+        env:
+          PROOF_SIGNER_PRIVATE_KEY: ${{ secrets.PROOF_SIGNER_PRIVATE_KEY }}
+          RPC_URL: ${{ vars.RPC_URL }}
+          PROOF_VERIFIER_ADDRESS: ${{ vars.PROOF_VERIFIER_ADDRESS }}
+          ESCROW_ID: ${{ vars.ESCROW_ID }}
+          MERGE_COMMIT_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: node scripts/paid-on-merge/submit-proof.mjs --live

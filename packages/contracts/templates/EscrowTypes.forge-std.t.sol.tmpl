@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+// Foundry test template based on forge-std.
+// Usage: copy to packages/contracts/test/<Name>.t.sol, replace __NAME__ and adjust the imports.
+import {Test} from "forge-std/Test.sol";
+import {EscrowState} from "../src/EscrowTypes.sol";
+
+contract __NAME__Test is Test {
+    function setUp() public {}
+
+    function test_EscrowStateOrder() public {
+        assertEq(uint256(EscrowState.Locked), 0);
+        assertEq(uint256(EscrowState.ProofSubmitted), 1);
+        assertEq(uint256(EscrowState.Released), 2);
+    }
+}

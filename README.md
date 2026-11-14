@@ -1,0 +1,246 @@
+# Reactive Omni-Escrow
+
+**Lock a budget once. A validated proof of delivery pays out on its own; no proof by the deadline, and the money comes
+back on its own. No human signer in the loop, no server to keep running.**
+
+Omni-Escrow is a reactive cross-chain escrow you set up for yourself. The escrow lives on Ethereum Sepolia; a reactive
+contract on Reactive Network (Lasna testnet) watches it and calls it back: it releases the funds when a proof is
+validated on-chain, and its CRON refunds the budget when the deadline passes. It is a tool you keep running for
+yourself: you set the rule once, then you stop watching.
+
+The escrow module (`packages/contracts/src`) is generic and reusable; the demo, where the buyer is a DAO paying a grant,
+is just one client of it.
+
+## The problem
+
+You pay for a delivery that you validate yourself: a grant milestone, a freelance job, a pull request on your own
+repository. The rule is simple: if the work is validated, pay; if nothing is validated by the deadline, take the money
+back.
+
+Enforcing that rule usually means staying online. Someone has to notice the validation and send the payment, or notice
+the deadline and claw the budget back. On-chain, the funds wait in a contract, but a contract never acts on its own: a
+human signer, a keeper bot or a server still has to call it at the right time, and across chains you need a relayer
+too. If that person or that server is not there, the money is stuck.
+
+## The solution
+
+- You (the buyer, a DAO in the demo) lock the budget in `DAOEscrow` with `lock()`. In the same call you designate the
+  key that will validate the delivery and set a deadline. Nobody else, not even the contract owner, can change that key.
+- The designated key signs the validation (EIP-712); anyone submits it to `ProofVerifier` with `submitProof()`. The
+  signature is checked on-chain and `MilestoneVerified` is emitted. The key can be yours, a co-signer's or a multisig:
+  Omni-Escrow only checks a signature.
+- A reactive contract on Lasna, `EscrowReactiveRelay`, picks up that event and calls `releaseFunds()` back on the
+  escrow: the payment follows the validation, with no one in the loop.
+- Once the deadline has passed with no validation, the reactive contract's CRON calls `refundExpired()`: you, and only
+  you, get the budget back.
+- Only the Reactive callback proxy can release or refund. An escrow has exactly two outcomes: once refunded it can never
+  be released, once released it can never be refunded.
+
+Escrow states: LOCKED, VERIFIED, RELEASED, REFUNDED.
+
+## How it works: the reactive loop
+
+Release path (validation delivered) and deadline path (no validation):
+
+```
+lock → proof → MilestoneVerified → Lasna → releaseFunds
+deadline → CRON → refundExpired
+```
+
+```
+ Ethereum Sepolia                          Reactive Lasna                         Ethereum Sepolia
+ ────────────────                          ──────────────                         ────────────────
+ buyer ── lock() ──► DAOEscrow (LOCKED)
+ designated key ── submitProof() ──► ProofVerifier
+                                │ MilestoneVerified (origin event)
+                                └──────────────► EscrowReactiveRelay ── callback ──► DAOEscrow.releaseFunds()
+                                                  │                                   FundsReleased (RELEASED)
+                                                  │ CRON tick (deadline passed)
+                                                  └────────────── callback ──────────► DAOEscrow.refundExpired()
+                                                                                      FundsRefunded (REFUNDED)
+```
+
+1. **Origin event on Sepolia.** `ProofVerifier` emits `MilestoneVerified` once the signature of the designated key
+   checks out.
+2. **Reaction on Lasna.** `EscrowReactiveRelay` is subscribed to that event. It reacts by requesting a callback to the
+   escrow. It also keeps a registry of open deadlines and subscribes to the Reactive CRON only while at least one escrow
+   is open, so an idle escrow costs nothing.
+3. **Callback on Sepolia.** The Reactive callback proxy calls `releaseFunds()` (or `refundExpired()` after a CRON tick
+   past the deadline) on `DAOEscrow`, which emits `FundsReleased` (or `FundsRefunded`).
+
+If Reactive goes silent, nothing stays stuck: anyone can record the verification (`recordVerification()`), the
+beneficiary then claims the funds after a delay (`claimFallback()`), you can still `refund()` after the deadline, and a
+late callback is skipped (`CallbackSkipped`).
+
+The Graph indexes every step (`FundsLocked`, `MilestoneVerified`, `FundsReleased`, `FundsRefunded`…) and the XYFlow
+cockpit shows it.
+
+## What ships today (v1, then v2 on testnet)
+
+- **Reactive core.** Lock with a deadline and a validation key designated by the buyer. EIP-712 signed validation.
+  Reactive release `releaseFunds()` and automatic CRON refund `refundExpired()`. Deadline extension `extendDeadline()`
+  by the buyer.
+- **Safety nets.** Fallback when Reactive is silent (`recordVerification()` then `claimFallback()`), manual `refund()`
+  after the deadline, late callbacks skipped (`CallbackSkipped`). Callback gas management (`coverDebt()`, alert
+  threshold).
+- **Security review.** Every finding was fixed and the contracts were redeployed (reports in `docs/security/`).
+- **Eleven scenarios played on testnet** (Sepolia ↔ Lasna), each replayed in order and shuffled
+  (`scripts/replay-campaign.mjs`), with no key in the repository:
+
+  | Group | Scenarios |
+  |---|---|
+  | The agreement is kept | S1 happy path · S2 automatic refund · S4 deadline extension · S5 manual refund · E3 extension saves the grant |
+  | Someone cheats | S3 forged proof · E2 race against the deadline (late proof rejected on-chain) · E6 fraud, then a valid proof |
+  | The infrastructure fails | E1 Reactive outage and recovery · E4 reactive contract runs dry · E5 deadline avalanche (25 refunds) |
+
+- **"Paid on merge".** A GitHub Actions workflow signs the merge commit SHA of a pull request and submits it as the
+  proof: lock a budget for work on your own repository and get paid when the PR is merged. It ships disabled; you enable
+  it on your repository (see [docs/RUNBOOK.md](docs/RUNBOOK.md)).
+- **Operations.**
+  - The Graph subgraph: `packages/subgraph`.
+  - XYFlow cockpit, three modes per scenario: Simulate (expected result, offline), Real run (our own testnet run,
+    replayed read-only; the real loop took 1 to 3 minutes) and Your wallet (play the scenario with your own Sepolia
+    wallet, a little Sepolia ETH and 1 test USDC that comes back to you): [apps/web/README.md](apps/web/README.md).
+  - Notifications: browser notifications in the cockpit; `packages/notifier` (Push protocol) ships and is tested in
+    simulation.
+- **Simulation first.** Everything runs in a local simulation first, with no network and no key. Moving to the real
+  network is described in [docs/RUNBOOK.md](docs/RUNBOOK.md).
+
+The full module specification is in [docs/ESCROW-SPEC.md](docs/ESCROW-SPEC.md); the 90-second demo script is in
+[docs/DEMO.md](docs/DEMO.md); the Reactive bridge is described in [docs/REACTIVE-BRIDGE.md](docs/REACTIVE-BRIDGE.md) and
+the architecture boards in [docs/architecture/](docs/architecture/01-overview.md).
+
+## Proofs (live on testnet)
+
+The values below are filled in by `scripts/readme-proofs.mjs` from `deployments/testnet.json` (v2, latest proof run on 2026-11-14, escrows 159 and 160).
+Each transaction was verified on-chain before entering the allowlist of the secret scanner.
+A value that was not recorded is never made up.
+
+| Slot | Description | Value |
+|---|---|---|
+| `SEPOLIA_DAO_ESCROW_ADDRESS` | DAOEscrow address on Ethereum Sepolia | [`0x63b300d8EB4a8DF52DaD3f2715297897d3a0d69A`](https://sepolia.etherscan.io/address/0x63b300d8EB4a8DF52DaD3f2715297897d3a0d69A) |
+| `SEPOLIA_PROOF_VERIFIER_ADDRESS` | ProofVerifier address on Ethereum Sepolia | [`0x7aDb81Da9Bee4aC04e65f506501a887e89482B17`](https://sepolia.etherscan.io/address/0x7aDb81Da9Bee4aC04e65f506501a887e89482B17) |
+| `LASNA_REACTIVE_CONTRACT_ADDRESS` | Reactive contract address on Reactive Lasna | [`0x0dC37369338B249b4c30D3edc86c1887D1C3DCc1`](https://lasna.reactscan.net/address/0x0dC37369338B249b4c30D3edc86c1887D1C3DCc1) |
+| `TX_SOURCE_MILESTONE_VERIFIED` | Origin transaction: `submitProof()` emitting `MilestoneVerified` (Sepolia) | [`0xe8b87c9f8fe7b0a5903507e9fce2e61888dcdd0095cc5f1e11bfdf3dc31e2113`](https://sepolia.etherscan.io/tx/0xe8b87c9f8fe7b0a5903507e9fce2e61888dcdd0095cc5f1e11bfdf3dc31e2113) |
+| `TX_REACTIVE_LASNA` | Reactive transaction on Lasna | [`0xfe8919651d1b8738091ea9771583e5d9ba2198e78ba4fdc542bb7443b865ac3d`](https://lasna.reactscan.net/tx/0xfe8919651d1b8738091ea9771583e5d9ba2198e78ba4fdc542bb7443b865ac3d) |
+| `TX_CALLBACK_RELEASE_FUNDS` | Callback `releaseFunds()` emitting `FundsReleased` (Sepolia) | [`0x3136ef973003087a5838297a2526b679a970f17c27fd72e492f53f4e49e3181e`](https://sepolia.etherscan.io/tx/0x3136ef973003087a5838297a2526b679a970f17c27fd72e492f53f4e49e3181e) |
+| `TX_CRON_REFUND_EXPIRED` | CRON refund `refundExpired()` emitting `FundsRefunded` (Sepolia) | [`0xddc2677f8e5f0d40c222455f02d0513d457d2526e8e6f7220a930321deba9960`](https://sepolia.etherscan.io/tx/0xddc2677f8e5f0d40c222455f02d0513d457d2526e8e6f7220a930321deba9960) |
+| `DEMO_VIDEO_URL` | 90-second demo video | _to fill_ |
+
+## Quick start
+
+### Simulation mode (no network, no key)
+
+Prerequisites:
+- Node.js 20 or newer;
+- git;
+- Foundry (`forge`).
+
+The repository uses Foundry only for the contracts. One-time setup at the root of a clone:
+
+```bash
+forge install foundry-rs/forge-std --no-git
+forge install Reactive-Network/reactive-lib-omni --no-git
+grep -qs '^@reactive/' remappings.txt || echo '@reactive/=lib/reactive-lib-omni/' >> remappings.txt
+npm install --no-save --no-package-lock --no-audit --no-fund @graphprotocol/graph-cli@0.98.1 @graphprotocol/graph-ts@0.38.2 react@19.3.1 react-dom@19.3.1 @xyflow/react@12.12.1 @noble/curves@2.4.0 @noble/hashes@2.4.0 vite@8.3.8 @vitejs/plugin-react@6.3.0 @pushprotocol/restapi@1.7.32 ethers@5.8.0
+```
+
+Then start the cockpit and pick a scenario in Simulate mode:
+
+```bash
+cd apps/web
+../../node_modules/.bin/vite
+```
+
+A clean-clone install can be checked offline with `npm run opsec:clean-clone`: it clones the repository into a
+temporary folder, links the already installed `lib/` and `node_modules/`, runs the test command, then cleans up.
+
+### Testnet mode (Sepolia + Reactive Lasna)
+
+Keys stay outside the repository, in `~/.config/omni-escrow/testnet.env` (or the file named by
+`OMNI_ESCROW_ENV_FILE`); the variable names are listed in [docs/CHECKLIST_KEYS.md](docs/CHECKLIST_KEYS.md). Each
+transaction asks for your confirmation:
+
+```bash
+scripts/deploy-testnet.sh --dry-run   # full simulation against the real networks: no key, no transaction
+scripts/deploy-testnet.sh             # deploys ProofVerifier, DAOEscrow and the reactive contract
+scripts/proof-run.sh                  # one release through Reactive and one automatic CRON refund
+```
+
+The step-by-step procedure, the manual commands and the checks are in [docs/RUNBOOK.md](docs/RUNBOOK.md).
+
+## Reproduce the local simulation
+
+One command, at the root, with no network and no key, once the setup above is done:
+
+```bash
+forge test -vv && node --test
+```
+
+It replays the full loop in simulation. The Reactive system contract and the Callback Proxy are replaced by mocks. The
+tests cover the release, the CRON refund, the fallback claim, the simulated subgraph, the cockpit and the notifier. The
+full test command adds `graph codegen`, `graph build` and the cockpit build: see `package.json` and
+[docs/RUNBOOK.md](docs/RUNBOOK.md), "LOCAL_SIM mode" section.
+
+## Repository layout
+
+| Path | Content |
+|---|---|
+| `packages/contracts` | Foundry project: `DAOEscrow`, `ProofVerifier`, the reactive contract `EscrowReactiveRelay`, deployment scripts, tests (unit, fuzz, invariants, security) |
+| `packages/subgraph` | The Graph subgraph and a local GraphQL mock |
+| `packages/notifier` | Notification builder (Push protocol), simulated by default |
+| `packages/reactive` | Notes on the reactive contract, which lives in `packages/contracts` |
+| `apps/web` | XYFlow cockpit (Vite + React): Simulate, Real run, Your wallet |
+| `deployments` | Public addresses and transactions of the testnet deployments |
+| `config` | Variable names (`sponsors.json`, `env.example`), scenario lists |
+| `scripts` | Deployment, proof runs, replay campaigns, repository checks |
+| `docs` | Specification, runbook, demo script, Reactive bridge, architecture boards, security reviews |
+| `tests` | Node test suite (`node --test`) |
+
+## Security
+
+- No secret in the repository: values go through named environment variables
+  ([docs/CHECKLIST_KEYS.md](docs/CHECKLIST_KEYS.md)).
+- Security review of the contracts, with threat model, fuzzing and invariants:
+  [docs/security/SECURITY-REVIEW.md](docs/security/SECURITY-REVIEW.md), and a second review of the resync mechanism:
+  [docs/security/RESYNC-REVIEW.md](docs/security/RESYNC-REVIEW.md). The medium findings that affect the shipped
+  same-chain deployment are fixed and redeployed as v2; the remaining low and info items are accepted or deferred with
+  a written rationale, and one medium item (N-6) only applies to the future cross-chain version.
+- A pre-publication check (`npm run opsec:airlock`) scans the whole history and the exported tree (keys, tokens,
+  `.env` files, local paths, e-mail addresses), runs a lexical audit and checks this README and the license.
+
+## Roadmap
+
+v2 (EIP-712 validation, safety nets, security review, eleven scenarios on testnet) is done: see above. Next, in v3:
+
+- **Cross-chain settlement.** The same rule settles an agreement across chains: the validation on one chain, the funds
+  on another.
+- **Product.**
+  - Several milestones per escrow.
+  - Replacement of the validation key by the buyer while the milestone is locked.
+  - Disputes within a bounded window, with simple arbitration.
+- **Standard.** Become the last step of automated delivery workflows between parties: deliver, validate, get paid.
+  Generalized "paid on merge", Safe-based governance.
+
+Each increment keeps the reactive loop green. Nothing that is shipped gets broken later (see
+[docs/ESCROW-SPEC.md](docs/ESCROW-SPEC.md), sections 11 and 12).
+
+## Timeline
+
+Built during the Reactive Omni Buildathon, November 11–14, 2026 ("Set It and Forget It" track). The on-chain
+deployment records in `deployments/` are timestamped evidence: each one carries its `deployedAt` time and the hashes of
+its funding transactions (`callbackDeposit.tx`, `setFallbackDelayTx`), which can be checked on the explorers.
+
+| Date (2026) | Milestone | Evidence |
+|---|---|---|
+| Nov 11 | Repository scaffold: monorepo, Foundry project, secret scanning, key checklist | — |
+| Nov 12 | Escrow contracts and the Reactive bridge; first testnet deployment (v1) at 19:03 UTC and first release + CRON refund proofs | `deployments/archive/testnet-20261113T234027Z.json` |
+| Nov 12–13 | Subgraph, notifier and cockpit | `packages/subgraph`, `packages/notifier`, `apps/web` |
+| Nov 13 | Redeployment v1.5 at 23:45 UTC: the reactive contract subscribes to the CRON only while an escrow is open | `deployments/archive/testnet-20261114T103814Z.json` |
+| Nov 14 | Dedicated stacks for the outage (E1) and dry-reserve (E4) scenarios, 08:24–08:27 UTC | `deployments/archive/testnet-outage-v1.json`, `deployments/archive/testnet-dry-v1.json` |
+| Nov 14 | Security review fixes and redeployment v2 at 10:38 UTC (dedicated stacks at 10:40 UTC) | `deployments/testnet.json`, `deployments/testnet-outage.json`, `deployments/testnet-dry.json` |
+| Nov 14 | Three replay campaigns of the eleven scenarios on testnet, in order and shuffled; each pass also replays the release and CRON refund proof, recorded with its escrow ids and transactions | `proofsHistory`, `proofs` and `liveScenarios` in `deployments/testnet.json` |
+
+## License
+
+[MIT](LICENSE).

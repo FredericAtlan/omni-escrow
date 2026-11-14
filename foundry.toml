@@ -1,0 +1,10 @@
+[profile.default]
+src = "packages/contracts/src"
+test = "packages/contracts/test"
+script = "packages/contracts/script"
+out = "out"
+libs = ["lib"]
+cache_path = "cache"
+# solc 0.8.29: minimum version required by lib/reactive-lib-omni (pragma ^0.8.29).
+solc_version = "0.8.29"
+# Remappings: remappings.txt (forge-std/ and @reactive/), dependencies installed in lib/.

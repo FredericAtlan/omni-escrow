@@ -1,0 +1,70 @@
+{
+  "originChainId": 11155111,
+  "reactiveChainId": 5318007,
+  "deployedAt": "2026-11-12T19:03:41Z",
+  "sepoliaDeployer": "0x911f2f7457cA964C3903332539B44D6734C468b2",
+  "lasnaDeployer": "0x911f2f7457cA964C3903332539B44D6734C468b2",
+  "proofVerifier": "0xAb20E995E01dFFF2E61706F430398e62d53dD99c",
+  "proofVerifierStartBlock": "12120791",
+  "daoEscrow": "0xFCd73bD2a353fa7F1AAa9bf3752Bb4ACf68A04a2",
+  "escrowStartBlock": "12120792",
+  "reactiveContract": "0xD79E19805f12c55DFc08263E6e0d91fC0f62c16e",
+  "usdc": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+  "callbackProxy": "0xAa14d9Cd0f788Ca23d11805986C1d8bd035D23b4",
+  "reactiveCron": "100",
+  "reactiveFundingWei": "1000000000000000000",
+  "fallbackDelay": "300",
+  "callbackDeposit": {
+    "amountWei": "20000000000000000",
+    "tx": "0x17edce36244442f56e1d28fac69cc60dd3165469cd78521641adda57c15e930a"
+  },
+  "setFallbackDelayTx": "0xb55a41603ab21a74101b2d2a96330e02293dade93a9aba5ae33a49caf0214a22",
+  "orphanProofVerifier": {
+    "address": "0x06AC84Ff2f094f4a702A08c9162506127b83E869",
+    "note": "first attempt interrupted (EIP-7702 delegated account), unused"
+  },
+  "reactiveTopUps": [
+    {
+      "date": "2026-11-12",
+      "faucetTx": "0x7f37a3f94ec071857d36cfbc8cea097cf314e271276c5e7bf47fc96ed924b27d",
+      "faucetEth": "0.5",
+      "lreactReceived": "52.5",
+      "depositToTx": "0xc0061e6110fb8608d1d500adbbbcc84f0c47e6474d3d5248931c2777d66dcb19",
+      "depositedLreact": "50",
+      "measuredBurnPerDay": "~9.6 lREACT (Cron100)"
+    }
+  ],
+  "proofs": {
+    "date": "2026-11-12",
+    "beneficiary": "0x0951362fb4f8d35b037446Ec8d4a56ab4e7505cD",
+    "success": {
+      "escrowId": 1,
+      "amountUsdc": "5",
+      "proofHash": "0xecc6cf1f443638169766e7f6ff328ff7b41aa77217f4ecd5ae1ca5d1cd55a47a",
+      "lockTx": "0xcc0c6efbb4daf66b135cc76e9ca951395811b79d94696b884aaa0970739dba80",
+      "originSubmitProofTx": "0xa31982de8b959ce7f2e4ae945008ab8ac2d42134d191d9bd45270eba7cedc294",
+      "reactiveReleaseRequestedTx": "0x9ec8f8b0a79efc2f789c35de1f2f282c4810e5e4dd4fb2cbbf1148db1a2345ba",
+      "callbackFundsReleasedTx": "0x4f3e5c21e20dc23cff72bdd6754fcb249788ffe23a798733c46631693e54b4a0"
+    },
+    "cronRefund": {
+      "escrowId": 2,
+      "amountUsdc": "5",
+      "lockTx": "0x228fcb9c24e8bda53e885e0ff312f4298346413865b7767c43bd6f043af0f6ce",
+      "reactiveRefundRequestedTx": "0x13c22e6c37b3a03ddc818d4adbbd447191855223b2c69128d565ff07da5f9f6d",
+      "callbackFundsRefundedTx": "0xdf4af4fded788b81e9ee7ce574e45da9557b6d90bec5d99f3ceb87d33581fa1e"
+    }
+  },
+  "subgraph": {
+    "studioSlug": "omni-escrow-sepolia",
+    "versionLabel": "v0.1.0",
+    "deploymentId": "QmeuZ9iUNuFphbMudGwyrjGa5Qg7R5RasEnBmnoHnESWuy",
+    "queryUrl": "https://api.studio.thegraph.com/query/1764239/omni-escrow-sepolia/v0.1.0",
+    "network": "sepolia",
+    "deployedAt": "2026-11-13",
+    "checkedEscrows": {
+      "1": "RELEASED",
+      "2": "REFUNDED"
+    },
+    "hasIndexingErrors": false
+  }
+}

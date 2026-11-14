@@ -1,0 +1,26 @@
+{
+  "name": "@omni-escrow/notifier",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Push Protocol notifications for escrow milestones (release, fallback, refund, verification, deadlines) and a simulated toast for the cockpit.",
+  "exports": {
+    "./message": "./src/message.mjs",
+    "./events": "./src/events.mjs",
+    "./format": "./src/format.mjs",
+    "./deadline": "./src/deadline.mjs",
+    "./mode": "./src/mode.mjs",
+    "./notifier": "./src/notifier.mjs",
+    "./subgraph": "./src/subgraph.mjs",
+    "./senders/sim": "./src/senders/sim-sender.mjs",
+    "./senders/push": "./src/senders/push-sender.mjs"
+  },
+  "scripts": {
+    "notify:live": "node scripts/notify-live.mjs"
+  },
+  "dependencies": {
+    "@pushprotocol/restapi": "1.7.32",
+    "ethers": "5.8.0"
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "purpose": "Dedicated E4 stack (reactive contract out of funds), v2: funded with 0.2 lREACT at deployment, it runs dry after a few CRON ticks and misses the events emitted while in debt. A top-up (depositTo) settles the debt, then a party calls resyncTerms: the reactive contract re-registers the escrow and the CRON refunds it. A visitor who tops up only the debt plus a small margin leaves the contract to run dry again for the next visitor.",
+  "version": "v2",
+  "originChainId": 11155111,
+  "reactiveChainId": 5318007,
+  "deployedAt": "2026-11-14T10:40:59Z",
+  "sepoliaDeployer": "0x911f2f7457cA964C3903332539B44D6734C468b2",
+  "lasnaDeployer": "0x911f2f7457cA964C3903332539B44D6734C468b2",
+  "proofVerifier": "0x3fC974be35DDdDfd5d45C94fD005199F1EBf9b77",
+  "proofVerifierStartBlock": "12132565",
+  "daoEscrow": "0x0965eba5d3aDd37FCbD5e6480fCE2cc3Ec0Ffcf5",
+  "escrowStartBlock": "12132566",
+  "reactiveContract": "0x3b32B8449EfC9e8aF42FB11a2Dc6E05dDfd83606",
+  "reactiveFundingWei": "200000000000000000",
+  "callbackDeposit": {
+    "amountWei": "20000000000000000",
+    "tx": "0xaf11dfdc81200cd48bcf2723c7e1d13d2a0435230f08e05c9c861615383d9e3e"
+  },
+  "setFallbackDelayTx": "0x706772caf5ce3c5236f9d0681cfb8769e0a1abcc487936297543264fbfec3791",
+  "usdc": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+  "callbackProxy": "0xAa14d9Cd0f788Ca23d11805986C1d8bd035D23b4",
+  "reactiveCron": "100",
+  "fallbackDelay": "300",
+  "orphans": {
+    "v1 (replaced by v2 on 11/14)": {
+      "proofVerifier": "0x4036F630B2d4A477b470798E81C69a166A8B0AE9",
+      "daoEscrow": "0x7a34Dd9568FA708Fc465501cA7Adbd98E5eFEafe",
+      "reactiveContract": "0xf49e2017ac86AA9Ef3E59F3B5946Ba06211bb293"
+    }
+  },
+  "liveScenarios": {
+    "E4": {
+      "date": "2026-11-14",
+      "until": 1794675480,
+      "escrowIds": [
+        8,
+        9
+      ],
+      "lockTxs": [
+        "0x7618bb7a2a15c48aeadeeb6595c403d1c5247e9cf98e9518c3ae268123e1937e",
+        "0x4708cff3b2b8eb8869e9c0a39286160e4c62410928b054049f1218d980c96433"
+      ],
+      "deadline": 1794675006,
+      "debtWei": "13898400000000000",
+      "topUpTx": "0x2ff510f2459c2a27c52dcee3ee583989a5b3ed26cabc4822c04fbb2fdffb9d04",
+      "resyncTxs": [
+        "0xa807cb5d2840256a082011e3d75efa7a0bda07417a69694d1827d1abf624188b",
+        "0xb706f0be3102748c843438e2f4aa808b43e2da52cc92b7db1517d92be660fb99"
+      ]
+    }
+  }
+}

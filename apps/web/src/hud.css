@@ -1,0 +1,350 @@
+/* HUD layer of the cockpit ('Obsidian Telemetry'): telemetry top bar, scenario header, flight recorder footer,
+   level 2 glass drawer, level 3 receipt. Loaded by App.jsx after styles.css (main.jsx), so it refines it.
+   Same rules as styles.css: colours only through the --oe-* tokens (color-mix with transparent allowed), animations
+   on transform and opacity only, durations of 300 ms or less, reduced motion honoured, AA contrast kept (text stays
+   --oe-text / --oe-text-muted on surfaces at least as dark as --oe-surface-2).
+   Layout heights are NOT changed here: top bar 56 / 72 px and command bar 52 px stay those of styles.css, which
+   logic/graph-fit.js (DEMO_LAYOUT, WIDE_LAYOUT) relies on; the steps panel keeps its grid column (no overlay). */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Small mono label above a heading (drawer, receipt). */
+.hud-kicker {
+  margin: 0;
+  font-family: var(--oe-font-mono);
+  font-size: var(--oe-fs-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--oe-accent);
+}
+
+/* ---------- Telemetry top bar (every page) ---------- */
+.hud-topbar {
+  position: relative;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--oe-accent) 8%, transparent), transparent 45%),
+    var(--oe-surface);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--oe-accent) 22%, transparent);
+}
+/* Avionics tick under the brand. */
+.hud-topbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 96px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--oe-accent), transparent);
+  pointer-events: none;
+}
+.hud-topbar .brand-name { text-transform: uppercase; font-weight: 800; letter-spacing: 0.02em; font-size: 12px; }
+.hud-subtitle {
+  margin-left: var(--oe-space-1);
+  padding-left: var(--oe-space-3);
+  border-left: 1px solid var(--oe-border);
+  font-family: var(--oe-font-mono);
+  font-size: var(--oe-fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--oe-text-muted);
+  white-space: nowrap;
+}
+/* On a scenario screen the title needs the room: the subtitle shows on wide screens only. */
+.hud-topbar.has-title .hud-subtitle { display: none; }
+@media (min-width: 1600px) {
+  .hud-topbar.has-title .hud-subtitle { display: inline; }
+}
+.hud-topbar .back { min-height: var(--oe-target); }
+
+/* Scenario header: id in a mono pill, then the name (ellipsis on the name only). */
+.hud-topbar .topbar-title { display: flex; align-items: center; gap: var(--oe-space-2); }
+.hud-id {
+  flex: none;
+  padding: 2px var(--oe-space-2);
+  border: 1px solid var(--oe-accent);
+  border-radius: var(--oe-radius-sm);
+  background: var(--oe-bg);
+  color: var(--oe-accent);
+  font-family: var(--oe-font-mono);
+  font-size: var(--oe-fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.hud-title-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-tour-tag {
+  flex: none;
+  font-family: var(--oe-font-mono);
+  font-size: var(--oe-fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--oe-text-muted);
+}
+
+.hud-telemetry { display: flex; align-items: center; gap: var(--oe-space-2); flex: none; min-width: 0; margin-left: auto; }
+.hud-telemetry + .topbar-side { margin-left: 0; }
+.hud-chains {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 var(--oe-space-3);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-sm);
+  background: var(--oe-surface-2);
+  color: var(--oe-accent);
+  font-family: var(--oe-font-mono);
+  font-size: var(--oe-fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Data-source pill and tour timer read as instrument readouts. */
+.hud-topbar .pill { min-height: 30px; border-radius: var(--oe-radius-sm); background: var(--oe-bg); }
+.hud-topbar .tour-timer {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 var(--oe-space-2);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-sm);
+  background: var(--oe-bg);
+  color: var(--oe-text);
+}
+
+@media (max-width: 1180px) {
+  .hud-chains { display: none; }
+}
+
+/* ---------- Command bar ---------- */
+.hud-command {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--oe-surface) 70%, transparent), var(--oe-bg));
+}
+.hud-command .run-status,
+.hud-command .tour-chapter {
+  font-family: var(--oe-font-mono);
+  font-size: var(--oe-fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* ---------- Story ribbon ---------- */
+.cockpit .story-area { border-left: 2px solid color-mix(in srgb, var(--oe-accent) 60%, transparent); margin-left: var(--oe-space-5); padding-left: var(--oe-space-3); margin-top: var(--oe-space-2); padding-top: 0; }
+
+/* ---------- Flight recorder (footer of the stage) ---------- */
+.hud-recorder {
+  gap: var(--oe-space-3);
+  padding: var(--oe-space-1) var(--oe-space-5);
+  border-top: 1px solid var(--oe-border);
+  background: linear-gradient(0deg, var(--oe-surface), color-mix(in srgb, var(--oe-surface) 55%, transparent));
+}
+.hud-rec {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px var(--oe-space-2);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-sm);
+  background: var(--oe-bg);
+  color: var(--oe-text-muted);
+  font-family: var(--oe-font-mono);
+  font-size: var(--oe-fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.hud-rec::before { content: ''; width: 8px; height: 8px; border-radius: var(--oe-radius-pill); background: var(--oe-text-muted); }
+.hud-rec.is-running { color: var(--oe-text); border-color: var(--oe-danger); }
+.hud-rec.is-running::before { background: var(--oe-danger); }
+.hud-rec.is-done { color: var(--oe-text); border-color: var(--oe-state-released); }
+.hud-rec.is-done::before { background: var(--oe-state-released); }
+.hud-recorder .caption { font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); color: var(--oe-text); }
+
+/* Nodal track: one tick per step, joined by a trace; done = released colour, current = accent ring, rejected = danger. */
+.hud-track { list-style: none; margin: 0; padding: 0 var(--oe-space-1); display: flex; align-items: center; flex: none; }
+.hud-tick {
+  position: relative;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--oe-border);
+  border-radius: var(--oe-radius-pill);
+  background: var(--oe-bg);
+  transition: transform var(--oe-dur-base) var(--oe-ease);
+}
+.hud-tick + .hud-tick { margin-left: 16px; }
+.hud-tick + .hud-tick::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: calc(100% + 2px);
+  width: 16px;
+  height: 2px;
+  background: var(--oe-border);
+}
+.hud-tick.is-done { border-color: var(--oe-state-released); background: var(--oe-state-released); }
+.hud-tick.is-done::before { background: var(--oe-state-released); }
+.hud-tick.is-current { border-color: var(--oe-accent); background: var(--oe-accent-contrast); box-shadow: 0 0 0 3px var(--oe-accent-glow); transform: scale(1.25); }
+.hud-tick.is-current::before { background: var(--oe-accent); }
+.hud-tick.is-rejected { border-color: var(--oe-danger); border-radius: 2px; }
+.hud-tick.is-rejected.is-done { background: var(--oe-danger); }
+.hud-count {
+  flex: none;
+  font-family: var(--oe-font-mono);
+  font-size: var(--oe-fs-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--oe-text);
+}
+.hud-time { flex: none; font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); color: var(--oe-text-muted); white-space: nowrap; }
+@media (max-width: 1100px) {
+  .hud-time { display: none; }
+}
+
+/* ---------- Level 2: glass HUD drawer (keeps its grid column: the graph is never covered) ---------- */
+.cockpit .steps-panel {
+  position: relative;
+  background: color-mix(in srgb, var(--oe-surface) 94%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border-right: 1px solid color-mix(in srgb, var(--oe-accent) 45%, var(--oe-border));
+  box-shadow: var(--oe-shadow);
+  animation: hud-drawer-in var(--oe-dur-base) var(--oe-ease);
+}
+.cockpit .steps-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--oe-accent), transparent);
+  pointer-events: none;
+}
+@keyframes hud-drawer-in {
+  from { transform: translateX(-16px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.steps-panel .hud-kicker { padding: var(--oe-space-3) var(--oe-space-4) 0; }
+.steps-panel .steps-head h2 { padding-top: 2px; color: var(--oe-text); font-size: var(--oe-fs-sm); }
+.steps-panel .steps-summary { font-family: var(--oe-font-mono); }
+
+/* Step row: mark + label, then Expected ═══ Actual face to face, then status and Proof. */
+.steps-panel .step-row {
+  grid-template-columns: 18px minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas: "mark main main main" ". exp link act" ". status status proof" "panel panel panel panel";
+  gap: 4px var(--oe-space-2);
+  padding: var(--oe-space-2);
+  border-color: color-mix(in srgb, var(--oe-border) 70%, transparent);
+  background: var(--oe-bg);
+}
+.steps-panel .step-row.is-current { border-color: var(--oe-accent); background: var(--oe-surface-2); }
+.steps-panel .step-row.is-rejected { border-left: 3px solid var(--oe-danger); }
+.steps-panel .step-cell-exp { grid-area: exp; justify-content: flex-end; }
+.steps-panel .step-cell-act { grid-area: act; justify-content: flex-start; }
+.step-link { grid-area: link; display: inline-flex; align-items: center; gap: 3px; align-self: center; color: var(--oe-text-muted); }
+.step-link-line { width: 14px; height: 0; border-top: 1px dashed var(--oe-border); }
+.step-link.status-matched { color: var(--oe-state-released); }
+.step-link.status-matched .step-link-line { border-top: 3px double var(--oe-state-released); }
+.step-link.status-pending .step-link-line { border-top: 2px dotted var(--oe-text-muted); }
+.step-link.status-diverged { color: var(--oe-danger); }
+.step-link.status-diverged .step-link-line { border-top: 2px solid var(--oe-danger); }
+.step-link.status-notIndexed .step-link-line { border-top: 2px dotted var(--oe-border); }
+.steps-panel .step-status { font-family: var(--oe-font-mono); text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* ---------- Level 3: cryptographic receipt (real hashes and links only, ProofLevel.jsx) ---------- */
+.hud-receipt {
+  position: relative;
+  margin-top: var(--oe-space-2);
+  padding: var(--oe-space-3);
+  background: var(--oe-bg);
+  border: 1px solid color-mix(in srgb, var(--oe-accent) 55%, var(--oe-border));
+  border-radius: var(--oe-radius-md);
+}
+/* Simulated receipt: dashed border, muted kicker (no on-chain hash). */
+.hud-receipt.is-sim { border-style: dashed; border-color: var(--oe-border); }
+.hud-receipt.is-sim .hud-kicker { color: var(--oe-text-muted); }
+/* Corner ticks. */
+.hud-receipt::before,
+.hud-receipt::after {
+  content: '';
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+.hud-receipt::before { top: -1px; left: -1px; border-top: 2px solid var(--oe-accent); border-left: 2px solid var(--oe-accent); border-top-left-radius: var(--oe-radius-md); }
+.hud-receipt::after { bottom: -1px; right: -1px; border-bottom: 2px solid var(--oe-accent); border-right: 2px solid var(--oe-accent); border-bottom-right-radius: var(--oe-radius-md); }
+.hud-receipt .proof-head { align-items: flex-start; }
+.hud-receipt-title { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hud-receipt h3 { overflow-wrap: anywhere; }
+.hud-receipt h4 { display: flex; align-items: center; gap: var(--oe-space-2); font-family: var(--oe-font-mono); margin-top: var(--oe-space-3); }
+.hud-receipt h4::after { content: ''; flex: 1 1 auto; border-top: 1px dashed var(--oe-border); }
+.hud-receipt .proof-compare { gap: var(--oe-space-2); align-items: flex-end; }
+.proof-side { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; }
+.proof-side-label { font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--oe-text-muted); }
+.proof-bridge { flex: 1 1 24px; min-width: 24px; max-width: 72px; height: 0; margin-bottom: 9px; border-top: 3px double var(--oe-accent); }
+.hud-receipt-grid { grid-template-columns: max-content minmax(0, 1fr); gap: 4px var(--oe-space-3); font-family: var(--oe-font-mono); }
+.hud-receipt-grid dt { font-size: var(--oe-fs-xs); text-transform: uppercase; letter-spacing: 0.04em; }
+.hud-receipt .proof-link {
+  min-height: 36px;
+  padding: 0 var(--oe-space-3);
+  border: 1px solid var(--oe-state-verified);
+  border-radius: var(--oe-radius-sm);
+  text-decoration: none;
+}
+.hud-receipt .proof-prove { margin-top: var(--oe-space-3); padding-top: var(--oe-space-2); border-top: 1px dashed var(--oe-border); font-family: var(--oe-font-mono); }
+
+/* Touch phone: larger brand (a narrowed desktop window keeps the dense one). */
+@media (max-width: 480px) and (pointer: coarse) {
+  .hud-topbar .brand-name { font-size: 16px; }
+}
+/* ---------- 640 px and less: the tagline leaves room for the wallet button and the help. */
+@media (max-width: 640px) {
+  .hud-subtitle, .hud-chains { display: none; }
+}
+
+/* ---------- 390 px phone: no overflow, command bar stays fixed at the bottom (styles.css) ---------- */
+@media (max-width: 480px) {
+  .hud-subtitle, .hud-chains { display: none; }
+  .hud-topbar .back { padding-inline: var(--oe-space-2); }
+  .hud-telemetry { order: 4; margin-left: 0; }
+  .hud-topbar .topbar-side { order: 5; }
+  /* Wallet button (icon + short account) and help '?' stay on the first line, right of the brand. */
+  .hud-topbar .topbar-account { order: 2; margin-left: auto; }
+  .hud-topbar.has-title .brand-name { display: none; }
+  .cockpit .story-area { margin-left: var(--oe-space-4); padding-left: var(--oe-space-2); }
+  .hud-recorder { flex-wrap: wrap; row-gap: var(--oe-space-1); padding: var(--oe-space-2) var(--oe-space-4); }
+  .hud-recorder .caption { order: 10; flex-basis: 100%; }
+  .hud-recorder { padding-right: 60px; }
+  /* Steps tab: bottom right of the stage, beside the recorder (never over the vertical chain nor its refund lane). */
+  .wallet-tab { display: none; }
+  .steps-tab { top: auto; bottom: var(--oe-space-2); left: auto; right: var(--oe-space-2); transform: none; flex-direction: row; width: 44px; min-height: 44px; border-right: 1px solid var(--oe-accent); border-radius: var(--oe-radius-sm); }
+  .steps-tab:hover:not(:disabled) { transform: none; }
+  .steps-tab-label { display: none; }
+  .hud-track { min-width: 0; flex-wrap: wrap; row-gap: 6px; }
+  .steps-panel .step-row {
+    grid-template-columns: 18px minmax(0, 1fr);
+    grid-template-areas: "mark main" ". exp" ". act" ". status" ". proof" "panel panel";
+  }
+  .steps-panel .step-cell-exp { justify-content: flex-start; }
+  .step-link { display: none; }
+  .hud-receipt .proof-link { min-height: 44px; }
+  .cockpit .steps-panel { animation: none; box-shadow: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cockpit .steps-panel { animation: none; }
+  .hud-tick.is-current { transform: none; }
+}

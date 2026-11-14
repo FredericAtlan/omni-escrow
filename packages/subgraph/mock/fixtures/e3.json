@@ -1,0 +1,18 @@
+{
+  "description": "Scenario E3 (Extension saves the grant), SIMULATED events. The DAO locks with a deadline at lock + 48 h. Chapter 1: 24 h before the deadline the 'deadline in 24 h' alert is raised (packages/notifier/src/deadline.mjs); the alert is off-chain and emits no event of the frozen ABIs, so it is a timeline marker (markers[], kind deadline_alert), never an ABI event. Chapter 2: the DAO that locked extends the deadline by 7 days (DeadlineExtended, oldDeadline < newDeadline); the designated signer's proof is verified (MilestoneVerified); anyone records the verification on the escrow (recordVerification -> EscrowVerified, state 4 = VERIFIED); the Reactive callback releases the funds (FundsReleased, state 2 = RELEASED). Same event shape as local-sim.json; fictitious, traceable addresses and hashes; timestamps in November 2026.",
+  "source": "apps/web/src/logic/scenarios.js (E3) and packages/contracts/src/DAOEscrow.sol (extendDeadline, recordVerification, releaseFunds)",
+  "simulated": true,
+  "scenario": "E3",
+  "markers": [
+    { "step": "E3.alert", "kind": "deadline_alert", "escrowIds": ["1"], "timestamp": 1794616400 }
+  ],
+  "events": [
+    { "contract": "ProofVerifier", "event": "MilestoneRegistered", "args": { "escrowId": "1", "signer": "0x000000000000000000000000000000000000519a" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000ae301", "blockNumber": 100, "logIndex": 0, "timestamp": 1794530000 },
+    { "contract": "DAOEscrow", "event": "FundsLocked", "args": { "escrowId": "1", "dao": "0x000000000000000000000000000000000000da0a", "beneficiary": "0x000000000000000000000000000000000000be01", "amount": "50000000000" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000ae301", "blockNumber": 100, "logIndex": 1, "timestamp": 1794530000 },
+    { "contract": "DAOEscrow", "event": "EscrowTermsSet", "args": { "escrowId": "1", "signer": "0x000000000000000000000000000000000000519a", "deadline": "1794702800" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000ae301", "blockNumber": 100, "logIndex": 2, "timestamp": 1794530000 },
+    { "contract": "DAOEscrow", "event": "DeadlineExtended", "args": { "escrowId": "1", "oldDeadline": "1794702800", "newDeadline": "1795307600" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000de301", "blockNumber": 7300, "logIndex": 0, "timestamp": 1794617000 },
+    { "contract": "ProofVerifier", "event": "MilestoneVerified", "args": { "escrowId": "1", "proofHash": "0x00000000000000000000000000000000000000000000000000000000c0ffeee3", "signer": "0x000000000000000000000000000000000000519a", "submitter": "0x000000000000000000000000000000000000be01" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000be301", "blockNumber": 7550, "logIndex": 0, "timestamp": 1794620000 },
+    { "contract": "DAOEscrow", "event": "EscrowVerified", "args": { "escrowId": "1", "proofHash": "0x00000000000000000000000000000000000000000000000000000000c0ffeee3", "verifiedAt": "1794620060" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000ee301", "blockNumber": 7555, "logIndex": 0, "timestamp": 1794620060 },
+    { "contract": "DAOEscrow", "event": "FundsReleased", "args": { "escrowId": "1", "beneficiary": "0x000000000000000000000000000000000000be01", "amount": "50000000000", "proofHash": "0x00000000000000000000000000000000000000000000000000000000c0ffeee3" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000ce301", "blockNumber": 7560, "logIndex": 0, "timestamp": 1794620120 }
+  ]
+}

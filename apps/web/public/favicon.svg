@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32">
+  <title id="oe-fav-title">Omni-Escrow</title>
+  <!-- Simplified version of logo.svg (same outline, thicker strokes, no keyhole) for the browser tab. -->
+  <rect x="0" y="0" width="64" height="64" rx="14" fill="#131a2e"/>
+  <path d="M12 21A22 22 0 0 1 52 21" fill="none" stroke="#3ddc97" stroke-width="5" stroke-linecap="round"/>
+  <path d="M45.9 17.2L52 21L53.1 13.9" fill="none" stroke="#3ddc97" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="5" y="30" width="22" height="13" rx="6.5" fill="none" stroke="#8fa3c9" stroke-width="5"/>
+  <rect x="37" y="30" width="22" height="13" rx="6.5" fill="none" stroke="#b197fc" stroke-width="5"/>
+  <rect x="22" y="31" width="20" height="17" rx="4" fill="#f5b942"/>
+</svg>

@@ -1,0 +1,49 @@
+{
+  "_comment": "SIMULATED subgraph response (shape of the packages/subgraph/schema.graphql schema) with escrows 1 and 2. Hashes are not copied (rule in tests/notifier-guardrails.test.mjs: no 0x + 64 hex string under tests/): each \"testnet:<path>\" value is resolved at load time by tests/cockpit-live-helpers.mjs from deployments/testnet.json (read-only), the single source. Timestamps, blocks and amounts: test values, not read from the chain. Escrow 2, the more recent one, comes first: the former \"latest\" tracking would have shown it for S1.",
+  "data": {
+    "escrows": [
+      {
+        "id": "2",
+        "escrowId": "2",
+        "status": "REFUNDED",
+        "dao": null,
+        "beneficiary": null,
+        "amount": "5000000",
+        "proofHash": null,
+        "lockTxHash": "testnet:proofs.cronRefund.lockTx",
+        "proofTxHash": null,
+        "verifyTxHash": null,
+        "releaseTxHash": null,
+        "refundTxHash": "testnet:proofs.cronRefund.callbackFundsRefundedTx",
+        "releasePath": null,
+        "releasedAmount": null,
+        "lockedAt": "1000300",
+        "verifiedAt": null,
+        "closedAt": "1000900",
+        "updatedAtBlock": "200",
+        "deadlineExtensions": []
+      },
+      {
+        "id": "1",
+        "escrowId": "1",
+        "status": "RELEASED",
+        "dao": null,
+        "beneficiary": null,
+        "amount": "5000000",
+        "proofHash": "testnet:proofs.success.proofHash",
+        "lockTxHash": "testnet:proofs.success.lockTx",
+        "proofTxHash": "testnet:proofs.success.originSubmitProofTx",
+        "verifyTxHash": "testnet:proofs.success.originSubmitProofTx",
+        "releaseTxHash": "testnet:proofs.success.callbackFundsReleasedTx",
+        "refundTxHash": null,
+        "releasePath": "REACTIVE",
+        "releasedAmount": "5000000",
+        "lockedAt": "1000000",
+        "verifiedAt": "1000100",
+        "closedAt": "1000200",
+        "updatedAtBlock": "150",
+        "deadlineExtensions": []
+      }
+    ]
+  }
+}

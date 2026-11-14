@@ -1,0 +1,128 @@
+// Home hero (HeroLoop.jsx): one animated route per scenario, in the same five nodes. A card click shows its route.
+// A route is the list of the token's stops; each stop lights its node in a tone and names what happens there.
+// Tones: 'ok' (green, released), 'lasna' (violet, Reactive acts), 'hold' (amber, funds locked), 'refund' (orange,
+// funds back to the DAO), 'reject' (red, refused or out of service).
+
+/** Nodes of the hero (viewBox 560×210): top-left corner; the box is NODE_W × NODE_H. */
+export const NODE_W = 94;
+export const NODE_H = 44;
+export const HERO_NODES = Object.freeze({
+  dao: { x: 24, y: 30, chain: 'sepolia' },
+  verifier: { x: 198, y: 30, chain: 'sepolia' },
+  reactive: { x: 424, y: 83, chain: 'lasna' },
+  escrow: { x: 198, y: 136, chain: 'sepolia' },
+  beneficiary: { x: 24, y: 136, chain: 'sepolia' },
+});
+
+const s = (node, act, tone) => Object.freeze({ node, act, tone });
+
+/** Route of each scenario: stops in order (act: a short word, at most 9 characters, shown under the node). */
+export const HERO_ROUTES = Object.freeze({
+  S1: [s('dao', 'lock', 'hold'), s('verifier', 'proof', 'ok'), s('reactive', 'decide', 'lasna'), s('escrow', 'release', 'ok'), s('beneficiary', 'paid', 'ok')],
+  S2: [s('dao', 'lock', 'hold'), s('escrow', 'locked', 'hold'), s('reactive', 'CRON', 'lasna'), s('escrow', 'refund', 'refund'), s('dao', 'refunded', 'refund')],
+  S3: [s('dao', 'lock', 'hold'), s('escrow', 'locked', 'hold'), s('verifier', 'forged ✕', 'reject')],
+  S4: [s('dao', 'lock', 'hold'), s('escrow', 'locked', 'hold'), s('dao', 'extend', 'hold'), s('escrow', 'new date', 'hold'), s('reactive', 'not due', 'lasna')],
+  S5: [s('dao', 'lock', 'hold'), s('escrow', 'expired', 'hold'), s('dao', 'refund()', 'refund'), s('escrow', 'refund', 'refund'), s('dao', 'refunded', 'refund')],
+  E1: [s('dao', 'lock', 'hold'), s('verifier', 'proof', 'ok'), s('reactive', 'down ✕', 'reject'), s('escrow', 'fallback', 'ok'), s('beneficiary', 'paid', 'ok')],
+  E2: [s('dao', 'lock', 'hold'), s('verifier', 'proof', 'ok'), s('reactive', 'race won', 'lasna'), s('escrow', 'release', 'ok'), s('beneficiary', 'paid', 'ok')],
+  E3: [s('dao', 'lock', 'hold'), s('escrow', 'locked', 'hold'), s('dao', 'extend', 'hold'), s('verifier', 'proof', 'ok'), s('reactive', 'decide', 'lasna'), s('escrow', 'release', 'ok'), s('beneficiary', 'paid', 'ok')],
+  E4: [s('dao', 'lock', 'hold'), s('escrow', 'locked', 'hold'), s('reactive', 'dry ✕', 'reject'), s('reactive', 'top-up', 'lasna'), s('escrow', 'refund', 'refund'), s('dao', 'refunded', 'refund')],
+  E5: [s('dao', '25 locks', 'hold'), s('escrow', 'expire', 'hold'), s('reactive', '3 ticks', 'lasna'), s('escrow', 'refund', 'refund'), s('dao', '25 back', 'refund')],
+  E6: [s('dao', 'lock', 'hold'), s('verifier', 'forged ✕', 'reject'), s('verifier', 'valid', 'ok'), s('reactive', 'decide', 'lasna'), s('escrow', 'release', 'ok'), s('beneficiary', 'paid', 'ok')],
+});
+
+/** E5: several tokens (25 escrows); the others: one. */
+export const HERO_TOKENS = Object.freeze({ E5: 3 });
+
+const center = (id) => ({ x: HERO_NODES[id].x + NODE_W / 2, y: HERO_NODES[id].y + NODE_H / 2 });
+
+// Leg from a to b: a gentle curve; the way back (b → a) bends to the other side, so both lanes stay visible.
+function leg(a, b) {
+  const p = center(a);
+  const q = center(b);
+  const [lo, hi] = a < b ? [p, q] : [q, p];
+  const dx = hi.x - lo.x;
+  const dy = hi.y - lo.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const side = a < b ? 1 : -1;
+  const c = { x: (p.x + q.x) / 2 + (-dy / len) * 14 * side, y: (p.y + q.y) / 2 + (dx / len) * 14 * side };
+  let length = 0;
+  let prev = p;
+  for (let i = 1; i <= 16; i += 1) {
+    const t = i / 16;
+    const pt = { x: (1 - t) ** 2 * p.x + 2 * (1 - t) * t * c.x + t ** 2 * q.x, y: (1 - t) ** 2 * p.y + 2 * (1 - t) * t * c.y + t ** 2 * q.y };
+    length += Math.hypot(pt.x - prev.x, pt.y - prev.y);
+    prev = pt;
+  }
+  return { d: ` Q ${c.x.toFixed(1)} ${c.y.toFixed(1)} ${q.x.toFixed(1)} ${q.y.toFixed(1)}`, length };
+}
+
+const LEG_S = 1.1; // seconds per leg (and per pause on the same node)
+const HOLD_S = 1.8; // pause on the last node before the loop starts again
+
+/**
+ * Plan of a route: SVG path, cycle length, arrival time of each stop (share of the cycle), the token's keyPoints /
+ * keyTimes along the path, and what each node shows (its acts, numbered, and its arrivals).
+ */
+export function heroPlan(id) {
+  const stops = HERO_ROUTES[id] ?? HERO_ROUTES.S1;
+  const first = center(stops[0].node);
+  let d = `M ${first.x} ${first.y}`;
+  const lengths = [0];
+  for (let i = 1; i < stops.length; i += 1) {
+    if (stops[i].node === stops[i - 1].node) { lengths.push(lengths.at(-1)); continue; }
+    const l = leg(stops[i - 1].node, stops[i].node);
+    d += l.d;
+    lengths.push(lengths.at(-1) + l.length);
+  }
+  const total = lengths.at(-1) || 1;
+  const cycle = (stops.length - 1) * LEG_S + HOLD_S;
+  const at = stops.map((_, i) => (i * LEG_S) / cycle);
+  const keyTimes = [...at, 1];
+  const keyPoints = [...lengths.map((l) => l / total), 1];
+  const nodes = {};
+  stops.forEach((st, i) => {
+    const n = (nodes[st.node] ??= { acts: [], arrivals: [] });
+    n.acts.push({ text: `${i + 1} · ${st.act}`, at: at[i] });
+    n.arrivals.push({ at: at[i], tone: st.tone, last: i === stops.length - 1 });
+  });
+  return Object.freeze({
+    id: HERO_ROUTES[id] ? id : 'S1', d, cycle, at, nodes,
+    keyTimes: keyTimes.map((x) => x.toFixed(4)).join(';'),
+    keyPoints: keyPoints.map((x) => x.toFixed(4)).join(';'),
+    tokens: HERO_TOKENS[id] ?? 1,
+    endTone: stops.at(-1).tone,
+  });
+}
+
+/**
+ * Opacity of a node's glow over one cycle, sampled: lights up when the token arrives (`at`) and fades within 18 % of
+ * the cycle; the last stop keeps its glow until the loop starts again.
+ */
+export function glowValues(at, holdToEnd = false, samples = 40) {
+  const keyTimes = [];
+  const values = [];
+  for (let i = 0; i <= samples; i += 1) {
+    const time = i / samples;
+    const since = time - at;
+    let v = 0;
+    if (since >= 0) v = since < 0.03 ? (since / 0.03) * 0.9 : holdToEnd ? (time >= 0.985 ? 0 : 0.9) : since < 0.18 ? 0.9 * (1 - (since - 0.03) / 0.15) : 0;
+    keyTimes.push(time.toFixed(3));
+    values.push(v.toFixed(2));
+  }
+  return { keyTimes: keyTimes.join(';'), values: values.join(';') };
+}
+
+/**
+ * Discrete opacity of the act shown under a node: act i shows from its arrival until the next arrival at that node
+ * (the first act shows dimmed before its arrival, so a node is never blank).
+ */
+export function actWindow(acts, i) {
+  const start = acts[i].at;
+  const end = i + 1 < acts.length ? acts[i + 1].at : 1;
+  const times = [0];
+  const values = [i === 0 ? 0.45 : 0];
+  if (start > 0) { times.push(start); values.push(1); } else values[0] = 1;
+  if (end < 1) { times.push(end); values.push(0); }
+  return { keyTimes: times.map((x) => x.toFixed(4)).join(';'), values: values.join(';') };
+}

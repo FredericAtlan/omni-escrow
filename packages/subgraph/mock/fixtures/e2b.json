@@ -1,0 +1,15 @@
+{
+  "description": "Scenario E2, variant E2b (refund, then a late proof), SIMULATED events. A proof is accepted only up to the CURRENT deadline of the escrow (an extendDeadline reopens the window). The DAO locks with a short deadline (lock + 300 s); the deadline passes and the CRON refunds the DAO (FundsRefunded, state 3 = REFUNDED); a late proof arrives 30 s after the deadline: ProofVerifier.submitProof reverts with the error ProofAfterDeadline of the frozen ABI (packages/contracts/abi/ProofVerifier.json), with the current deadline of the escrow. A reverted call emits no event: it is recorded in 'attempts' (never as an ABI event); no MilestoneVerified, no callback, no CallbackSkipped, and the escrow stays REFUNDED (state code 3). Same event shape as local-sim.json; fictitious, traceable addresses and hashes; timestamps in November 2026.",
+  "source": "apps/web/src/logic/scenarios.js (E2, variant E2b), packages/contracts/abi/ProofVerifier.json (error ProofAfterDeadline) and packages/contracts/test/security/ThreatLifecycle.t.sol (late proof rejected, refund still works)",
+  "simulated": true,
+  "scenario": "E2",
+  "events": [
+    { "contract": "ProofVerifier", "event": "MilestoneRegistered", "args": { "escrowId": "2", "signer": "0x000000000000000000000000000000000000519a" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000ae2b2", "blockNumber": 200, "logIndex": 0, "timestamp": 1794499200 },
+    { "contract": "DAOEscrow", "event": "FundsLocked", "args": { "escrowId": "2", "dao": "0x000000000000000000000000000000000000da0a", "beneficiary": "0x000000000000000000000000000000000000be01", "amount": "50000000000" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000ae2b2", "blockNumber": 200, "logIndex": 1, "timestamp": 1794499200 },
+    { "contract": "DAOEscrow", "event": "EscrowTermsSet", "args": { "escrowId": "2", "signer": "0x000000000000000000000000000000000000519a", "deadline": "1794499500" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000ae2b2", "blockNumber": 200, "logIndex": 2, "timestamp": 1794499200 },
+    { "contract": "DAOEscrow", "event": "FundsRefunded", "args": { "escrowId": "2", "dao": "0x000000000000000000000000000000000000da0a", "amount": "50000000000" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000de2b2", "blockNumber": 210, "logIndex": 0, "timestamp": 1794499510 }
+  ],
+  "attempts": [
+    { "step": "E2b.proof", "contract": "ProofVerifier", "function": "submitProof", "reason": "ProofAfterDeadline", "abi": "packages/contracts/abi/ProofVerifier.json", "errorArgs": { "escrowId": "2", "deadline": "1794499500" }, "escrowId": "2", "stateAfter": 3, "timestamp": 1794499530 }
+  ]
+}

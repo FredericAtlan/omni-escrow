@@ -1,0 +1,9 @@
+{
+  "description": "\"Paid on merge\" reference vector, shared by packages/contracts/test/ProofDigestVector.t.sol (forge) and tests/paid-on-merge.test.mjs (node). Local, deterministic context: chainId 31337 (anvil/forge default), ProofVerifier placed by vm.etch at a fixed test address. commitSha is a fictitious merge SHA. proofHash = keccak256 of the UTF-8 bytes of the commitSha string; digest = ProofVerifier.digest(escrowId, proofHash) as computed by forge (the contract is the reference). The bytes32 values (proofHash, digest) are written in hexadecimal WITHOUT the 0x prefix, per the rule in tests/notifier-guardrails.test.mjs (no 0x + 64 hex string under tests/); consumers add the prefix.",
+  "chainId": 31337,
+  "verifyingContract": "0x00000000000000000000000000000000b6d16e57",
+  "escrowId": "1",
+  "commitSha": "5d1f0c3a9b7e2d4f6a8c0e1b3d5f7a9c2e4b6d8f",
+  "proofHash": "d0d0fc7b03f53453dfe5bd95ffdcd7dc7d207306ea3b29dd69e7b2fab5348c9c",
+  "digest": "8557119a271c661254aca82162360aa59a3a8ad2cc65f3f586041ea582997168"
+}

@@ -1,0 +1,16 @@
+{
+  "description": "Scenario E6 (Fraud then valid proof), SIMULATED events. Chapter 1: the DAO locks 50,000 USDC and designates signer 519a; a third party's signature is rejected by ProofVerifier.submitProof (InvalidSignature, no event, recorded in 'attempts'; escrow stays LOCKED, code 1). Chapter 2: the designated signer submits, MilestoneVerified is emitted and the Reactive callback releases the funds (FundsReleased). Same event shape as local-sim.json; fictitious, traceable addresses and hashes; timestamps in November 2026.",
+  "source": "apps/web/src/logic/scenarios.js (E6) and packages/contracts/test/ProofVerifier.t.sol",
+  "simulated": true,
+  "scenario": "E6",
+  "events": [
+    { "contract": "ProofVerifier", "event": "MilestoneRegistered", "args": { "escrowId": "1", "signer": "0x000000000000000000000000000000000000519a" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000a6e01", "blockNumber": 100, "logIndex": 0, "timestamp": 1794488400 },
+    { "contract": "DAOEscrow", "event": "FundsLocked", "args": { "escrowId": "1", "dao": "0x000000000000000000000000000000000000da0a", "beneficiary": "0x000000000000000000000000000000000000be01", "amount": "50000000000" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000a6e01", "blockNumber": 100, "logIndex": 1, "timestamp": 1794488400 },
+    { "contract": "DAOEscrow", "event": "EscrowTermsSet", "args": { "escrowId": "1", "signer": "0x000000000000000000000000000000000000519a", "deadline": "1795093200" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000a6e01", "blockNumber": 100, "logIndex": 2, "timestamp": 1794488400 },
+    { "contract": "ProofVerifier", "event": "MilestoneVerified", "args": { "escrowId": "1", "proofHash": "0x00000000000000000000000000000000000000000000000000000000c0ffee6e", "signer": "0x000000000000000000000000000000000000519a", "submitter": "0x000000000000000000000000000000000000be01" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000b6e01", "blockNumber": 110, "logIndex": 0, "timestamp": 1794488640 },
+    { "contract": "DAOEscrow", "event": "FundsReleased", "args": { "escrowId": "1", "beneficiary": "0x000000000000000000000000000000000000be01", "amount": "50000000000", "proofHash": "0x00000000000000000000000000000000000000000000000000000000c0ffee6e" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000c6e01", "blockNumber": 112, "logIndex": 0, "timestamp": 1794488664 }
+  ],
+  "attempts": [
+    { "step": "E6.forged", "contract": "ProofVerifier", "function": "submitProof", "reason": "InvalidSignature", "abi": "packages/contracts/abi/ProofVerifier.json", "errorArgs": {}, "escrowId": "1", "stateAfter": 1, "timestamp": 1794488520 }
+  ]
+}

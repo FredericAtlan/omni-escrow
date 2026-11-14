@@ -1,0 +1,11 @@
+{
+  "name": "@omni-escrow/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Solidity contracts built with Foundry: DAOEscrow, ProofVerifier, EscrowTypes and the reactive relay.",
+  "scripts": {
+    "build": "forge build --root ../..",
+    "test": "forge test -vv --root ../.."
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "description": "Scenario S3 (Forged proof), SIMULATED events. The DAO locks 50,000 USDC and designates signer 519a; a third party then calls ProofVerifier.submitProof with its own signature, which reverts with InvalidSignature. A reverted call emits no event: it is recorded in 'attempts' (never as an ABI event) and the escrow stays LOCKED (state code 1). Same event shape as local-sim.json; fictitious, traceable addresses and hashes; timestamps in November 2026. Lock order = DAOEscrow.lock emission order: MilestoneRegistered, FundsLocked, EscrowTermsSet.",
+  "source": "apps/web/src/logic/scenarios.js (S3) and packages/contracts/test/ProofVerifier.t.sol",
+  "simulated": true,
+  "scenario": "S3",
+  "events": [
+    { "contract": "ProofVerifier", "event": "MilestoneRegistered", "args": { "escrowId": "1", "signer": "0x000000000000000000000000000000000000519a" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000a5301", "blockNumber": 100, "logIndex": 0, "timestamp": 1794484800 },
+    { "contract": "DAOEscrow", "event": "FundsLocked", "args": { "escrowId": "1", "dao": "0x000000000000000000000000000000000000da0a", "beneficiary": "0x000000000000000000000000000000000000be01", "amount": "50000000000" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000a5301", "blockNumber": 100, "logIndex": 1, "timestamp": 1794484800 },
+    { "contract": "DAOEscrow", "event": "EscrowTermsSet", "args": { "escrowId": "1", "signer": "0x000000000000000000000000000000000000519a", "deadline": "1795089600" }, "txHash": "0x00000000000000000000000000000000000000000000000000000000000a5301", "blockNumber": 100, "logIndex": 2, "timestamp": 1794484800 }
+  ],
+  "attempts": [
+    { "step": "S3.forged", "contract": "ProofVerifier", "function": "submitProof", "reason": "InvalidSignature", "abi": "packages/contracts/abi/ProofVerifier.json", "errorArgs": {}, "escrowId": "1", "stateAfter": 1, "timestamp": 1794484920 }
+  ]
+}

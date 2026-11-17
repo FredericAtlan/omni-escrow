@@ -58,7 +58,9 @@ test('"?" help: "What is Omni-Escrow?" introduction (acronyms defined, keywords 
   assert.doesNotMatch(picker, /about/);
   assert.match(picker, /className="lp-catalog-title visually-hidden"/);
   // Told like a pitch: today, our solution, the three situations, the technology, the proof.
-  assert.match(COPY['help.about.today'], /^\*\*Today\.\*\*.*Decentralized Autonomous Organization/);
+  // Pool vocabulary: the homeowner replaces the DAO, so the acronym is no longer used nor defined.
+  assert.match(COPY['help.about.today'], /^\*\*Today\.\*\*.*\*\*homeowner\*\*/);
+  assert.doesNotMatch(COPY['help.about.today'], /\bDAO\b/);
   assert.match(COPY['help.about.solution'], /^\*\*Our solution\.\*\* Omni-Escrow is an \*\*automatic safe\*\*/);
   assert.match(COPY['help.about.cases'], /It does what it promises.*Someone cheats.*The network fails/);
   assert.match(COPY['help.about.tech'], /Ethereum Improvement Proposal 712/);

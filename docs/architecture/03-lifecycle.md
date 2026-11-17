@@ -4,21 +4,21 @@ Four states, one outcome per escrow. A released escrow can never be refunded, a 
 
 ```mermaid
 stateDiagram-v2
-  [*] --> LOCKED: lock (DAO)
-  LOCKED --> LOCKED: extendDeadline (DAO)
+  [*] --> LOCKED: lock (You)
+  LOCKED --> LOCKED: extendDeadline (You)
   LOCKED --> LOCKED: resyncTerms (a party, v2)
   LOCKED --> RELEASED: releaseFunds (Reactive, proof verified)
   LOCKED --> VERIFIED: recordVerification (anyone, proof verified)
   VERIFIED --> RELEASED: releaseFunds (Reactive) or claimFallback (beneficiary)
-  LOCKED --> REFUNDED: refundExpired (Reactive CRON) or refund (DAO)
+  LOCKED --> REFUNDED: refundExpired (Reactive CRON) or refund (You)
   RELEASED --> [*]
   REFUNDED --> [*]
 ```
 
 | Transition | Who | Guard |
 |---|---|---|
-| lock | the DAO | names the signer and the deadline itself |
+| lock | the homeowner | names the signer and the deadline itself |
 | releaseFunds | Reactive, via the Callback Proxy | proof verified, right RVM id |
-| refundExpired / refund | Reactive CRON / the DAO | deadline passed, no proof; funds go to the locking DAO only |
+| refundExpired / refund | Reactive CRON / the homeowner | deadline passed, no proof; funds go back to the homeowner who locked them, and only to them |
 | claimFallback | the beneficiary | proof recorded and the fallback delay elapsed |
-| resyncTerms | DAO, beneficiary or signer | escrow still open, 10-minute cooldown, moves no funds |
+| resyncTerms | the homeowner, beneficiary or signer | escrow still open, 10-minute cooldown, moves no funds |

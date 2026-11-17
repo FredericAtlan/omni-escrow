@@ -546,6 +546,17 @@ cd apps/web
 
 Production build (output `apps/web/dist/`, ignored by git): `../../node_modules/.bin/vite build` from `apps/web`. Nothing is published automatically.
 
+### Token decimals (on-chain check, maintainer)
+
+The cockpit formats escrow amounts with the symbol and decimals of `config/token.json` (e.g. 850000 → "0.85 USDC"). `deployments/testnet.json` records the token address (`usdc`) but not `decimals()`. The value in `config/token.json` is the one declared by the scripts that produced the deployment (`scripts/proof-run.sh`, `scripts/live-scenarios.sh`: "USDC base units (6 decimals)") and recorded by them (`proofs.success.amountUsdc`, `liveScenarios.P1.budget`); `tests/cockpit-token-amount.test.mjs` checks it against those sources. Confirm it on chain (read-only call, no key):
+
+```bash
+cast call "$USDC_ADDRESS" "decimals()(uint8)" --rpc-url "$SEPOLIA_RPC_URL"
+cast call "$USDC_ADDRESS" "symbol()(string)" --rpc-url "$SEPOLIA_RPC_URL"
+```
+
+- [ ] `decimals()` returns the `decimals` of `config/token.json` and `symbol()` its `symbol`; then set `onChainCheck.status` to `"confirmed"` with the date in `config/token.json`. If it differs, correct `config/token.json` (the test then fails until the scripts' declarations are corrected too).
+
 ## Push notifications (live)
 
 > **Update, Nov 14:** Push discontinued its notification product (docs return 404, staging and dev backends unreachable, only the old prod backend answers). Notifications are now **real browser notifications** (Web Notifications API): "Enable browser notifications" button in `#/try` and in Real run, notification on release or refund. The procedure below is kept for reference but is no longer used.

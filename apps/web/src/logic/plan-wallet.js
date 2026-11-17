@@ -1,0 +1,231 @@
+// 'Plan your own' with the visitor's wallet: orchestration of the lock of a plan and of 'Approve' per step, over an
+// injected EIP-1193 `request` (the browser wallet in the app, a simulated wallet in node --test). Nothing here holds a
+// key or reaches the network by itself; nothing is called before the visitor clicks (the hook calls these functions
+// from click handlers only).
+// Lock: one wallet_sendCalls (EIP-5792, logic/wallet-batch.js) when the wallet can batch atomically, otherwise one
+// eth_sendTransaction per call, strictly one after the other (one in flight), retried on the nonce errors, with the same
+// retry policy as the wallet scenarios. Approve: the proof path of the wallet scenarios (logic/wallet.js): same proof hash generator
+// (walletProofHash), same EIP-712 typed data (proofTypedData); the approver signs, an eth_call replay decodes any
+// revert, then submitProof is sent; the Reactive loop releases the funds.
+import PROOF_VERIFIER_ABI from '../../../../packages/contracts/abi/ProofVerifier.json' with { type: 'json' };
+import { callsOutcome, checkBatchReceipts, sendCallsParams, supportsAtomicBatch } from './wallet-batch.js';
+import {
+  encodeSubmitProof, encodeUint, proofTypedData, replayProofReason, SEPOLIA_CHAIN_HEX, STATUS, waitReceipt, walletProofHash,
+} from './wallet.js';
+import { buildLockCalls, escrowIdsFromReceipts, functionSignature, keccakHex, planToHash } from './plan-builder.js';
+import { stepStatus, STEP_STATUS } from './plan.js';
+import { t } from '../copy/en.js';
+
+/** Errors after which the same transaction may be sent again safely (one account, one transaction in flight). */
+const RETRYABLE = /nonce too low|in-flight|replacement transaction underpriced|gapped-nonce/i;
+
+/** True for a nonce error worth a retry of the same call. */
+export function isRetryableNonceError(err) {
+  const text = [err?.message, err?.data?.message, err?.cause?.message, typeof err === 'string' ? err : null].filter(Boolean).join(' ');
+  return RETRYABLE.test(text);
+}
+
+const hexValue = (v) => `0x${BigInt(v ?? 0n).toString(16)}`;
+
+/**
+ * Network guard of 'Plan your own': reads eth_chainId first and stops with code WRONG_CHAIN unless the wallet is on
+ * Ethereum Sepolia (SEPOLIA_CHAIN_HEX of logic/wallet.js, the constant of the wallet scenarios). Called before any
+ * signature or transaction: a wallet on another network (mainnet included) never receives a send or a sign request.
+ */
+export async function assertSepolia(request, chainHex = SEPOLIA_CHAIN_HEX) {
+  let onChain = null;
+  try {
+    onChain = await request({ method: 'eth_chainId' });
+  } catch {
+    onChain = null;
+  }
+  let same = false;
+  try {
+    same = onChain !== null && onChain !== undefined && BigInt(onChain) === BigInt(chainHex);
+  } catch {
+    same = false;
+  }
+  if (!same) throw Object.assign(new Error(t('plan.yours.error.wrongChain')), { code: 'WRONG_CHAIN', chainId: onChain ?? null });
+}
+const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Whether the wallet can send the calls as one atomic batch (wallet_getCapabilities; false when it cannot say). */
+export async function canBatch(request, account, chainHex = SEPOLIA_CHAIN_HEX) {
+  try {
+    return supportsAtomicBatch(await request({ method: 'wallet_getCapabilities', params: [account] }), chainHex);
+  } catch {
+    return false;
+  }
+}
+
+/** Error of an interrupted lock, with the receipts already mined (in call order) so that nothing is lost. */
+function partialError(cause, receipts, total) {
+  const err = new Error(cause?.message ?? String(cause));
+  err.cause = cause;
+  err.receipts = Object.freeze([...receipts]);
+  err.sent = receipts.length;
+  err.total = total;
+  return err;
+}
+
+/**
+ * Sends the calls of a plan lock (logic/plan-builder.js buildLockCalls) and resolves to { batched, receipts }.
+ * onProgress({ sent, total, batched }) after each mined call (or once for the batch).
+ * Batch: the outcome carries one receipt per call, or ONE receipt for the whole batch (an atomic batch mined in a
+ * single transaction, e.g. MetaMask with EIP-7702); both are accepted when every receipt succeeded. A confirmed batch
+ * without any receipt is an explicit error (code BATCH_NO_RECEIPTS), a receipt not in success too (code
+ * BATCH_RECEIPT_FAILED), never an empty plan. Sequential: each call is retried at most `retries` times on a nonce error
+ * (so at most calls × (retries + 1) sends); any other error stops the sequence and carries the receipts already mined
+ * (err.receipts, err.sent, err.total).
+ * Option expectLocks { escrowAddress, steps }: the receipts must show one FundsLocked per step, searched across the
+ * logs of all receipts (code NO_LOCK otherwise).
+ */
+export async function sendPlanCalls({
+  request, account, calls, chainHex = SEPOLIA_CHAIN_HEX, sleep = defaultSleep, pollMs = 3000, maxPolls = 100,
+  retries = 5, onProgress = () => {}, expectLocks = null,
+}) {
+  if (!Array.isArray(calls) || calls.length === 0) throw new Error('no call to send');
+  const checkLocks = (receipts) => {
+    if (!expectLocks) return;
+    const ids = escrowIdsFromReceipts(receipts, { escrowAddress: expectLocks.escrowAddress ?? null });
+    if (ids.length < expectLocks.steps) {
+      // The receipts mined so far go with the error: the escrows they did lock stay reachable (partial tracking page).
+      throw Object.assign(new Error(t('builder.error.noLock')), { code: 'NO_LOCK', receipts: Object.freeze([...receipts]) });
+    }
+  };
+  const batched = await canBatch(request, account, chainHex);
+  if (batched) {
+    const sent = await request({ method: 'wallet_sendCalls', params: sendCallsParams({ from: account, calls, chainHex }) });
+    const id = typeof sent === 'string' ? sent : sent?.id;
+    const keys = { noReceiptKey: 'builder.error.batchNoReceipts', failedKey: 'builder.error.batchReceiptFailed' };
+    for (let i = 0; i < maxPolls; i += 1) {
+      const outcome = callsOutcome(await request({ method: 'wallet_getCallsStatus', params: [id] }));
+      if (outcome.state === 'failed') {
+        if (outcome.failedReceipt) checkBatchReceipts(outcome.receipts, keys);
+        throw Object.assign(new Error(t('builder.error.batchFailed')), { code: 'BATCH_FAILED', receipts: Object.freeze([]) });
+      }
+      if (outcome.state === 'ok') {
+        const receipts = checkBatchReceipts(outcome.receipts, keys);
+        checkLocks(receipts);
+        onProgress({ sent: calls.length, total: calls.length, batched: true });
+        return Object.freeze({ batched: true, receipts });
+      }
+      await sleep(pollMs);
+    }
+    throw new Error('the batch was not confirmed in time');
+  }
+  const receipts = [];
+  for (const call of calls) {
+    let hash = null;
+    try {
+      for (let attempt = 0; hash === null; attempt += 1) {
+        try {
+          hash = await request({ method: 'eth_sendTransaction', params: [{ from: account, to: call.to, data: call.data, value: hexValue(call.value) }] });
+        } catch (err) {
+          if (!isRetryableNonceError(err) || attempt >= retries) throw err;
+          await sleep(pollMs);
+        }
+      }
+      // The next call leaves only once this one is mined: never two in flight.
+      const receipt = await waitReceipt({ request }, hash, { intervalMs: pollMs, sleep });
+      if (receipt?.status !== undefined && receipt.status !== '0x1') throw new Error('a call of the plan reverted');
+      receipts.push(receipt);
+    } catch (err) {
+      throw partialError(err, receipts, calls.length);
+    }
+    onProgress({ sent: receipts.length, total: calls.length, batched: false });
+  }
+  checkLocks(receipts);
+  return Object.freeze({ batched: false, receipts: Object.freeze(receipts) });
+}
+
+/**
+ * The click on 'Lock the plan', without React: builds the calls (approve of the total, one lock per step), sends them
+ * (sendPlanCalls), reads the escrow ids of the FundsLocked logs and returns the tracking hash of the plan.
+ * On an interrupted sequence, the error carries partialHash: the tracking page of the steps already locked (null when
+ * none was), so the visitor always finds the escrows created.
+ */
+export async function lockPlanFlow({
+  request, account, plan, escrowAddress, tokenAddress, decimals, nowSec, onProgress, sleep, pollMs,
+}) {
+  await assertSepolia(request);
+  const list = buildLockCalls(plan, { escrowAddress, tokenAddress, decimals, nowSec });
+  let receipts;
+  let batched;
+  try {
+    ({ receipts, batched } = await sendPlanCalls({
+      request, account, calls: list, onProgress, expectLocks: { escrowAddress, steps: plan.steps.length }, ...(sleep ? { sleep } : {}), ...(pollMs !== undefined ? { pollMs } : {}),
+    }));
+  } catch (err) {
+    const ids = escrowIdsFromReceipts(err?.receipts ?? [], { escrowAddress });
+    err.partialIds = ids;
+    err.partialHash = ids.length ? planToHash({ ...plan, steps: plan.steps.slice(0, ids.length) }, ids) : null;
+    throw err;
+  }
+  const ids = escrowIdsFromReceipts(receipts, { escrowAddress });
+  if (ids.length !== plan.steps.length) throw new Error(t('builder.error.noLock'));
+  return Object.freeze({ batched, ids: Object.freeze(ids), hash: planToHash(plan, ids) });
+}
+
+/** Calldata of ProofVerifier.signerOf(escrowId): selector computed from the frozen ABI. */
+export function signerOfCall(escrowId) {
+  const sig = functionSignature(PROOF_VERIFIER_ABI, 'signerOf');
+  if (!sig) throw new Error('signerOf is not in the frozen ProofVerifier ABI');
+  return `${keccakHex(sig).slice(0, 10)}${encodeUint(escrowId)}`;
+}
+
+/** Address of an eth_call result (last 20 bytes of the first word), lower case, or null. */
+function decodeAddress(result) {
+  if (typeof result !== 'string' || !/^0x[0-9a-fA-F]{64}/.test(result)) return null;
+  return `0x${result.slice(26, 66)}`.toLowerCase();
+}
+
+/**
+ * 'Approve' of one step. 1) reads ProofVerifier.signerOf(escrowId): a wallet that is not the approver designated at
+ * the lock is stopped before any signature (code NOT_APPROVER); 2) the approver signs the EIP-712 proof of the wallet
+ * scenarios (walletProofHash + proofTypedData); 3) an eth_call replay of submitProof: a revert stops everything with
+ * the contract's reason (code REVERTED), nothing is sent; 4) submitProof. Resolves to the receipt.
+ */
+export async function approveStep({ request, account, verifier, escrowId, sleep = defaultSleep, pollMs = 3000 }) {
+  await assertSepolia(request);
+  const signer = decodeAddress(await request({ method: 'eth_call', params: [{ to: verifier, data: signerOfCall(escrowId) }, 'latest'] }));
+  if (!signer || signer !== String(account ?? '').toLowerCase()) {
+    throw Object.assign(new Error(t('plan.yours.error.notApprover')), { code: 'NOT_APPROVER' });
+  }
+  const proofHash = await walletProofHash(account, escrowId);
+  const typed = proofTypedData(verifier, escrowId, proofHash);
+  const signature = await request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(typed)] });
+  const data = encodeSubmitProof(escrowId, proofHash, signature);
+  const reason = await replayProofReason(request, { from: account, to: verifier, data });
+  if (reason) throw Object.assign(new Error(reason), { code: 'REVERTED', reason });
+  const hash = await request({ method: 'eth_sendTransaction', params: [{ from: account, to: verifier, data }] });
+  return waitReceipt({ request }, hash, { intervalMs: pollMs, sleep });
+}
+
+const STATUS_RANK = Object.freeze({
+  [STEP_STATUS.LOCKED]: 1, [STEP_STATUS.DEADLINE_PASSED]: 2, [STEP_STATUS.APPROVED]: 2, [STEP_STATUS.PAID]: 3, [STEP_STATUS.REFUNDED]: 3,
+});
+
+/**
+ * Status of a step from two readers: the subgraph (events, deadline) and the chain (escrowState, read through the
+ * wallet, often a few blocks ahead of the index). The furthest one in the life cycle wins; a tie keeps the subgraph's.
+ */
+export function mergeStepStatus(fromSubgraph, fromChain) {
+  const a = STATUS_RANK[fromSubgraph] ?? 0;
+  const b = STATUS_RANK[fromChain] ?? 0;
+  return b > a ? fromChain : (fromSubgraph ?? fromChain ?? null);
+}
+
+/**
+ * Rows of a visitor plan from the on-chain states (escrowState codes, logic/wallet.js STATUS) and deadlines:
+ * [{ label, escrowId, status, canApprove }]. canApprove only for a LOCKED step before its deadline, with a wallet.
+ */
+export function yourPlanRows(plan, chain, { nowSec, connected }) {
+  return (plan?.steps ?? []).map((s) => {
+    const c = chain?.[String(s.escrowId)] ?? null;
+    const status = c && Number.isInteger(c.state) ? stepStatus({ state: c.state, deadline: c.deadline ?? null }, nowSec) : null;
+    return Object.freeze({
+      label: s.label, escrowId: s.escrowId, status, canApprove: Boolean(connected) && status === STEP_STATUS.LOCKED && c?.state === STATUS.LOCKED,
+    });
+  });
+}

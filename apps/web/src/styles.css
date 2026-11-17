@@ -771,6 +771,16 @@ button.ghost { background: transparent; }
 
 .live-cutoff { margin: 0; padding: var(--oe-space-1) var(--oe-space-3); color: var(--oe-text-muted); font-size: var(--oe-fs-xs); }
 
+/* Replay controls (ReplayControls.jsx): one compact row, every scenario and the pool plan. */
+.replay-controls { display: flex; align-items: center; gap: var(--oe-space-2); padding: var(--oe-space-1) var(--oe-space-3); min-width: 0; }
+.replay-controls button { min-height: var(--oe-target); min-width: var(--oe-target); }
+.replay-play { display: inline-flex; align-items: center; gap: var(--oe-space-1); }
+.replay-pause-mark { display: inline-block; width: 10px; height: 12px; border-left: 3px solid currentColor; border-right: 3px solid currentColor; }
+.replay-range { flex: 1 1 auto; min-width: 80px; accent-color: var(--oe-accent); }
+.replay-position { color: var(--oe-text-muted); font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); white-space: nowrap; }
+.live-recorded { margin: 0; padding: var(--oe-space-1) var(--oe-space-3); color: var(--oe-text-muted); font-size: var(--oe-fs-xs); }
+.live-recorded strong { color: var(--oe-text); }
+
 .notify-toggle { margin: var(--oe-space-1) 0; font-size: var(--oe-fs-xs); color: var(--oe-text); display: inline-flex; align-items: center; gap: var(--oe-space-1); }
 .notify-toggle.is-muted { color: var(--oe-text-muted); }
 button.notify-toggle { cursor: pointer; }

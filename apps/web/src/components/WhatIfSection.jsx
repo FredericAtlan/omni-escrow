@@ -1,0 +1,117 @@
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import HeroLoop from './HeroLoop.jsx';
+import { t } from '../copy/en.js';
+import { panelFor, whatIfKey, whatIfModel } from '../logic/what-if.js';
+import { SCENARIOS } from '../logic/scenarios.js';
+import '../launchpad.css';
+
+// Same breakpoint as the phone layout of launchpad.css (.what-if-layout accordion).
+const MOBILE_QUERY = '(max-width: 760px)';
+
+function useMobile() {
+  const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.(MOBILE_QUERY).matches));
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const m = window.matchMedia(MOBILE_QUERY);
+    const on = () => setMobile(m.matches);
+    m.addEventListener?.('change', on);
+    return () => m.removeEventListener?.('change', on);
+  }, []);
+  return mobile;
+}
+
+/** Detail panel of the selected scenario: title and story, the animated loop, then the actions, each once. */
+function WhatIfPanel({ panel, accordion }) {
+  return (
+    <aside className={`what-if-panel${accordion ? ' is-accordion' : ''}`} aria-label={t('whatIf.panel.aria')} data-panel={panel.id}>
+      <h3 className="what-if-panel-title"><span className="what-if-row-id">{panel.id}</span> {panel.title}</h3>
+      <p className="what-if-panel-story">{panel.story}</p>
+      <HeroLoop scenarioId={panel.loop} name={panel.title} outcome={panel.outcome} />
+      <div className="what-if-actions">
+        {panel.actions.map((a) => (
+          <a key={a.kind} className={`what-if-action is-${a.kind}${a.kind === 'wallet' ? ' primary' : a.kind === 'sim' ? ' ghost' : ''}`} href={a.href}>
+            {a.label}
+          </a>
+        ))}
+      </div>
+    </aside>
+  );
+}
+
+/**
+ * 'What if…?' under the pool hero: on the left, the scenarios grouped as 'Your money is safe', 'It keeps running' and
+ * 'Single job' in compact rows (id, title, outcome on one line); a click selects and highlights a row. On the right, a
+ * panel that stays in view while the page scrolls (sticky): the selected scenario's title and story, its animated loop
+ * (HeroLoop) and the actions once: 'Test with your wallet', 'See our run with proofs', 'Simulation'. Keyboard: ↑ ↓
+ * choose a scenario, Enter opens it. Phone: the panel opens under the clicked row (accordion).
+ * A scenario without testnet association carries 'Simulated'. focusId: the scenario the visitor comes back from.
+ */
+function WhatIfSection({ liveScenarios, onOpen, onSelect, selectedId = null, focusId = null }) {
+  const model = useMemo(() => whatIfModel(SCENARIOS, liveScenarios), [liveScenarios]);
+  const selected = selectedId ?? model.groups[0]?.rows[0]?.id ?? null;
+  const panel = useMemo(() => (selected ? panelFor(selected, liveScenarios) : null), [selected, liveScenarios]);
+  const mobile = useMobile();
+  useEffect(() => {
+    if (!focusId) return;
+    document.querySelector(`[data-scenario="${focusId}"]`)?.scrollIntoView({ block: 'center' });
+  }, [focusId]);
+  const onKey = useCallback((e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const action = whatIfKey(model, selected, e.key);
+    if (!action) return;
+    e.preventDefault();
+    if (action.type === 'select' && action.id) {
+      onSelect?.(action.id);
+      document.querySelector(`[data-scenario="${action.id}"]`)?.focus();
+    }
+    if (action.type === 'open') onOpen(action.id);
+  }, [model, selected, onSelect, onOpen]);
+  return (
+    <section className="lp-catalog what-if" aria-labelledby="what-if-title">
+      <div className="lp-catalog-head">
+        <h2 id="what-if-title" className="what-if-title">{t('whatIf.title')}</h2>
+        <p className="what-if-lead">{t('whatIf.lead')}</p>
+      </div>
+      <div className="what-if-layout">
+        <div className="what-if-list" role="listbox" aria-label={t('whatIf.list.aria')} aria-activedescendant={selected ? `what-if-row-${selected}` : undefined} onKeyDown={onKey}>
+          {model.groups.map((g) => (
+            <section key={g.key} className={`lp-group is-${g.key}`} aria-labelledby={`what-if-${g.key}`}>
+              <h3 id={`what-if-${g.key}`} className="lp-group-title">
+                {g.title}
+                <span className="lp-group-note">{g.note}</span>
+              </h3>
+              <ul className="what-if-rows">
+                {g.rows.map((row) => {
+                  const on = row.id === selected;
+                  return (
+                    <li key={row.id} className="what-if-item">
+                      <button
+                        type="button"
+                        id={`what-if-row-${row.id}`}
+                        role="option"
+                        aria-selected={on}
+                        tabIndex={on ? 0 : -1}
+                        data-scenario={row.id}
+                        className={`what-if-row${on ? ' is-selected' : ''}`}
+                        onClick={() => onSelect?.(row.id)}
+                      >
+                        <span className="what-if-row-id">{row.id}</span>
+                        <span className="what-if-row-title">{row.title}</span>
+                        <span className="what-if-row-outcome">{row.outcome}</span>
+                        {row.simulated && <span className="what-if-sim">{t('whatIf.simulated')}</span>}
+                      </button>
+                      {mobile && on && panel && <WhatIfPanel panel={panel} accordion />}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
+        {!mobile && panel && <WhatIfPanel panel={panel} accordion={false} />}
+      </div>
+    </section>
+  );
+}
+
+export default memo(WhatIfSection);

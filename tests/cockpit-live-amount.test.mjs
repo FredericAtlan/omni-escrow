@@ -43,7 +43,7 @@ test('Run live: the S1 sentence shows the real amount, or no amount; never 50,00
   assert.equal(withoutAmount, t('live.scenario.S1.story.noAmount'));
   assert.equal(liveSentence(s1.summaryKey, null), t('live.scenario.S1.story.noAmount'));
   const lock = s1.steps.find((s) => s.event === 'FundsLocked');
-  assert.equal(liveSentence(lock.labelKey, REAL), 'The DAO locks 5 USDC in DAOEscrow');
+  assert.equal(liveSentence(lock.labelKey, REAL), 'You lock 5 USDC in DAOEscrow');
   assert.doesNotMatch(liveSentence(lock.labelKey, NO_DECIMALS), AMOUNT);
   // Simulate keeps the fixture text (amount of the simulated data).
   assert.equal(scenarioSentence(s1.summaryKey, { mode: 'simulate' }), t(s1.summaryKey));

@@ -1,0 +1,330 @@
+// Replay of the pool project's real run in 3D: the five construction animations, the payments (the gold ingots fly
+// from the vault to the trade, or back home for a refund), the phone moments, the camera moves and the "Best view"
+// button (key B), the tap on a signpost, and the animation loop. Choreography of the validated design prototype, moved
+// as it is. Page parameters: ?auto starts the replay at once, ?speed=N plays it N times faster; under
+// prefers-reduced-motion the replay jumps through the run without animation.
+// three.js comes with the scene (scene.js, phone.js), loaded by startReplay: readReplayOptions stays importable
+// without WebGL (and by node --test).
+
+/** Reduced-motion speed: the replay runs through without visible motion. */
+export const REDUCED_SPEED = 40;
+
+/**
+ * Options of the page: { auto, speed, reduced } from the query string and the prefers-reduced-motion media query.
+ * @param {{ search?: string, matchMedia?: (q: string) => { matches: boolean } }} env
+ */
+export function readReplayOptions({ search = '', matchMedia = null } = {}) {
+  const params = new URLSearchParams(search);
+  const reduced = Boolean(matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  const asked = Number(params.get('speed'));
+  const speed = reduced ? REDUCED_SPEED : (Number.isFinite(asked) && asked > 0 ? asked : 1);
+  return Object.freeze({ auto: params.has('auto'), speed, reduced });
+}
+
+/**
+ * Starts the 3D replay.
+ * @param {object} ui elements and data prepared by main.js: stage, narr, left, panel, chips, play, best, showProof,
+ *   run (steps with stage, trade, id, amount in base units, outcome, replaces), titleOf, usdc, budget (base units),
+ *   ingotUnit (base units per ingot), signRange, lockedRange, allRange, options ({ auto, speed, reduced }).
+ */
+export async function startReplay(ui) {
+  const [{ createScene }, { createPhone }] = await Promise.all([import('./scene.js'), import('./phone.js')]);
+  const { narr, left, panel, chips, play, showProof, usdc, budget, ingotUnit, lockedRange, allRange } = ui;
+  const RUN = ui.run;
+  const { speed: SPEED, reduced } = ui.options;
+  const mobile = matchMedia('(pointer: coarse)').matches;
+  const world = createScene({ container: ui.stage, mobile, speed: SPEED, steps: RUN, titleOf: ui.titleOf, signRange: ui.signRange });
+  const {
+    THREE, V, renderer, scene, camera, controls, HOME, mesh, mat, rnd, ease, back, lerp, tweens, tween, wait, spawn,
+    stepParticles, windU, trees, clouds, birds, falling, dropLeaf, streaks, puffs, puff, vaultPos, ingotGeo, posts,
+    setLamp, walk, face, pose, pop, dust, drive, rippleTex, PW, PD, DEPTH,
+  } = world;
+  const { Vector3 } = THREE;
+  const { phone, drawPhone } = createPhone(world, usdc);
+  let site = null;
+  const buildSite = () => { site = world.buildSite(); };
+
+  let remaining = budget;
+  // Pay = the ingots themselves fly from the vault stack to the trade (or back home for a refund).
+  async function pay(S, amount, to, arc = 5) {
+    const n = Math.round(amount / ingotUnit), batch = S.ingots.splice(S.ingots.length - n, n).reverse();
+    await Promise.all(batch.map((o, i) => wait(i * 140).then(() => { const from = o.position.clone(); const r0 = o.rotation.y;
+      return tween(1150, k => { const e = ease(k); o.position.lerpVectors(from, to, e); o.position.y += Math.sin(Math.PI * e) * arc; o.rotation.set(e * 6, r0 + e * 3, 0); o.scale.setScalar(1 - .5 * Math.max(0, e - .8) / .2); });
+    }).then(() => o.parent.remove(o))));
+    remaining -= amount; left.textContent = usdc(remaining);
+  }
+  // Camera moves: the latest move wins (a "Best view" click never fights a stage move), and every stage move is
+  // remembered as the best view of that moment.
+  let camId = 0, bestView = { pos: HOME.pos.clone(), target: HOME.target.clone() };
+  async function shot(pos, target, ms = 1300, remember = true) {
+    const id = ++camId; if (remember) bestView = { pos: pos.clone(), target: target.clone() };
+    const p0 = camera.position.clone(), t0 = controls.target.clone(); controls.enabled = false;
+    await tween(ms, k => { if (id !== camId) return; const e = ease(k); camera.position.lerpVectors(p0, pos, e); controls.target.lerpVectors(t0, target, e); });
+    if (id === camId) controls.enabled = true;
+  }
+  window.__cam = (x, y, z, tx, ty, tz) => shot(V(x, y, z), V(tx, ty, tz), 10, false); // hook for screenshots
+  ui.best.onclick = () => shot(bestView.pos, bestView.target, 900, false);
+  addEventListener('keydown', e => { if (e.key === 'b' || e.key === 'B') shot(bestView.pos, bestView.target, 900, false); });
+
+  // ---------- phones: the homeowner signs on a phone, the trades see their wallet credited ----------
+  // One large phone pops up in front of the person and faces the camera; the camera zooms on it.
+  const wallets = {};
+  async function phoneMoment(p, kind, d, hold = 1100, after = null) {
+    drawPhone(kind, d);
+    // Framing: the person and the phone held up beside them. Near the house the camera comes from the garden side,
+    // so no vehicle or smoke sits between the camera and the homeowner.
+    const o = p.g.position.clone();
+    const dir = (p === site.owner && o.z < -4 ? V(-.4, 0, 1) : camera.position.clone().sub(o).setY(0)).normalize();
+    const side = V(dir.z, 0, -dir.x);
+    const at = o.clone().add(V(0, 1.5, 0)).addScaledVector(dir, .5).addScaledVector(side, .5);
+    const look = o.clone().add(V(0, 1.45, 0)).addScaledVector(side, .3);
+    phone.position.copy(at); phone.scale.setScalar(.001); phone.visible = true;
+    const was = p.mode; p.mode = 'phone'; face(p, o.x + dir.x + side.x * .5, o.z + dir.z + side.z * .5);
+    await Promise.all([shot(look.clone().addScaledVector(dir, 2.7).add(V(0, .3, 0)), look, 800, false), tween(450, k => phone.scale.setScalar(Math.max(.001, back(k) * .7)))]);
+    window.__phone = `${kind}:${d.id || 'new'}`; await wait(hold); window.__phone = '';
+    if (after) { drawPhone(kind, d, true); await wait(350); drawPhone(after, d); await wait(900); }
+    await tween(250, k => phone.scale.setScalar(Math.max(.001, .7 * (1 - k)))); phone.visible = false; p.mode = was === 'phone' ? 'idle' : was;
+    await shot(bestView.pos, bestView.target, 700, false);
+  }
+  async function approveAndPay(s, who) {
+    narr.textContent = `The homeowner approves “${s.stage}” on their phone: one tap.`;
+    await phoneMoment(site.owner, 'approve', s, 1000, 'approved');
+    narr.textContent = `Reactive sees the approval on Lasna and pays ${usdc(s.amount)} to the ${s.trade.toLowerCase()} on Sepolia.`;
+    await pay(site, s.amount, who.g.position.clone().setY(1.2));
+    wallets[s.trade] = (wallets[s.trade] || 0) + s.amount;
+    narr.textContent = `The ${s.trade.toLowerCase()}'s wallet is credited: +${usdc(s.amount)} test USDC.`;
+    await phoneMoment(who, 'received', { ...s, who: s.trade, balance: wallets[s.trade] }, 1300);
+  }
+  // The refunded stage is locked again for a new heating installer, who installs the equipment.
+  async function relock(S, s) {
+    S.owner.mode = S.builder.mode = 'idle';
+    narr.textContent = `The homeowner hires a new heating installer and locks the ${usdc(s.amount)} again from their phone: escrow #${s.id}.`;
+    await shot(V(-4, 6, 4), V(-9.5, 1, -4.6));
+    await phoneMoment(S.owner, 'lock', s, 1000, 'locked');
+    const from = S.owner.g.position.clone().setY(1.3);
+    const n = Math.max(1, Math.round(s.amount / ingotUnit));
+    await Promise.all(Array.from({ length: n }, (_, i) => i).map(i => { const o = mesh(ingotGeo, mat.gold, S.root, from.x, from.y, from.z); o.rotation.y = Math.PI / 2; S.ingots.push(o);
+      const to = V(vaultPos.x + (i - (n - 1) / 2) * .29, .26, vaultPos.z + 2.06);
+      return wait(i * 140).then(() => tween(1150, k => { const e = ease(k); o.position.lerpVectors(from, to, e); o.position.y += Math.sin(Math.PI * e) * 4; o.rotation.x = (1 - e) * 6; })); }));
+    remaining += s.amount; left.textContent = usdc(remaining);
+    narr.textContent = 'The new heating installer comes and fits the filtration, the pump and the heat pump.';
+    await shot(V(13, 6, 4.5), V(6.4, .8, -3.4));
+    S.installer2.g.visible = true;
+    await walk(S.installer2, V(8.7, 0, -2.4), 2600); face(S.installer2, 6.8, -4); S.installer2.mode = 'work';
+    for (const e of S.equip) { e.visible = true; spawn(e, V(0, 0, 0), { floor: .1, bounce: .3 }); await wait(380); }
+    for (const pp of S.pipes) { pp.visible = true; await tween(650, k => { pp.scale.z = Math.max(.001, ease(k)); }); }
+    await wait(700); S.installer2.mode = 'idle'; S.fanOn = true;
+    await wait(800);
+  }
+
+  // ---------- the five construction animations ----------
+  const STAGES = {
+    async Deposit(S) {
+      narr.textContent = 'Stage 1 · Deposit. The pool builder sets out the site and the materials are delivered.';
+      await shot(V(5, 7, 18), V(-2, 0, 5));
+      S.truck.visible = true;
+      await Promise.all([drive(S.truck, -22, -1, 2800), walk(S.builder, V(5, 0, 3.6), 2800)]);
+      face(S.builder, -1, 8.6);
+      await tween(800, k => { S.truck.bed.rotation.z = .6 * ease(k); });
+      for (const c of S.truck.cargo.slice().reverse()) {
+        S.root.attach(c); S.pallets.push(spawn(c, V(-2.6 - Math.random(), .8, rnd(-.4, .4)), { floor: 0, bounce: .3 }));
+        await wait(280);
+      }
+      await tween(600, k => { S.truck.bed.rotation.z = .6 * (1 - ease(k)); });
+      drive(S.truck, -1, 24, 2600, k => k * k).then(() => S.truck.visible = false);
+      S.builder.mode = 'work';
+      for (const s of S.stakes) { await walk(S.builder, V(s.position.x * 1.15, 0, s.position.z * 1.3), 700); face(S.builder, s.position.x, s.position.z); s.visible = true; dust(s.position.clone().setY(.2), 5); await tween(380, k => s.scale.y = Math.max(.001, back(k))); }
+      S.builder.mode = 'idle';
+      for (const s of S.strings) { s.visible = true; await tween(350, k => s.scale.x = Math.max(.001, k)); }
+      const c0 = new THREE.Color(0x9cc884), c1 = new THREE.Color(0x9a7a58);
+      await tween(700, k => S.plug.material.color.lerpColors(c0, c1, k));
+      await walk(S.builder, V(1, 0, 3.6), 900); face(S.builder, 0, 0);
+      S.kit.visible = true; await pop(S.kit, 600);
+    },
+    async Excavation(S) {
+      narr.textContent = 'Stage 2 · Excavation. The excavation crew digs the pool and piles the earth.';
+      await shot(V(1, 7, 12.5), V(-3.5, -.5, 1.5));
+      S.ex.g.visible = true;
+      await Promise.all([drive(S.ex.g, -22, -6.6, 2800), walk(S.crew, V(-8.8, 0, 2.6), 2800)]);
+      face(S.crew, -4, 0); S.crew.mode = 'wait';
+      const marks = S.strings.concat(S.stakes);
+      await tween(300, k => marks.forEach(s => s.scale.setScalar(Math.max(.001, 1 - k))));
+      S.ex.working = true;
+      for (let cycle = 0; cycle < 3; cycle++) {
+        await pose(S.ex, { yaw: 0, b: -.25, s: -.55, k: -.1 }, 650);
+        if (cycle === 0) { S.plug.visible = false; S.pit.visible = true; }
+        const tip = new Vector3(); S.ex.bucket.getWorldPosition(tip); dust(tip, 8);
+        const d0 = S.depth, d1 = DEPTH * (cycle + 1) / 3;
+        await Promise.all([pose(S.ex, { k: 1.1, s: -1.3 }, 650), tween(650, k => S.setDepth(lerp(d0, d1, k)))]);
+        await pose(S.ex, { b: .7, s: -1.1 }, 550);
+        await pose(S.ex, { yaw: -Math.PI / 2 }, 650);
+        await pose(S.ex, { k: -1.3 }, 300);
+        S.ex.bucket.getWorldPosition(tip);
+        for (let i = 0; i < 10; i++) {
+          const clod = mesh(new THREE.DodecahedronGeometry(rnd(.14, .26), 0), mat.dirt, scene, tip.x, tip.y - .3, tip.z);
+          spawn(clod, V(rnd(-.75, .75), rnd(0, 1), rnd(-.75, .75)), { floor: S.pile.scale.y * .8, spin: V(6, 0, 6), removeOnLand: true,
+            onLand: () => { const s = Math.min(1, S.pile.scale.x + .035); S.pile.scale.set(s, Math.min(1.2, S.pile.scale.y + .04), s); } });
+        }
+        await pose(S.ex, { yaw: 0, k: -.6 }, 650);
+      }
+      await pose(S.ex, { b: .55, s: -1.25, k: -.6 }, 500); S.ex.working = false;
+      drive(S.ex.g, -6.6, -24, 2600, k => k * k).then(() => S.ex.g.visible = false);
+      S.crew.mode = 'idle'; walk(S.crew, V(-9.5, 0, 6.5), 1400).then(() => face(S.crew, 0, 0));
+    },
+    async ['Pool shell & liner'](S) {
+      narr.textContent = 'Stage 3 · Pool shell & liner. The pool builder pours the floor, raises the walls, lays the liner and the coping.';
+      await shot(V(6, 9.5, 9.5), V(0, -1, 0));
+      S.mixer.visible = S.barrow.visible = true; pop(S.mixer, 600); pop(S.barrow, 600); S.mixerOn = true;
+      await walk(S.builder, V(0, 0, 3.2), 1200); face(S.builder, 0, 0); S.builder.mode = 'work';
+      S.pallets.forEach(p => tween(800, k => p.scale.setScalar(Math.max(.001, 1 - k))));
+      S.slab.visible = true; await tween(1200, k => { S.slab.scale.x = Math.max(.001, ease(k)); });
+      S.shell.visible = true; await tween(1300, k => { const h = Math.max(.001, DEPTH * ease(k)); S.shell.scale.y = h; S.shell.position.y = -DEPTH + h / 2; });
+      S.liner.visible = true; await tween(1300, k => { S.liner.scale.x = Math.max(.001, ease(k)); S.liner.position.x = -(PW - .2) / 2 * (1 - ease(k)); });
+      S.steps.visible = true; S.poolLights.forEach(l => l.visible = true);
+      const spots = [];
+      for (let i = 0; i < 9; i++) { const x = -PW / 2 + .45 + i * (PW - .9) / 8; spots.push([x, -PD / 2 - .25, 0], [x, PD / 2 + .25, 0]); }
+      for (const z of [-1.5, -.5, .5, 1.5]) spots.push([-PW / 2 - .25, z, 1], [PW / 2 + .25, z, 1]);
+      for (const [i, [x, z, rot]] of spots.entries()) {
+        const c = world.rbox(rot ? 1.0 : .95, .12, .5, .03, mat.stone, S.root, x, 3.5, z); if (rot) c.rotation.y = Math.PI / 2;
+        spawn(c, V(0, 0, 0), { floor: .06, bounce: .3 }); S.coping.push(c);
+        if (i % 2) await wait(110);
+      }
+      await wait(900); S.builder.mode = 'idle'; S.mixerOn = false;
+    },
+    async ['Filtration, pump & heating'](S, s) {
+      narr.textContent = 'Stage 4 · Filtration, pump & heating. The heating installer never shows up…';
+      await shot(V(14, 7, 5), V(7, 1, -4));
+      S.pad.visible = true; S.ghost.visible = true; S.installer.mode = 'wait';
+      await pop(S.clock, 600);
+      await tween(3200, k => { S.hand.rotation.z = -k * Math.PI * 4; S.gm.opacity = .35 + .45 * Math.abs(Math.sin(k * 18)); });
+      S.ring.material.color.set(0xd84315); S.gm.color.set(0xd84315);
+      narr.textContent = `Deadline passed, nothing delivered. The Reactive cron refunds ${usdc(s.amount)} to the homeowner. Nobody had to do anything.`;
+      await shot(V(1, 8, 9), V(-7, 1, -6), 1100);
+    },
+    async Handover(S) {
+      narr.textContent = 'Stage 5 · Handover. The pool is filled and handed over to the homeowner.';
+      await shot(V(9, 7.5, 10.5), V(0, -.3, -1));
+      for (const o of [S.kit, S.mixer, S.barrow]) tween(600, k => o.scale.setScalar(Math.max(.001, 1 - ease(k)))).then(() => o.visible = false);
+      S.water.visible = S.waterTop.visible = true;
+      await tween(2600, k => { const h = Math.max(.001, (DEPTH - .18) * ease(k)); S.water.scale.y = h; S.water.position.y = -DEPTH + h / 2; S.waterTop.position.y = -DEPTH + h + .005;
+        S.poolLights.forEach(l => l.material.emissiveIntensity = 2 * k); });
+      S.steamUntil = t + 4; tween(1600, k => S.water.material.color.lerpColors(new THREE.Color(0x1f9bd1), new THREE.Color(0x27b3d6), k));
+      narr.textContent = 'Stage 5 · Handover. The heat pump warms the water; the pool is handed over to the homeowner.';
+      await pop(S.ladder, 450); await pop(S.props, 650);
+      await walk(S.owner, V(-2.5, 0, -3.1), 2200); face(S.owner, 0, 0);
+      S.builder.mode = 'cheer'; face(S.builder, -2.5, -3.1); S.owner.mode = 'cheer';
+      const colors = [0xf57c00, 0x1e88e5, 0xfbc02d, 0x2e7d32, 0xd81b60];
+      for (let i = 0; i < 80; i++) {
+        const c = mesh(new THREE.PlaneGeometry(.18, .1), new THREE.MeshBasicMaterial({ color: colors[i % 5], side: THREE.DoubleSide }), scene, 0, 2.5, 0);
+        spawn(c, V(rnd(-3, 3), rnd(4, 8), rnd(-2, 2)), { floor: .05, spin: V(rnd(0, 8), 0, rnd(0, 8)), ttl: 3.5 });
+      }
+      await wait(1200);
+    },
+  };
+
+  // ---------- replay of the real run ----------
+  let busy = false;
+  window.__progress = 'ready';
+  async function replay() {
+    if (busy) return; busy = true; play.disabled = true; panel.style.display = 'none';
+    for (const k in wallets) delete wallets[k]; phone.visible = false;
+    buildSite(); remaining = budget; left.textContent = usdc(budget); posts.forEach(p => setLamp(p, 0x9aa3a8)); posts.forEach(p => p.lamp.material.emissiveIntensity = 0);
+    chips.forEach(c => c.className = '');
+    narr.textContent = `The homeowner locks ${usdc(budget)} test USDC once: five escrows, ${lockedRange}, one per stage.`;
+    await shot(HOME.pos, HOME.target, 900); await wait(1400);
+    for (const [i, s] of RUN.entries()) {
+      window.__progress = s.stage; chips.forEach((c, j) => c.classList.toggle('active', i === j));
+      if (s.replaces) await relock(site, s); else if (STAGES[s.stage]) await STAGES[s.stage](site, s);
+      if (s.outcome === 'RELEASED') {
+        const who = { 'Pool builder': site.builder, 'Excavation crew': site.crew, 'New heating installer': site.installer2, 'Heating installer': site.installer }[s.trade] ?? site.builder;
+        await approveAndPay(s, who);
+        setLamp(posts[i], 0x2e9e6b); chips[i].classList.add('paid');
+      } else if (s.outcome === 'REFUNDED') {
+        await pay(site, s.amount, V(-10, 1.2, -4.6), 4);
+        setLamp(posts[i], 0xe08a3c); chips[i].classList.add('refunded');
+        await tween(500, k => site.clock.scale.setScalar(Math.max(.001, 1 - k))); site.ghost.visible = false; site.installer.g.visible = false;
+        wallets.Homeowner = (wallets.Homeowner || 0) + s.amount;
+        narr.textContent = `The homeowner's wallet gets ${usdc(s.amount)} back. No reminder, no action.`;
+        await phoneMoment(site.owner, 'refund', { ...s, who: 'Homeowner', balance: wallets.Homeowner }, 1300);
+      }
+      await wait(700);
+    }
+    chips.forEach(c => c.classList.remove('active'));
+    narr.textContent = `Our real testnet run: five trades paid on approval, the missed heating refunded by the cron and handed to a new installer. Six escrows, ${allRange}.`;
+    await shot(V(12, 10, 14), V(-1, 0, -2), 1600);
+    window.__progress = 'done'; busy = false; play.disabled = false;
+  }
+  play.onclick = replay;
+
+  // ---------- tap a signpost to open its proofs ----------
+  const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let downAt = 0;
+  renderer.domElement.addEventListener('pointerdown', () => downAt = performance.now());
+  renderer.domElement.addEventListener('pointerup', e => {
+    if (performance.now() - downAt > 250) return;
+    const r = renderer.domElement.getBoundingClientRect();
+    ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ptr, camera); let o = ray.intersectObjects(posts, true)[0]?.object;
+    while (o && !o.userData.stage) o = o.parent; if (o) showProof(o.userData);
+  });
+
+  // ---------- loop ----------
+  const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.fov = innerWidth < innerHeight ? 62 : 45; camera.updateProjectionMatrix(); };
+  addEventListener('resize', resize); resize();
+  buildSite();
+  const clock = new THREE.Clock(); let t = 0, puffClock = 0;
+  renderer.setAnimationLoop(() => {
+    const dt = Math.min(clock.getDelta(), 1 / 20) * SPEED; t += dt;
+    for (let i = tweens.length - 1; i >= 0; i--) if (tweens[i](dt)) tweens.splice(i, 1);
+    stepParticles(dt);
+    for (const p of site.people) {
+      const sw = p.walking ? Math.sin(t * 11) : 0;
+      p.legL.rotation.x = sw * .6; p.legR.rotation.x = -sw * .6; p.armL.rotation.x = -sw * .5;
+      if (p.walking) p.g.position.y = Math.abs(Math.sin(t * 11)) * .06;
+      p.arm.rotation.z = 0;
+      if (p.mode === 'work') p.arm.rotation.x = -1.3 + Math.sin(t * 12) * .7;
+      else if (p.mode === 'cheer') { p.arm.rotation.x = Math.PI; p.arm.rotation.z = Math.sin(t * 8) * .5; }
+      else if (p.mode === 'phone') p.arm.rotation.x = -1.25;
+      else if (p.mode === 'wait') { p.arm.rotation.x = Math.sin(t * 2) * .1; p.g.rotation.y += Math.sin(t * .8) * .002; }
+      else p.arm.rotation.x = sw * .5;
+    }
+    if (site.clock.scale.x > .01) site.clock.lookAt(camera.position);
+    // Gold shine: the rays turn and pulse and fade as ingots leave the stack; twinkles flash on the top ingots.
+    const gold = site.ingots.length / 20;
+    site.rays.visible = gold > 0; site.rays.material.rotation = t * .2; site.rays.material.opacity = Math.min(1, gold) * (.65 + .25 * Math.sin(t * 2.2));
+    site.glints.forEach((g, i) => {
+      const o = site.ingots[site.ingots.length - 1 - ((i * 3) % Math.max(1, site.ingots.length))], f = Math.max(0, Math.sin(t * 2.6 + i * 1.9));
+      g.visible = Boolean(o); if (!o) return; g.position.set(o.position.x + (i % 2 ? .12 : -.1), o.position.y + .14, o.position.z + .12); g.scale.setScalar(.05 + .5 * f * f * f);
+    });
+    // Ambient life: clouds, birds, beacons, mixer drum, floating ring, exhaust smoke and wheel dust.
+    for (const c of clouds) { c.position.x += c.speed * dt; if (c.position.x > 42) c.position.x = -42; }
+    windU.value = t;
+    const gust = Math.sin(t * .9) * .5 + .5;
+    for (const tr of trees) { tr.rotation.z = Math.sin(t * 1.3 + tr.phase) * (.012 + .02 * gust); tr.rotation.x = Math.sin(t * 1.05 + tr.phase * 1.7) * .012; }
+    for (const m of falling) {
+      if (m.position.y <= .03) { m.rest -= dt; if (m.rest <= 0) dropLeaf(m); continue; }
+      m.position.x += (.7 + .9 * gust) * dt + Math.sin(t * 2 + m.ph) * .012; m.position.z += .3 * dt + Math.cos(t * 1.7 + m.ph) * .01; m.position.y -= (.45 + .25 * Math.sin(t * 3 + m.ph)) * dt;
+      m.rotation.x += m.spin.x * dt; m.rotation.y += m.spin.y * dt; m.rotation.z += m.spin.z * dt;
+      if (m.position.y <= .03 || Math.hypot(m.position.x, m.position.z) > 21) { m.position.y = .03; m.rotation.set(-Math.PI / 2, 0, rnd(0, 6)); m.rest = rnd(2, 5); }
+    }
+    for (const m of streaks) { m.age += dt; if (m.age > 2.2) { m.age = rnd(-2.5, 0); const a = rnd(0, 6.3), r = rnd(3, 16); m.position.set(Math.cos(a) * r - 3, rnd(.8, 3.2), Math.sin(a) * r); }
+      const k = Math.max(0, m.age) / 2.2; m.material.opacity = m.age > 0 ? Math.sin(Math.PI * k) * .45 * (.5 + gust) : 0; m.position.x += dt * 3.2; m.scale.x = .6 + k; }
+    for (const b of birds) { const a = t * .22 + b.phase; b.position.set(Math.cos(a) * b.r, b.h + Math.sin(t + b.phase) * .4, Math.sin(a) * b.r); b.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a)); b.wings.forEach((w, i) => w.rotation.x = (i ? 1 : -1) * Math.sin(t * 12 + b.phase) * .6); }
+    const blink = .4 + .6 * Math.max(0, Math.sin(t * 9));
+    site.truck.beacon.material.emissiveIntensity = blink; site.ex.beacon.material.emissiveIntensity = blink;
+    if (site.mixerOn) site.drum.rotation.y += dt * 4;
+    if (site.fanOn) site.fan.rotation.z += dt * 14;
+    if (phone.visible) phone.lookAt(camera.position);
+    if (site.props.scale.x > .5) { const y = -.16 + Math.sin(t * 1.6) * .02; site.float.position.y = y; site.float.stripes.forEach(s => s.position.y = y); site.float.rotation.z = t * .1; }
+    puffClock += dt;
+    if (puffClock > .16) { puffClock = 0;
+      if (t < (site.steamUntil || 0)) for (let i = 0; i < 2; i++) puff(V(rnd(-3.4, 3.4), -.12, rnd(-1.8, 1.8)), 0xffffff, 1.8);
+      if (site.ex.g.visible && (site.ex.working || site.ex.g.moving)) { const at = new Vector3(); site.ex.exhaustTip.getWorldPosition(at); puff(at, 0x5f6366); }
+      for (const v of [site.truck, site.ex.g]) if (v.visible && v.moving) puff(V(v.position.x - 1.8, .2, v.position.z + rnd(-.8, .8)), 0xcbb79a, 1); }
+    for (let i = puffs.length - 1; i >= 0; i--) { const p = puffs[i]; p.age += dt; p.m.position.y += dt * .7; p.m.scale.setScalar(1 + p.age * 2); p.m.material.opacity = .55 * Math.max(0, 1 - p.age / p.life);
+      if (p.age > p.life) { scene.remove(p.m); p.m.material.dispose(); puffs.splice(i, 1); } }
+    if (site.waterTop.visible && !reduced) { rippleTex.offset.x = t * .03; rippleTex.offset.y = Math.sin(t * .4) * .05; }
+    controls.update(); renderer.render(scene, camera);
+  });
+  if (ui.options.auto) replay();
+  return { replay };
+}

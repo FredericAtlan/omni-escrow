@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import CockpitGraph from './CockpitGraph.jsx';
 import CommandBar from './CommandBar.jsx';
 import Icon from './Icon.jsx';
+import ReplayControls from './ReplayControls.jsx';
+import { RecordedNote } from './LiveUnavailable.jsx';
+import { observationsAtCursor, replayReducer } from '../logic/replay.js';
+import { recordedDate } from '../logic/subgraph-snapshot.js';
+import { RECORDED_SNAPSHOT } from '../data/recorded-snapshot.js';
 import StepsLevel from './StepsLevel.jsx';
 import StoryLevel from './StoryLevel.jsx';
 import TopBar from './TopBar.jsx';
@@ -126,9 +131,17 @@ export default function ScenarioScreen({
   const replay = useMemo(() => simulateScenario(scenario, FIXTURES), [scenario]);
   const [sim, setSim] = useState(NOT_RUN_SIM);
   const [simStatus, setSimStatus] = useState(RUN_STATUS.IDLE);
+  // Replay cursor (logic/replay.js): null = the screen follows the run as it plays; { index, playing, count } once the
+  // visitor uses the replay controls (Play / Pause, previous / next, cursor): the graph, Steps, Proof and the narration
+  // then show the state at the cursor.
+  const [cursor, setCursor] = useState(null);
+  const cursorRef = useRef(null);
+  cursorRef.current = cursor;
   const [live, setLive] = useState(emptyLiveRun);
   const [liveStatus, setLiveStatus] = useState(RUN_STATUS.IDLE);
   const [liveError, setLiveError] = useState(null);
+  // Origin of the Real run data: 'subgraph', or 'recorded' (snapshot of our testnet run, the subgraph did not answer).
+  const [liveOrigin, setLiveOrigin] = useState(null);
   const timers = useRef([]);
   const sourceRef = useRef(null);
   const liveEvents = useRef([]);
@@ -173,6 +186,7 @@ export default function ScenarioScreen({
   const playSimulate = useCallback(({ from = 0, waitedMs = 0 } = {}) => {
     if (!replay.available) return;
     clearTimers();
+    setCursor(null);
     graphDispatch({ type: 'reset' });
     setFitKey((k) => k + 1);
     setSim({ ran: true, revealed: 0, observations: replay.observations });
@@ -202,6 +216,7 @@ export default function ScenarioScreen({
     setLiveError(null);
     viewDispatch({ type: 'liveRecovered' });
     if (fresh) {
+      setCursor(null);
       liveEvents.current = [];
       graphDispatch({ type: 'reset' });
       setFitKey((k) => k + 1);
@@ -210,12 +225,15 @@ export default function ScenarioScreen({
     setLiveStatus(RUN_STATUS.RUNNING);
     const source = createLiveSource({
       url: liveUrl, fetch: (...args) => window.fetch(...args), intervalMs: DEFAULT_INTERVAL_MS, schedule, clock, escrowId: target.escrowId, escrowIds: target.escrowIds, until: target.until,
+      // Our own runs only: if the subgraph does not answer, Real run replays its recorded response.
+      snapshot: target === plan ? RECORDED_SNAPSHOT : null,
     });
     sourceRef.current = source;
     source.start(
       (event, now) => {
         liveEvents.current = [...liveEvents.current, event];
-        graphDispatch({ type: 'event', event, now });
+        // While the visitor holds the replay cursor, the graph shows the state at the cursor, not the latest event.
+        if (cursorRef.current === null) graphDispatch({ type: 'event', event, now });
       },
       (err) => {
         if (sourceRef.current !== source) return;
@@ -231,7 +249,8 @@ export default function ScenarioScreen({
         setLiveStatus(RUN_STATUS.IDLE);
         viewDispatch({ type: 'liveUnavailable', reason: getLiveAvailability({ VITE_SUBGRAPH_URL: liveUrl }, { error: err }).reason });
       },
-      () => {
+      (info) => {
+        if (sourceRef.current === source) setLiveOrigin(info?.origin ?? null);
         if (sourceRef.current === source) setLive(liveObservations(scenario, liveEvents.current, { indexed: true, attempts: attemptsRef.current, held: heldRef.current, callerSteps: callerRef.current }));
       },
     );
@@ -249,6 +268,7 @@ export default function ScenarioScreen({
   const setMode = useCallback((mode) => {
     clearTimers();
     stopLive();
+    setCursor(null);
     graphDispatch({ type: 'reset' });
     setSimStatus(RUN_STATUS.IDLE);
     setLiveStatus(RUN_STATUS.IDLE);
@@ -321,15 +341,23 @@ export default function ScenarioScreen({
   const dataMode = dataModeOf(view.mode);
   const notRunHere = notRunOnTestnet && !inWallet;
   const liveUnavailable = scenario.live && !notRunHere && (availability.reason === 'no_url' || view.liveIssue !== null);
+  // Replay cursor: Simulate reveals the steps up to the cursor; Real run keeps only the observations of those steps.
+  const stepCount = scenario.steps.length;
+  const lastStep = Math.max(0, stepCount - 1);
+  const simView = useMemo(() => (cursor === null ? sim : { ...sim, revealed: cursor.index + 1 }), [cursor, sim]);
+  const liveView = useMemo(() => (cursor === null || !live.ran
+    ? live
+    : { ...live, observations: observationsAtCursor(scenario.steps, live.observations, cursor.index) }), [cursor, live, scenario.steps]);
+  const cursorAtEnd = cursor !== null && cursor.index >= lastStep;
   // Live status of the Actual column: no Live data, no match.
-  const compareStatus = liveStatusOf(live, { unavailable: liveUnavailable, done: liveStatus === RUN_STATUS.DONE });
+  const compareStatus = liveStatusOf(liveView, { unavailable: liveUnavailable, done: liveStatus === RUN_STATUS.DONE && (cursor === null || cursorAtEnd) });
   // Expected in Real run = the whole fixture, as in Simulate once Done; Actual = the subgraph of this escrow only.
   const expectedObservations = replay.available ? replay.observations : null;
   const rows = useMemo(
     () => buildRows(scenario, {
-      mode: dataMode, sim, live, liveStatus: compareStatus, expectedObservations, notRunOnTestnet: notRunHere, attemptsFromReceipts: inWallet,
+      mode: dataMode, sim: simView, live: liveView, liveStatus: compareStatus, expectedObservations, notRunOnTestnet: notRunHere, attemptsFromReceipts: inWallet,
     }),
-    [scenario, dataMode, sim, live, compareStatus, expectedObservations, notRunHere, inWallet],
+    [scenario, dataMode, simView, liveView, compareStatus, expectedObservations, notRunHere, inWallet],
   );
 
   // View model of the step rows (Expected / Actual / Proof link per step): recomputed only when the rows change.
@@ -354,31 +382,35 @@ export default function ScenarioScreen({
     if (diverged) viewDispatch({ type: 'diverged' });
   }, [diverged]);
 
-  const status = dataMode === 'live' ? liveStatus : simStatus;
+  const simStatusView = cursor === null ? simStatus : cursorAtEnd ? RUN_STATUS.DONE : RUN_STATUS.RUNNING;
+  const status = dataMode === 'live' ? liveStatus : simStatusView;
   // Explicit result once the scenario is over, in any mode (green, orange, amber, pink or red: logic/verdict.js).
   // Your wallet: over once the escrow is closed on chain, or at the scenario's own end before it (S3, S4); a lost
   // race (E2), an end reached with the funds not held, or E4 refunded before any top-up are not the expected result.
   const verdict = useMemo(() => scenarioVerdict(scenario, {
     mode: inWallet ? 'wallet' : dataMode === 'live' ? 'live' : 'simulate',
     rows,
-    simDone: simStatus === RUN_STATUS.DONE,
-    liveDone: liveStatus === RUN_STATUS.DONE,
+    simDone: simStatusView === RUN_STATUS.DONE,
+    liveDone: liveStatus === RUN_STATUS.DONE && (cursor === null || cursorAtEnd),
     walletOver: Boolean(wallet.closed || wallet.ended),
     walletFailed: Boolean(wallet.raceLost || (wallet.ended && !wallet.reached && !wallet.closed)
       || (walletScript?.dryStack && wallet.closed && !wallet.run.toppedUp)),
-  }), [scenario, inWallet, dataMode, rows, simStatus, liveStatus, wallet.closed, wallet.ended, wallet.reached, wallet.raceLost, wallet.run.toppedUp, walletScript]);
-  const current = dataMode === 'live' ? (live.ran ? liveCurrent(rows) : -1) : sim.revealed - 1;
+  }), [scenario, inWallet, dataMode, rows, simStatusView, liveStatus, cursor, cursorAtEnd, wallet.closed, wallet.ended, wallet.reached, wallet.raceLost, wallet.run.toppedUp, walletScript]);
+  const current = dataMode === 'live' ? (live.ran ? liveCurrent(rows) : -1) : simView.revealed - 1;
   const captionStatus = dataMode === 'live' && live.ran && status === RUN_STATUS.IDLE ? RUN_STATUS.RUNNING : status;
   // Your wallet: the run is under way from the first action, before any event is indexed (first unsettled step current).
   const markStatus = inWallet && !wallet.closed && status === RUN_STATUS.IDLE && wallet.step !== null ? RUN_STATUS.RUNNING : status;
-  const baseMarks = stepMarks(rows, { mode: dataMode, status: markStatus, revealed: sim.revealed });
+  const baseMarks = stepMarks(rows, { mode: dataMode, status: markStatus, revealed: simView.revealed });
   // Real run and Your wallet: while the graph plays the events, the current row is the one being played.
   const playing = dataMode === 'live' ? playingRow(rows, graph) : -1;
   const marks = withPlaying(baseMarks, playing);
-  const notifications = useMemo(() => (dataMode === 'live'
-    ? notificationsByStep(scenario.steps, live.observations)
-    : notificationsByStep(scenario.steps.slice(0, sim.revealed), sim.observations, { simulated: true })),
-  [dataMode, scenario, live.observations, sim]);
+  const notifications = useMemo(() => {
+    // Simulate: the steps revealed at the replay cursor (or by the run as it plays).
+    const sim = simView;
+    return dataMode === 'live'
+      ? notificationsByStep(scenario.steps, liveView.observations)
+      : notificationsByStep(scenario.steps.slice(0, sim.revealed), sim.observations, { simulated: true });
+  }, [dataMode, scenario, liveView.observations, simView]);
   // Real browser notifications in Real run, only for events that happen while the screen is open (never for a run
   // played days ago): logic/browser-notify.js. Your wallet notifies from the on-chain close (hooks/useWalletRun.js).
   const openedAtS = useRef(Math.floor(Date.now() / 1000));
@@ -391,9 +423,67 @@ export default function ScenarioScreen({
     }
   }, [view.mode, notifications, live.observations]);
   const data = useMemo(() => (dataMode === 'live'
-    ? scenarioData(scenario.steps, live.observations)
-    : scenarioData(scenario.steps.slice(0, sim.revealed), sim.observations)),
-  [dataMode, scenario, live.observations, sim]);
+    ? scenarioData(scenario.steps, liveView.observations)
+    : scenarioData(scenario.steps.slice(0, simView.revealed), simView.observations)),
+  [dataMode, scenario, liveView.observations, simView]);
+
+  // Replay controls: the cursor of the visitor, or else the position of the run being played.
+  const runIndex = Math.min(lastStep, Math.max(0, current));
+  const replayAction = useCallback((action) => {
+    const held = cursorRef.current;
+    if (held === null) {
+      const ran = dataMode === 'live' ? live.ran : sim.ran;
+      const running = status === RUN_STATUS.RUNNING;
+      if (dataMode === 'live') {
+        // Real run: Play reads the subgraph; the cursor moves over the steps once they are read.
+        if (!ran) {
+          if (action.type === 'toggle' || action.type === 'play') play();
+          return;
+        }
+      } else if (!replay.available) return;
+      // The visitor takes the cursor: automatic timers stop; Simulate keeps every step of the fixture at hand.
+      clearTimers();
+      if (dataMode !== 'live') {
+        if (!ran) {
+          graphDispatch({ type: 'reset' });
+          setFitKey((k) => k + 1);
+        }
+        setSim({ ran: true, revealed: stepCount, observations: replay.observations });
+        setSimStatus(RUN_STATUS.DONE);
+      }
+      const base = { index: ran ? runIndex : 0, playing: running, count: stepCount };
+      setCursor(replayReducer(base, action));
+      return;
+    }
+    setCursor((c) => replayReducer(c ?? held, action));
+  }, [clearTimers, dataMode, live.ran, play, replay, runIndex, sim.ran, status, stepCount]);
+  // Play: one step per SCENARIO_STEP_MS, as the run itself.
+  useEffect(() => {
+    if (!cursor || !cursor.playing) return undefined;
+    return schedule(() => setCursor((c) => (c ? replayReducer(c, { type: 'tick' }) : c)), SCENARIO_STEP_MS);
+  }, [cursor]);
+  // Graph at the cursor: one step forward animates that step; any other move rebuilds the graph at once.
+  const shownIndex = useRef(null);
+  const cursorIndex = cursor === null ? null : cursor.index;
+  useEffect(() => {
+    if (cursorIndex === null) {
+      shownIndex.current = null;
+      return;
+    }
+    const obs = dataMode === 'live' ? live.observations : replay.observations;
+    const forward = shownIndex.current !== null && cursorIndex === shownIndex.current + 1;
+    if (!forward) graphDispatch({ type: 'reset' });
+    const past = clock() - 1e7;
+    for (let i = forward ? cursorIndex : 0; i <= cursorIndex; i += 1) {
+      const step = scenario.steps[i];
+      const action = step ? stepAnimation(step, obs?.[step.id]) : null;
+      if (!action) continue;
+      // Simulate never shows a transaction hash on the graph: fixture hashes are not on-chain transactions.
+      const shown = dataMode !== 'live' && action.event ? { ...action, event: { ...action.event, txHash: null } } : action;
+      graphDispatch({ ...shown, now: i === cursorIndex ? clock() : past });
+    }
+    shownIndex.current = cursorIndex;
+  }, [cursorIndex, dataMode, live.observations, replay.observations, scenario.steps]);
   // Tour only: switch from Live to Simulate (timeout, Live error, 'Switch to Simulate'), announced by the banner. The
   // Live cells already received stay in Actual; the chapter goes on in Simulate from the pending step.
   const rowsRef = useRef(rows);
@@ -489,6 +579,8 @@ export default function ScenarioScreen({
       : availability.reason === 'no_url' ? t('live.unavailable.missingUrl') : null;
   const simulateDisabled = replay.available ? null : t('picker.card.noFixture');
   const canPlay = view.mode === 'live' ? liveDisabled === null : replay.available;
+  // Replay controls in Simulate and Real run (not in the tour, which plays itself, nor in Your wallet, which is live).
+  const showReplay = !inTour && !inWallet && canPlay;
   const useSimulateNow = inTour ? () => autoSwitch('manual') : continueInSimulate;
 
   // Tour: the chapter plays on its own at mount, started by the 'Play the demo' click (nothing else to press).
@@ -575,11 +667,21 @@ export default function ScenarioScreen({
           showWallet={walletScript !== null}
         />
       )}
+      {showReplay && (
+        <ReplayControls
+          count={stepCount}
+          index={cursor === null ? runIndex : cursor.index}
+          playing={cursor === null ? status === RUN_STATUS.RUNNING && dataMode !== 'live' : cursor.playing}
+          onAction={replayAction}
+          label={caption}
+        />
+      )}
       {inTour && tour.banner && <p className="tour-banner" role="status">{tour.banner}</p>}
       {view.mode === 'live' && plan.status === 'mapped' && plan.until !== null && (
         <p className="live-cutoff">{t('live.until', { time: new Date(plan.until * 1000).toISOString().slice(0, 16).replace('T', ' ') })}</p>
       )}
       {view.mode === 'live' && plan.status === 'mapped' && !tour && <div className="live-cutoff"><NotifyToggle /></div>}
+      {view.mode === 'live' && liveOrigin === 'recorded' && <RecordedNote date={recordedDate(RECORDED_SNAPSHOT)} />}
       <div className="pane-switch" role="tablist" aria-label={t('pane.aria')}>
         {panes.map((p) => (
           <button

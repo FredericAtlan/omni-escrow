@@ -133,6 +133,77 @@ export function scenarioById(id) {
   return SCENARIOS.find((s) => s.id === id) ?? null;
 }
 
+// ---------- Plans: several escrows locked together, one per step (kind 'plan') ----------
+// A plan is NOT one of the 11 catalog scenarios above (their tables, wallet scripts and Foundry maps stay as they
+// are); it has its own catalog, its own screen (components/PlanScreen.jsx) and its own testnet association
+// ({ escrowIds: [...] } in config/live-scenarios.json, logic/live-scenarios.js escrowIdsFor).
+
+/** Trades of a plan (copy key plan.trade.<key>). */
+export const TRADES = Object.freeze(['pool-builder', 'excavation-crew', 'heating-installer', 'new-heating-installer']);
+
+const planStep = (key, share, trade, deadlineWeeks, expected) => Object.freeze({
+  key, labelKey: `plan.step.${key}`, share, trade, deadlineWeeks, expected,
+});
+
+/**
+ * P1 'Pool project' (decision of 15/11): the homeowner locks the whole building plan once. Shares of the budget,
+ * relative deadlines in weeks from the lock (staging values) and expected outcome per step. The heating step is
+ * not delivered: the Reactive CRON refunds it at its deadline, with no action from the homeowner.
+ */
+export const PLAN_P1 = Object.freeze({
+  id: 'P1',
+  kind: 'plan',
+  titleKey: 'plan.P1.name',
+  summaryKey: 'plan.P1.story',
+  fixture: 'p1.json',
+  // Escrows of the fixture, in step order. The heating step holds two successive escrows: '4' (Heating installer,
+  // refunded by the CRON) then '6', re-locked for the New heating installer (stage.replaces = '4').
+  fixtureEscrowIds: Object.freeze(['1', '2', '3', '4', '6', '5']),
+  fixtureStages: Object.freeze({ 6: Object.freeze({ replaces: '4', trade: 'new-heating-installer' }) }),
+  steps: Object.freeze([
+    planStep('deposit', 0.30, 'pool-builder', 1, 'RELEASED'),
+    planStep('excavation', 0.20, 'excavation-crew', 3, 'RELEASED'),
+    planStep('shell-liner', 0.25, 'pool-builder', 6, 'RELEASED'),
+    planStep('filtration-heating', 0.15, 'heating-installer', 8, 'REFUNDED'),
+    planStep('handover', 0.10, 'pool-builder', 10, 'RELEASED'),
+  ]),
+});
+
+export const PLANS = Object.freeze([PLAN_P1]);
+export const PLAN_IDS = Object.freeze(PLANS.map((p) => p.id));
+/** Main scenario of the home page. */
+export const MAIN_PLAN_ID = 'P1';
+
+/** Plan by id, or null. */
+export function planById(id) {
+  return PLANS.find((p) => p.id === id) ?? null;
+}
+
+/**
+ * 'Plan your own' is delivered (form #/plan/new, components/PlanBuilder.jsx): its button is shown.
+ */
+export const PLAN_YOUR_OWN_ENABLED = true;
+
+/**
+ * Buttons of the home hero, in display order: { key, labelKey, primary }. 'Watch the pool project' is always there;
+ * 'Plan your own' only when it is enabled (flag). components/HomeHero.jsx renders exactly this list, so the
+ * hidden button is absent from the rendered page, not merely styled away.
+ */
+export function homeHeroActions({ planYourOwnEnabled = PLAN_YOUR_OWN_ENABLED } = {}) {
+  const actions = [Object.freeze({ key: 'watch', labelKey: 'home.hero.watch', primary: true })];
+  if (planYourOwnEnabled === true) actions.push(Object.freeze({ key: 'planOwn', labelKey: 'home.hero.planOwn', primary: false }));
+  return Object.freeze(actions);
+}
+
+/**
+ * 'What if…?' groups of the home page (copy whatIf.group.<key>): every catalog scenario in exactly one group.
+ */
+export const whatIfGroups = Object.freeze([
+  Object.freeze({ key: 'safe', ids: Object.freeze(['S2', 'S3', 'S4', 'S5', 'E2', 'E6']) }),
+  Object.freeze({ key: 'running', ids: Object.freeze(['E1', 'E3', 'E4', 'E5']) }),
+  Object.freeze({ key: 'single', ids: Object.freeze(['S1']) }),
+]);
+
 /** True when the scenario can be played in Simulate (a typed fixture exists for it). */
 export function hasFixture(scenario) {
   return Boolean(scenario && scenario.fixture);

@@ -3,6 +3,7 @@
 // otherwise one confirmation each. 25 × 0.04 USDC = 1 test USDC in all, the same amount as the other scenarios.
 // Pure module (node --test); hooks/useWalletRun.js does the requests.
 import { SEPOLIA_CHAIN_HEX } from './wallet.js';
+import { t } from '../copy/en.js';
 
 export const E5_COUNT = 25;
 export const E5_AMOUNT = 40_000n; // 0.04 USDC (6 decimals)
@@ -30,16 +31,84 @@ export function sendCallsParams({ from, calls, chainHex = SEPOLIA_CHAIN_HEX }) {
 }
 
 /**
+ * Whether one receipt of a batch succeeded: '0x1' (RPC receipt), 'success' (EIP-5792), or the number 1. A receipt
+ * without a status field is read as mined (older wallets); any other value is a failure.
+ */
+export function receiptSucceeded(receipt) {
+  if (!receipt || typeof receipt !== 'object') return false;
+  const s = receipt.status;
+  if (s === undefined) return true;
+  if (s === '0x1' || s === 'success' || s === 1 || s === 1n) return true;
+  return typeof s === 'string' && /^0x0*1$/i.test(s);
+}
+
+/**
  * Outcome of wallet_getCallsStatus: 'pending', 'ok' (with its receipts) or 'failed'. v2 uses numeric status codes
- * (100 pending, 200 confirmed, 4xx/5xx failed), v1 the strings PENDING / CONFIRMED.
+ * (100 pending, 200 confirmed, 4xx/5xx failed), v1 the strings PENDING / CONFIRMED. A wallet returns either one
+ * receipt per call or ONE receipt for the whole batch (an atomic batch mined in a single transaction, e.g. EIP-7702):
+ * both are accepted. failedReceipt: a confirmed batch with a receipt that did not succeed.
  */
 export function callsOutcome(status) {
   const s = status?.status;
   if (s === 100 || s === 'PENDING' || s === undefined || s === null) return { state: 'pending', receipts: [] };
   const receipts = Array.isArray(status.receipts) ? status.receipts : [];
-  const failed = receipts.some((r) => r && r.status !== undefined && r.status !== '0x1' && r.status !== 'success');
-  if ((s === 200 || s === 'CONFIRMED') && !failed) return { state: 'ok', receipts };
-  return { state: 'failed', receipts };
+  const failedReceipt = receipts.some((r) => !receiptSucceeded(r));
+  if ((s === 200 || s === 'CONFIRMED') && !failedReceipt) return { state: 'ok', receipts };
+  return { state: 'failed', receipts, failedReceipt };
+}
+
+/**
+ * Receipts of a confirmed batch, checked: at least one, each one successful. One receipt for the whole batch and one
+ * receipt per call are both valid; the expected events are then searched across the logs of all of them.
+ * Zero receipts: error BATCH_NO_RECEIPTS; a receipt not in success: error BATCH_RECEIPT_FAILED (messages from
+ * copy/en.js, keys given by the caller).
+ */
+export function checkBatchReceipts(receipts, { noReceiptKey = 'wallet.batch.noReceipt', failedKey = 'wallet.batch.receiptFailed' } = {}) {
+  if (!Array.isArray(receipts) || receipts.length === 0) {
+    throw Object.assign(new Error(t(noReceiptKey)), { code: 'BATCH_NO_RECEIPTS', receipts: Object.freeze([]) });
+  }
+  if (receipts.some((r) => !receiptSucceeded(r))) {
+    throw Object.assign(new Error(t(failedKey)), { code: 'BATCH_RECEIPT_FAILED', receipts: Object.freeze([]) });
+  }
+  return Object.freeze([...receipts]);
+}
+
+/**
+ * Escrow ids of a confirmed batch of `expected` locks (wallet scenarios): receipts checked (checkBatchReceipts), then
+ * every FundsLocked of the visitor across all receipts. Fewer locks than expected: error NO_LOCK.
+ */
+export function batchLockIds(receipts, { escrowAddress, dao, expected }) {
+  const checked = checkBatchReceipts(receipts);
+  const ids = escrowIdsFromReceipts(checked, escrowAddress, dao);
+  if (ids.length === 0 || (Number.isInteger(expected) && ids.length < expected)) {
+    throw Object.assign(new Error(t('wallet.batch.noLock', { n: ids.length, total: expected ?? '?' })), { code: 'NO_LOCK', ids });
+  }
+  return ids;
+}
+
+/**
+ * Follows a sent batch of `expected` locks until the wallet settles it (wallet_getCallsStatus over the injected
+ * EIP-1193 `request`) and resolves to { ids, hashes }: the escrow ids of the visitor's FundsLocked across all receipts
+ * (batchLockIds) and the distinct transaction hashes (one for a batch mined in a single transaction). A failed batch:
+ * the receipt error when a receipt did not succeed, else wallet.batch.failed; not settled after maxPolls: the same.
+ */
+export async function waitBatchLocks({
+  request, callsId, escrowAddress, dao, expected, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 3000, maxPolls = 100,
+}) {
+  for (let i = 0; i < maxPolls; i += 1) {
+    const outcome = callsOutcome(await request({ method: 'wallet_getCallsStatus', params: [callsId] }));
+    if (outcome.state === 'failed') {
+      if (outcome.failedReceipt) checkBatchReceipts(outcome.receipts);
+      throw Object.assign(new Error(t('wallet.batch.failed')), { code: 'BATCH_FAILED' });
+    }
+    if (outcome.state === 'ok') {
+      const ids = batchLockIds(outcome.receipts, { escrowAddress, dao, expected });
+      const hashes = [...new Set(outcome.receipts.map((rc) => rc.transactionHash).filter(Boolean))];
+      return Object.freeze({ ids, hashes });
+    }
+    await sleep(pollMs);
+  }
+  throw Object.assign(new Error(t('wallet.batch.failed')), { code: 'BATCH_FAILED' });
 }
 
 /**

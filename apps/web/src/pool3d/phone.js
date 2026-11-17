@@ -1,0 +1,56 @@
+// Phone screens of the 3D page, drawn on a canvas: the homeowner approves a stage or locks it again, the trades see
+// their wallet credited, the homeowner sees a refund. Rendering of the validated design prototype, moved as it is.
+import * as THREE from 'three';
+
+/**
+ * One large phone (a group in `world.scene`, hidden until a phone moment) and the function that draws its screen.
+ * @param {{ scene: THREE.Scene, M: Function, rbox: Function, mesh: Function, box: Function }} world
+ * @param {(raw: number) => string} usdc amount in base units → '0.30'
+ */
+export function createPhone(world, usdc) {
+  const { scene, M, rbox, mesh, box } = world;
+  const { Group } = THREE;
+  const phoneCanvas = document.createElement('canvas'); phoneCanvas.width = 400; phoneCanvas.height = 800;
+  const phoneTex = new THREE.CanvasTexture(phoneCanvas); phoneTex.colorSpace = THREE.SRGBColorSpace; phoneTex.anisotropy = 4;
+  const phone = new Group(); phone.visible = false; scene.add(phone);
+  rbox(1.0, 1.98, .09, .1, M(0x1c1f24, { roughness: .35, metalness: .4 }), phone, 0, 0, 0);
+  mesh(new THREE.PlaneGeometry(.9, 1.8), new THREE.MeshBasicMaterial({ map: phoneTex, toneMapped: false }), phone, 0, 0, .047).castShadow = false;
+  box(.22, .05, .01, M(0x000000), phone, 0, .9, .05);
+
+  /** kind: 'approve' | 'approved' | 'lock' | 'locked' | 'received' | 'refund'; d: the stage (id, stage, trade, amount…). */
+  function drawPhone(kind, d, tap = false) {
+    const g = phoneCanvas.getContext('2d'), W = 400, H = 800;
+    const wrap = (text, x, y, maxW, lh) => { let line = ''; for (const w of text.split(' ')) { const tst = line ? line + ' ' + w : w; if (g.measureText(tst).width > maxW && line) { g.fillText(line, x, y); line = w; y += lh; } else line = tst; } g.fillText(line, x, y); return y + lh; };
+    const card = (y, h, fill = '#ffffff') => { g.fillStyle = fill; g.beginPath(); g.roundRect(20, y, W - 40, h, 20); g.fill(); g.strokeStyle = '#d5ded8'; g.lineWidth = 2; g.stroke(); };
+    const esc = `Escrow #${d.id}`;
+    const wallet = kind === 'received' || kind === 'refund';
+    g.fillStyle = '#eef3f0'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#14231b'; g.font = '600 20px system-ui'; g.textAlign = 'left'; g.fillText('9:41', 28, 40); g.textAlign = 'right'; g.fillText('Sepolia ●', W - 28, 40);
+    g.fillStyle = wallet ? '#1e3a5f' : '#004d40'; g.fillRect(0, 60, W, 100);
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = 'bold 32px system-ui'; g.fillText(wallet ? 'Wallet' : 'Omni-Escrow', 28, 106);
+    g.font = '21px system-ui'; g.fillText(wallet ? d.who : 'Pool project · homeowner', 28, 140);
+    if (wallet) {
+      const refund = kind === 'refund';
+      g.textAlign = 'center'; g.fillStyle = refund ? '#c4571c' : '#0b7a5a'; g.font = 'bold 92px system-ui'; g.fillText('+' + usdc(d.amount), W / 2, 300);
+      g.fillStyle = '#14231b'; g.font = '600 26px system-ui'; g.fillText(refund ? 'test USDC refunded' : 'test USDC received', W / 2, 344);
+      card(380, 210); g.textAlign = 'left'; g.fillStyle = '#5b6b61'; g.font = '21px system-ui'; g.fillText(refund ? 'Refund from' : 'From', 44, 420);
+      g.fillStyle = '#14231b'; g.font = 'bold 25px system-ui'; const y = wrap(`${esc} · ${d.stage}`, 44, 454, W - 90, 32);
+      g.fillStyle = '#5b6b61'; g.font = '21px system-ui'; wrap(refund ? 'Deadline passed. Sent back by the Reactive cron. No action needed.' : 'Paid by Reactive on approval. No invoice to chase.', 44, y + 6, W - 90, 28);
+      card(612, 90); g.fillStyle = '#5b6b61'; g.font = '21px system-ui'; g.fillText('Balance', 44, 664); g.textAlign = 'right'; g.fillStyle = '#14231b'; g.font = 'bold 28px system-ui'; g.fillText(`${usdc(d.balance)} test USDC`, W - 44, 666);
+    } else {
+      const lock = kind === 'lock' || kind === 'locked', done = kind === 'approved' || kind === 'locked';
+      card(186, 330); g.textAlign = 'left'; g.fillStyle = '#5b6b61'; g.font = '21px system-ui'; g.fillText(lock ? `Lock again · ${esc}` : esc, 44, 228);
+      g.fillStyle = '#14231b'; g.font = 'bold 30px system-ui'; let y = wrap(d.stage, 44, 270, W - 90, 36);
+      g.font = '24px system-ui'; y = wrap(`${usdc(d.amount)} test USDC → ${d.trade}`, 44, y + 10, W - 90, 30);
+      g.fillStyle = '#5b6b61'; g.font = '21px system-ui'; wrap(lock ? 'Released when you approve. Refunded by the Reactive cron if the deadline passes.' : 'Approve only if the work is done.', 44, y + 12, W - 90, 27);
+      g.fillStyle = done ? '#d9efe5' : (tap ? '#085e45' : '#0b7a5a'); g.beginPath(); g.roundRect(40, 560, W - 80, 92, 46); g.fill();
+      g.fillStyle = done ? '#0b7a5a' : '#fff'; g.textAlign = 'center'; g.font = 'bold 32px system-ui';
+      g.fillText(done ? (lock ? '✓ Locked' : '✓ Approved') : (lock ? `Lock ${usdc(d.amount)} test USDC` : 'Approve'), W / 2, 618);
+      if (tap) { g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.arc(W / 2 + 40, 606, 34, 0, Math.PI * 2); g.fill(); }
+      if (done) { g.fillStyle = '#5b6b61'; g.font = '21px system-ui'; wrap(lock ? 'Escrow watched by Reactive.' : 'Reactive will pay the trade on Sepolia.', W / 2, 700, W - 80, 28); }
+    }
+    phoneTex.needsUpdate = true;
+  }
+
+  return { phone, drawPhone };
+}

@@ -1,0 +1,388 @@
+/* Plan P1 'Pool project' and the pool hero of the home page.
+   Same rules as styles.css: colours only through var(--oe-…) tokens, animations and transitions on transform and
+   opacity only (composited, 60 fps), durations ≤ 300 ms for transitions, everything stopped under
+   prefers-reduced-motion, layout down to 390 px wide. */
+
+/* ---------- Home: pool hero ---------- */
+.home-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--oe-space-6);
+  align-items: center;
+  padding: var(--oe-space-6) var(--oe-space-5);
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.home-hero-title { font-size: 32px; line-height: 1.15; margin: var(--oe-space-2) 0; color: var(--oe-text); }
+.home-hero-lead { color: var(--oe-text-muted); font-size: var(--oe-fs-lg); line-height: 1.5; margin: 0 0 var(--oe-space-4); }
+.home-hero-actions { display: flex; flex-wrap: wrap; gap: var(--oe-space-3); }
+.home-hero-actions button { min-height: 44px; padding: 0 var(--oe-space-5); font-size: var(--oe-fs-lg); }
+.home-hero-stats { margin-top: var(--oe-space-5); }
+
+.home-anim {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--oe-space-4);
+  align-items: center;
+  padding: var(--oe-space-4);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface);
+}
+.home-anim-vault {
+  display: grid;
+  place-items: center;
+  height: 160px;
+  border: 2px solid var(--oe-state-locked);
+  border-radius: var(--oe-radius-lg);
+  color: var(--oe-text);
+  font-weight: 700;
+}
+.home-anim-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--oe-space-2); }
+.home-anim-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: var(--oe-space-2);
+  align-items: center;
+  padding: var(--oe-space-2) var(--oe-space-3);
+  border-radius: var(--oe-radius-md);
+  background: var(--oe-surface-2);
+  font-size: var(--oe-fs-md);
+  color: var(--oe-text);
+}
+.home-anim-trade { color: var(--oe-state-released); font-weight: 600; }
+.home-anim-step.is-back .home-anim-trade { color: var(--oe-state-refunded); }
+.home-anim-coin {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--oe-radius-pill);
+  background: var(--oe-state-locked);
+  animation: home-coin-pay 6s var(--oe-ease) infinite;
+  animation-delay: calc(var(--i) * 0.8s);
+  will-change: transform, opacity;
+}
+.home-anim-step.is-back .home-anim-coin { background: var(--oe-state-refunded); animation-name: home-coin-back; }
+
+@keyframes home-coin-pay {
+  0% { transform: translateX(-80px); opacity: 0; }
+  15% { transform: translateX(0); opacity: 1; }
+  60% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(0) scale(0.4); opacity: 0.35; }
+}
+@keyframes home-coin-back {
+  0% { transform: translateX(-80px); opacity: 0; }
+  15% { transform: translateX(0); opacity: 1; }
+  60% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(-80px); opacity: 0; }
+}
+
+/* ---------- Home: 'What if…?' and 'Under the hood' ---------- */
+.what-if-title, .hood-title { font-size: var(--oe-fs-xl); color: var(--oe-text); margin: 0; }
+.what-if-lead, .hood-lead { color: var(--oe-text-muted); margin: var(--oe-space-1) 0 var(--oe-space-4); }
+.what-if-item { list-style: none; position: relative; }
+.what-if-card { list-style: none; margin: 0; padding: 0; }
+.what-if-sim {
+  position: absolute;
+  top: var(--oe-space-2);
+  right: var(--oe-space-2);
+  z-index: 1;
+  padding: 0 var(--oe-space-2);
+  border-radius: var(--oe-radius-pill);
+  border: 1px solid var(--oe-border);
+  color: var(--oe-text-muted);
+  font-size: var(--oe-fs-sm);
+}
+.home-hood {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--oe-space-6) var(--oe-space-5);
+  border-top: 1px solid var(--oe-border);
+}
+.home-hood-row { display: flex; flex-wrap: wrap; gap: var(--oe-space-4); align-items: center; }
+
+/* ---------- Plan screen ---------- */
+.plan-screen { max-width: 1280px; margin: 0 auto; padding: var(--oe-space-4) var(--oe-space-5) var(--oe-space-6); display: grid; gap: var(--oe-space-4); }
+.plan-head { display: flex; flex-wrap: wrap; gap: var(--oe-space-4); align-items: center; justify-content: space-between; }
+.plan-lead { margin: 0; color: var(--oe-text-muted); max-width: 70ch; line-height: 1.5; }
+.plan-body { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: var(--oe-space-4); align-items: start; }
+.plan-main { display: grid; gap: var(--oe-space-4); min-width: 0; }
+
+.plan-vault {
+  display: grid;
+  gap: var(--oe-space-2);
+  padding: var(--oe-space-4);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface);
+  position: sticky;
+  top: var(--oe-space-4);
+}
+.plan-vault-title { margin: 0; font-size: var(--oe-fs-lg); color: var(--oe-text); }
+.plan-vault-box {
+  position: relative;
+  height: 180px;
+  border: 2px solid var(--oe-state-locked);
+  border-radius: var(--oe-radius-lg);
+  overflow: hidden;
+}
+/* Vault at 0: a level line at the bottom of where the box stood, no empty frame. */
+.plan-vault-level { height: 2px; margin-top: auto; background: var(--oe-state-locked); border-radius: var(--oe-radius-pill); opacity: 0.8; }
+.plan-vault-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--oe-state-locked);
+  opacity: 0.55;
+  transform-origin: bottom;
+  transition: transform var(--oe-dur-base) var(--oe-ease);
+  will-change: transform;
+}
+.plan-vault-amount { margin: 0; font-size: var(--oe-fs-xl); font-weight: 700; color: var(--oe-text); }
+.plan-vault-note { margin: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-md); }
+
+.plan-timeline { display: grid; gap: var(--oe-space-3); }
+/* One thin row per escrow: short label on the left, the lane on the right (positions in px, logic/plan-timeline.js). */
+.plan-timeline-track {
+  --tl-label: 96px;
+  --tl-pad: var(--oe-space-3);
+  position: relative;
+  padding: var(--oe-space-2) var(--tl-pad);
+  border-radius: var(--oe-radius-md);
+  background: var(--oe-surface);
+  border: 1px solid var(--oe-border);
+  overflow: hidden;
+}
+.plan-timeline-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.plan-timeline-row, .plan-timeline-axis { display: grid; grid-template-columns: var(--tl-label) minmax(0, 1fr); align-items: center; }
+.plan-timeline-label {
+  font-size: var(--oe-fs-xs);
+  color: var(--oe-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  padding-right: var(--oe-space-2);
+}
+.plan-timeline-lane { position: relative; height: 14px; border-bottom: 1px solid var(--oe-border); }
+.plan-timeline-scale { position: relative; height: 18px; }
+.plan-timeline-ticks, .plan-timeline-events { list-style: none; margin: 0; padding: 0; position: absolute; inset: 0; }
+.plan-timeline-ticks li {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: var(--oe-fs-xs);
+  color: var(--oe-text-muted);
+  font-family: var(--oe-font-mono);
+}
+.plan-timeline-ticks li.is-start { transform: none; }
+.plan-timeline-ticks li.is-end { transform: translateX(-100%); }
+.plan-timeline-later {
+  position: absolute;
+  top: 0;
+  transform: translateX(-100%);
+  white-space: nowrap;
+  font-size: var(--oe-fs-xs);
+  line-height: 14px;
+  color: var(--oe-text-muted);
+  z-index: 3;
+}
+/* The needle lies under the points (z-index 1 < 3). */
+.plan-timeline-overlay { position: absolute; top: 0; bottom: 0; left: calc(var(--tl-pad) + var(--tl-label)); pointer-events: none; z-index: 1; }
+.plan-dot {
+  position: absolute;
+  top: 2px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: var(--oe-radius-pill);
+  background: var(--oe-state-locked);
+  z-index: 3;
+}
+.plan-dot.is-nudged { top: 0; }
+@media (max-width: 640px) {
+  .plan-timeline-track { --tl-label: 80px; }
+}
+.plan-dot.is-MilestoneVerified, .plan-dot.is-EscrowVerified { background: var(--oe-state-verified); }
+.plan-dot.is-FundsReleased, .plan-dot.is-FallbackClaimed { background: var(--oe-state-released); }
+.plan-dot.is-FundsRefunded { background: var(--oe-state-refunded); }
+.plan-dot.is-deadline { background: transparent; border: 2px solid var(--oe-text-muted); }
+/* 'Plan your own' form (components/PlanBuilder.jsx) and the Approve button of a visitor plan. */
+/* Cockpit style: dark fields, one compact row per step; total and 'Lock the plan' in view for 2 steps at
+   1280×720. */
+.builder { max-width: 1180px; gap: var(--oe-space-3); padding-top: var(--oe-space-3); }
+.builder .plan-lead { font-size: var(--oe-fs-md); }
+.builder-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--oe-space-3); }
+.builder-field { display: flex; flex-direction: column; gap: var(--oe-space-1); margin: 0; min-width: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
+.builder-field input {
+  min-height: 36px;
+  font: inherit;
+  font-size: var(--oe-fs-md);
+  padding: 0 var(--oe-space-2);
+  color: var(--oe-text);
+  background: var(--oe-surface-2);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-md);
+  color-scheme: dark;
+}
+.builder-field input:focus-visible { outline: 2px solid var(--oe-accent); outline-offset: 1px; }
+.builder-field input::placeholder { color: var(--oe-text-muted); opacity: 0.7; }
+.builder-steps-title { margin: 0; font-size: var(--oe-fs-lg); color: var(--oe-text); }
+.builder-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--oe-space-2); }
+.builder-step {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1.3fr) 110px 120px minmax(0, 1.6fr) auto;
+  gap: var(--oe-space-2);
+  align-items: start;
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-md);
+  background: var(--oe-surface);
+  padding: var(--oe-space-2) var(--oe-space-3);
+}
+.builder-step-n { margin: 0; padding-top: var(--oe-space-4); font-weight: 600; color: var(--oe-text); font-size: var(--oe-fs-md); }
+.builder-step > .builder-error { grid-column: 2 / -1; }
+.builder-error { margin: var(--oe-space-1) 0 0; color: var(--oe-danger); font-size: var(--oe-fs-sm); }
+.builder-foot { display: flex; flex-wrap: wrap; gap: var(--oe-space-3); align-items: center; }
+.builder-total { margin: 0; font-family: var(--oe-font-mono); color: var(--oe-text); }
+.builder-foot .builder-lock { margin-left: auto; }
+.builder-add, .builder-remove, .builder-lock, .plan-card-approve { min-height: 40px; }
+.builder-remove { align-self: end; }
+.builder .story-note { margin: 0; font-size: var(--oe-fs-sm); }
+
+/* Workflow graph of the plan (components/PlanGraph.jsx): fixed height (logic/plan-graph.js PLAN_GRAPH_HEIGHT), fitted
+   to the width, never wider than its column. */
+.plan-graph {
+  position: relative;
+  height: 360px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface);
+}
+/* Plan graph nodes (logic/plan-graph.js sizes them from their full label): the label is never cut, it may wrap on
+   two lines; the badge keeps its one word. */
+.plan-graph .node.is-compact .node-label { flex: 1 1 auto; min-width: 0; white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; }
+.plan-graph .node.is-compact .state-badge { flex: none; overflow: visible; text-overflow: clip; }
+/* Edge labels sit beside their line (logic/plan-graph.js placeEdgeLabels), on an opaque background; an edge
+   without a label draws no empty box. */
+.plan-graph .edge-label { white-space: nowrap; background: var(--oe-bg); opacity: 1; }
+.plan-graph .edge-label:empty { display: none; }
+.plan-levels { display: flex; flex-wrap: wrap; gap: var(--oe-space-2); }
+.plan-level-tab { min-height: 40px; }
+.plan-level-tab.is-on { border-color: var(--oe-accent); color: var(--oe-text); }
+.home-hero-wallet { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--oe-space-5); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-md); color: var(--oe-text); text-decoration: none; }
+.plan-level { padding: var(--oe-space-3) var(--oe-space-4); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: var(--oe-surface); }
+.plan-level-title { margin: 0 0 var(--oe-space-2); font-size: var(--oe-fs-lg); color: var(--oe-text); }
+.plan-level-cols, .plan-level-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--oe-space-2); align-items: center; }
+.plan-level-cols { color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
+.plan-level-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--oe-space-1); }
+.plan-level-row { padding: var(--oe-space-1) 0; border-top: 1px solid var(--oe-border); font-size: var(--oe-fs-md); color: var(--oe-text); }
+.plan-level-row a { color: var(--oe-accent); overflow-wrap: anywhere; }
+.plan-level-match { color: var(--oe-text-muted); }
+.plan-level-row.is-match .plan-level-match { color: var(--oe-state-released); }
+.plan-level-row.is-mismatch .plan-level-match { color: var(--oe-danger); }
+/* Deadline after the end of the run: parked at the end of the track, dashed, the axis is not stretched. */
+.plan-dot.is-deadline.is-offscale { border-style: dashed; opacity: 0.6; }
+.plan-timeline-caption { margin: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-md); }
+.plan-summary-note { margin: var(--oe-space-3) 0 0; color: var(--oe-text-muted); font-size: var(--oe-fs-md); }
+.plan-timeline-cursor { position: absolute; inset: 0; pointer-events: none; will-change: transform; }
+.plan-timeline-needle { position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--oe-accent); }
+.plan-timeline-controls { display: flex; gap: var(--oe-space-3); align-items: center; }
+.plan-play { min-height: 44px; min-width: 96px; }
+.plan-range { flex: 1; min-height: 44px; accent-color: var(--oe-accent); }
+.plan-now { font-family: var(--oe-font-mono); color: var(--oe-text-muted); font-size: var(--oe-fs-md); min-width: 64px; }
+
+.plan-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--oe-space-3); }
+.plan-card {
+  --oe-tone: var(--oe-border);
+  display: grid;
+  gap: var(--oe-space-2);
+  align-content: start;
+  padding: var(--oe-space-3);
+  border: 1px solid var(--oe-border);
+  border-top: 3px solid var(--oe-tone);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface);
+  color: var(--oe-text);
+}
+.plan-card.tone-locked { --oe-tone: var(--oe-state-locked); }
+.plan-card.tone-verified { --oe-tone: var(--oe-state-verified); }
+.plan-card.tone-released { --oe-tone: var(--oe-state-released); }
+.plan-card.tone-late { --oe-tone: var(--oe-danger); }
+.plan-card.tone-refunded { --oe-tone: var(--oe-state-refunded); }
+.plan-card-head { display: flex; gap: var(--oe-space-2); align-items: baseline; }
+.plan-card-n { font-family: var(--oe-font-mono); color: var(--oe-text-muted); }
+.plan-card-title { margin: 0; font-size: var(--oe-fs-lg); }
+.plan-card-trade { margin: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-md); }
+.plan-card-facts { display: grid; grid-template-columns: auto 1fr; gap: var(--oe-space-1) var(--oe-space-2); margin: 0; font-size: var(--oe-fs-md); }
+.plan-card-facts dt { color: var(--oe-text-muted); }
+.plan-card-facts dd { margin: 0; text-align: right; }
+.plan-card-badge {
+  justify-self: start;
+  margin: 0;
+  padding: 0 var(--oe-space-2);
+  border-radius: var(--oe-radius-pill);
+  background: var(--oe-tone);
+  color: var(--oe-on-state);
+  font-weight: 700;
+  font-size: var(--oe-fs-md);
+}
+.plan-card.tone-none .plan-card-badge { background: var(--oe-surface-2); color: var(--oe-text-muted); }
+.plan-card-note { margin: 0; font-size: var(--oe-fs-sm); color: var(--oe-text-muted); }
+.plan-card-proof { justify-self: start; min-height: 44px; }
+.plan-card-txs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--oe-space-1); font-size: var(--oe-fs-sm); }
+.plan-card-txs a { color: var(--oe-accent); }
+/* Step with several escrows: one Proof link per escrow, stacked. */
+.plan-card-prooflinks { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--oe-space-1); font-size: var(--oe-fs-sm); }
+.plan-card-prooflink { display: flex; flex-wrap: wrap; gap: var(--oe-space-2); align-items: center; min-height: 32px; }
+.plan-card-prooflink a { color: var(--oe-accent); }
+.plan-card-prooflink.is-refund a { color: var(--oe-state-refunded); }
+.plan-tx-name { color: var(--oe-text-muted); }
+
+.plan-story { padding: var(--oe-space-3) var(--oe-space-4); border-radius: var(--oe-radius-lg); background: var(--oe-surface); border: 1px solid var(--oe-border); }
+.plan-summary { padding: var(--oe-space-4); border-radius: var(--oe-radius-lg); border: 1px solid var(--oe-border); background: var(--oe-surface); opacity: 0.7; transition: opacity var(--oe-dur-base) var(--oe-ease); }
+.plan-summary.is-settled { opacity: 1; }
+.plan-summary-title { margin: 0 0 var(--oe-space-3); font-size: var(--oe-fs-lg); color: var(--oe-text); }
+.plan-summary-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--oe-space-3); margin: 0; }
+.plan-summary-list dt { color: var(--oe-text-muted); font-size: var(--oe-fs-md); }
+.plan-summary-list dd { margin: 0; font-size: var(--oe-fs-xl); font-weight: 700; color: var(--oe-text); }
+.plan-summary-value { display: block; }
+.plan-summary__detail { display: block; margin-top: var(--oe-space-1); font-size: var(--oe-fs-sm); font-weight: 400; color: var(--oe-text-muted); }
+
+/* ---------- Home hero: three illustrated steps, proof line, discreet 'plan your own' link (fits 1280×720) ---------- */
+.home-hero-steps { list-style: none; margin: 0 0 var(--oe-space-3); padding: 0; display: grid; gap: var(--oe-space-2); }
+.home-hero-step { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: var(--oe-space-3); }
+.home-hero-step-icon {
+  display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px;
+  border-radius: var(--oe-radius-pill); border: 1px solid var(--oe-border); background: var(--oe-surface); color: var(--oe-state-locked);
+}
+.home-hero-step.is-paid .home-hero-step-icon { color: var(--oe-state-released); }
+.home-hero-step.is-back .home-hero-step-icon { color: var(--oe-state-refunded); }
+.home-hero-step-text { display: flex; flex-direction: column; }
+.home-hero-step-title { color: var(--oe-text); font-size: var(--oe-fs-md); }
+.home-hero-step-body { color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
+.home-hero-proof { margin: 0 0 var(--oe-space-3); color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
+.home-hero-proof-link { color: var(--oe-accent); font-weight: 600; }
+.home-hero-own { display: inline-block; margin-top: var(--oe-space-2); color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
+
+/* ---------- 390 px ---------- */
+@media (max-width: 760px) {
+  .home-hero { grid-template-columns: minmax(0, 1fr); padding: var(--oe-space-4) 16px; }
+  .home-hero-title { font-size: 24px; }
+  .home-hero-step-icon { width: 32px; height: 32px; }
+  .home-hood { padding: var(--oe-space-5) 16px; }
+  .plan-screen { padding: var(--oe-space-3) 16px var(--oe-space-5); }
+  .plan-body { grid-template-columns: minmax(0, 1fr); }
+  .plan-vault { position: static; grid-template-columns: 64px minmax(0, 1fr); align-items: center; }
+  .plan-vault-box { height: 72px; grid-row: span 3; }
+  .plan-cards { grid-template-columns: minmax(0, 1fr); }
+  .plan-summary-list { grid-template-columns: minmax(0, 1fr); }
+  .builder-head, .builder-step, .plan-level-cols, .plan-level-row { grid-template-columns: minmax(0, 1fr); }
+  .builder-step-n { padding-top: 0; }
+}
+
+/* ---------- Reduced motion: no animation, no transition ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .home-anim-coin { animation: none; }
+  .plan-vault-fill, .plan-summary { transition: none; }
+}

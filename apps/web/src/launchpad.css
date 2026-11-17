@@ -441,3 +441,36 @@
   /* The card title button is not the target: its ::after covers the whole card, which is. */
   .lp-card-open { min-height: 0; }
 }
+
+/* ---------- 'What if…?': compact list on the left, detail panel on the right (sticky), accordion on a phone ---------- */
+.what-if-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--oe-space-5); align-items: start; }
+.what-if-rows { list-style: none; margin: 0 0 var(--oe-space-3); padding: 0; display: flex; flex-direction: column; gap: var(--oe-space-1); }
+.what-if-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 var(--oe-space-3); width: 100%;
+  min-height: var(--oe-target); padding: var(--oe-space-2) var(--oe-space-3); text-align: left;
+  background: var(--oe-surface); color: var(--oe-text); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-md); cursor: pointer;
+}
+.what-if-row:hover { border-color: var(--oe-accent); }
+.what-if-row.is-selected { border-color: var(--oe-accent); box-shadow: 0 0 0 1px var(--oe-accent), 0 0 18px var(--oe-accent-glow); }
+.what-if-row-id { font-family: var(--oe-font-mono); font-size: var(--oe-fs-sm); color: var(--oe-accent); }
+.what-if-row-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.what-if-row-outcome { grid-column: 2 / span 2; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.what-if-row .what-if-sim { grid-column: 3; grid-row: 1; font-size: var(--oe-fs-xs); color: var(--oe-text-muted); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-pill); padding: 0 var(--oe-space-2); }
+.what-if-panel {
+  position: sticky; top: var(--oe-space-4); display: flex; flex-direction: column; gap: var(--oe-space-3);
+  padding: var(--oe-space-4); background: var(--oe-surface); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg);
+}
+.what-if-panel-title { margin: 0; font-size: var(--oe-fs-lg); color: var(--oe-text); }
+.what-if-panel-story { margin: 0; color: var(--oe-text-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.what-if-actions { display: flex; flex-wrap: wrap; gap: var(--oe-space-2); align-items: center; }
+.what-if-action {
+  display: inline-flex; align-items: center; min-height: var(--oe-target); padding: 0 var(--oe-space-4);
+  border: 1px solid var(--oe-border); border-radius: var(--oe-radius-md); color: var(--oe-text); text-decoration: none;
+}
+.what-if-action.is-wallet { background: var(--oe-accent); color: var(--oe-accent-contrast); border-color: var(--oe-accent); font-weight: 600; }
+.what-if-action.is-sim { border-color: transparent; color: var(--oe-text-muted); }
+@media (max-width: 760px) {
+  .what-if-layout { grid-template-columns: minmax(0, 1fr); }
+  /* Accordion: the panel opens under the selected row and scrolls with the list. */
+  .what-if-panel.is-accordion { position: static; margin: var(--oe-space-2) 0 var(--oe-space-3); }
+}

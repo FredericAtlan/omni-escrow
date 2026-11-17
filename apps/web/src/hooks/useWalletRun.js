@@ -28,13 +28,13 @@ import { isClosed, STATE } from '../logic/escrow-states.js';
 import {
   calls, decodeUint, HOLD_AFTER_OLD_S, SEPOLIA_CHAIN_HEX, encodeSubmitProof, escrowIdFromReceipt, extendedDeadline, fallbackActions, forgedOutcome, formatUnits,
   fundsAfterScenario, holdCheckAt, isStalled, proofTypedData, refundPreflight, refundWinner, replayProofReason, REVERT_GAS, TRY_AMOUNT,
-  waitReceipt, walletAttempts, walletCallers, walletCheckpoints,
+  waitReceipt, walletAttempts, walletCallers, walletCheckpoints, walletProofHash,
 } from '../logic/wallet.js';
 import { nextWalletAction, walletChecklist, WALLET_ACTIONS } from '../logic/wallet-scripts.js';
 import { indexedEscrowId } from '../logic/stacks.js';
 import {
-  callsOutcome, E5_AMOUNT, E5_BATCH_DEADLINE_S, E5_SEQUENTIAL_DEADLINE_S, escrowIdsFromReceipts, refundedCount, sendCallsParams,
-  supportsAtomicBatch,
+  E5_AMOUNT, E5_BATCH_DEADLINE_S, E5_SEQUENTIAL_DEADLINE_S, escrowIdsFromReceipts, refundedCount, sendCallsParams,
+  supportsAtomicBatch, waitBatchLocks,
 } from '../logic/wallet-batch.js';
 import {
   faucetValue, lasnaCalls, lasnaChainParams, readDryStatus, rpc, toHex, topUpAmount,
@@ -69,10 +69,7 @@ const LASNA_GAS_WEI = 10_000_000_000_000_000n;
 const EMPTY_CHAIN = Object.freeze({ verified: null, claimableAt: null });
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-async function sha256Hex(text) {
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return `0x${[...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
-}
+// Proof hashes of the wallet paths: one generator (logic/wallet.js walletProofHash), shared with 'Plan your own'.
 
 /**
  * @param {{ script: object|null, active: boolean }} options script of the scenario (null: no wallet mode);
@@ -240,17 +237,12 @@ export function useWalletRun({ script, active }) {
       });
       const callsId = typeof sent === 'string' ? sent : sent?.id;
       setBusy('mining');
-      for (let i = 0; i < 100; i += 1) {
-        const outcome = callsOutcome(await provider.request({ method: 'wallet_getCallsStatus', params: [callsId] }));
-        if (outcome.state === 'failed') throw new Error(t('wallet.batch.failed'));
-        if (outcome.state === 'ok') {
-          ids = escrowIdsFromReceipts(outcome.receipts, ESCROW, account);
-          setRun((r) => ({ ...r, txs: [...r.txs, ...outcome.receipts.map((rc) => ({ label: 'lock', hash: rc.transactionHash }))] }));
-          break;
-        }
-        await new Promise((r) => setTimeout(r, 3000));
-      }
-      if (ids.length === 0) throw new Error(t('wallet.batch.failed'));
+      // One receipt for the whole batch (single transaction) or one per call: the FundsLocked are read across all.
+      const settled = await waitBatchLocks({
+        request: (args) => provider.request(args), callsId, escrowAddress: ESCROW, dao: account, expected: script.many,
+      });
+      ids = [...settled.ids];
+      setRun((r) => ({ ...r, txs: [...r.txs, ...settled.hashes.map((hash) => ({ label: 'lock', hash }))] }));
       setRun((r) => ({ ...r, many: Object.freeze(ids), escrowId: ids[0] }));
     } else {
       while (ids.length < script.many) {
@@ -324,7 +316,7 @@ export function useWalletRun({ script, active }) {
   }), [act, provider, REACTIVE, refresh, send, topUp]);
   // Forged attempt: proof signed by a throwaway key (never this hook's), sent by the visitor, must revert.
   const forge = useCallback(() => act(async () => {
-    const proofHash = await sha256Hex(`omni-escrow try ${account} escrow ${run.escrowId} forged`);
+    const proofHash = await walletProofHash(account, run.escrowId, 'forged');
     // Loaded on first use only (secp256k1 + keccak-256, ~50 kB): the rest of the cockpit never downloads it.
     const { forgeProofSignature } = await import('../logic/throwaway-key.js');
     const { signature } = forgeProofSignature({ verifier: VERIFIER, escrowId: run.escrowId, proofHash });
@@ -392,7 +384,7 @@ export function useWalletRun({ script, active }) {
   // CRON refund, and sends it with an explicit gas limit: ProofVerifier must reject it (ProofAfterDeadline).
   const late = useCallback(() => act(async () => {
     const escrowId = run.second.escrowId;
-    const proofHash = await sha256Hex(`omni-escrow try ${account} escrow ${escrowId} late`);
+    const proofHash = await walletProofHash(account, escrowId, 'late');
     const typed = proofTypedData(VERIFIER, escrowId, proofHash);
     const signature = await provider.request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(typed)] });
     const data = encodeSubmitProof(escrowId, proofHash, signature);
@@ -411,7 +403,7 @@ export function useWalletRun({ script, active }) {
     await refresh();
   }), [account, act, provider, refresh, run.second, send, VERIFIER]);
   const sign = useCallback(() => act(async () => {
-    const proofHash = await sha256Hex(`omni-escrow try ${account} escrow ${run.escrowId}`);
+    const proofHash = await walletProofHash(account, run.escrowId);
     const typed = proofTypedData(VERIFIER, run.escrowId, proofHash);
     const signature = await provider.request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(typed)] });
     setRun((r) => ({ ...r, proofHash, signature }));

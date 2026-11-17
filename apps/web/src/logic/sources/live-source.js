@@ -5,6 +5,7 @@ import { t } from '../../copy/en.js';
 import { observeSteps } from '../comparison.js';
 import { filterEventsByEscrows, normalizeEscrowId, resolveLiveEscrow, tryNormalizeEscrowId } from '../live-scenarios.js';
 import { cockpitQuery } from '../queries.js';
+import { isSnapshotAvailable, snapshotResponse, SNAPSHOT_QUERY_KEY } from '../subgraph-snapshot.js';
 import { compareEvents, makeEvent } from './event.js';
 
 /** Typed Live events → normalised events of the step comparison (logic/comparison.js), in chain order. */
@@ -73,7 +74,11 @@ export function escrowToEvents(escrow) {
   if (present(escrow.lockTxHash)) {
     events.push(makeEvent({
       name: 'FundsLocked', escrowId, txHash: escrow.lockTxHash, blockTimestamp: escrow.lockedAt,
-      args: { dao: escrow.dao ?? null, beneficiary: escrow.beneficiary ?? null, amount: escrow.amount ?? null },
+      args: {
+        dao: escrow.dao ?? null, beneficiary: escrow.beneficiary ?? null, amount: escrow.amount ?? null,
+        // Deadline of the Escrow entity (set by EscrowTermsSet in the lock transaction), only when indexed.
+        ...(present(escrow.deadline) ? { deadline: escrow.deadline } : {}),
+      },
     }));
   }
   for (const ext of escrow.deadlineExtensions ?? []) {
@@ -126,6 +131,35 @@ export function normalizeResponse(payload, { follow = 'latest' } = {}) {
   return chosen.flatMap(escrowToEvents).sort(compareEvents);
 }
 
+/**
+ * One read of the subgraph → { data, origin }. origin 'subgraph': the subgraph's own answer. When the read fails
+ * (network error, HTTP status not OK, GraphQL errors or a response without escrows) and a recorded snapshot is given
+ * (logic/subgraph-snapshot.js), its response for the same escrows is served instead, with origin 'recorded'. Without
+ * a snapshot the LiveSourceError is thrown, as before ('Live unavailable').
+ */
+export async function fetchWithSnapshot({ url, fetchImpl, query, snapshot = null, escrowIds = null }) {
+  try {
+    const res = await fetchImpl(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ query }),
+    });
+    if (!res || !res.ok) {
+      const status = res ? res.status : t('common.unknown');
+      const message = status === HTTP_TOO_MANY_REQUESTS ? t('live.error.quota') : t('live.error.http', { status });
+      throw new LiveSourceError('HTTP_ERROR', message, { status });
+    }
+    const payload = await res.json();
+    // Same checks as normalizeResponse: GraphQL errors and malformed responses are failures of the read.
+    normalizeResponse(payload, { follow: 'all' });
+    return { data: payload.data, origin: 'subgraph' };
+  } catch (err) {
+    const recorded = isSnapshotAvailable(snapshot) ? snapshotResponse(snapshot, SNAPSHOT_QUERY_KEY, { escrowIds }) : null;
+    if (recorded) return { data: recorded, origin: 'recorded' };
+    throw err;
+  }
+}
+
 /** The page's document when there is one (browser), else null: Node tests and SSR never pause. */
 function defaultVisibility() {
   return typeof document === 'undefined' ? null : document;
@@ -153,10 +187,12 @@ export const NOT_RUN_RESULT = Object.freeze({ status: 'not-run', events: Object.
  */
 export function createLiveSource({
   url, fetch: fetchFn, intervalMs = DEFAULT_INTERVAL_MS, schedule, clock = () => Date.now(), follow = 'latest', first, escrowId, escrowIds, until = null,
-  visibility = defaultVisibility(),
+  visibility = defaultVisibility(), snapshot = null,
 }) {
   const seen = new Set();
   let running = false;
+  // 'subgraph' while the subgraph answers; 'recorded' after a failed read served from the recorded snapshot.
+  let origin = null;
   let cancel = null;
   // Paused while the page is hidden: no read, no timer; the next read happens when the page is visible again.
   let paused = false;
@@ -196,17 +232,9 @@ export function createLiveSource({
     }
     inFlight = true;
     try {
-      const res = await fetchFn(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify({ query }),
-      });
-      if (!res || !res.ok) {
-        const status = res ? res.status : t('common.unknown');
-        const message = status === HTTP_TOO_MANY_REQUESTS ? t('live.error.quota') : t('live.error.http', { status });
-        throw new LiveSourceError('HTTP_ERROR', message, { status });
-      }
-      const payload = await res.json();
+      const read = await fetchWithSnapshot({ url, fetchImpl: fetchFn, query, snapshot: target === null ? null : snapshot, escrowIds: targets });
+      origin = read.origin;
+      const payload = { data: read.data };
       const events = target === null
         ? normalizeResponse(payload, { follow })
         : filterEventsByEscrows(normalizeResponse(payload, { follow: 'all' }), targets, { until });
@@ -216,7 +244,7 @@ export function createLiveSource({
         seen.add(ev.id);
         onEvent(ev, clock());
       }
-      if (running && onPoll) onPoll({ at: clock() });
+      if (running && onPoll) onPoll({ at: clock(), origin });
     } catch (err) {
       if (onError) onError(err instanceof LiveSourceError ? err : new LiveSourceError('NETWORK_ERROR', err?.message ?? String(err)));
     } finally {
@@ -282,6 +310,10 @@ export function createLiveSource({
     },
     isRunning() {
       return running;
+    },
+    /** Origin of the last successful read: 'subgraph', 'recorded' (snapshot after a failure) or null before any. */
+    origin() {
+      return origin;
     },
     /** True while polling is suspended because the page is hidden. */
     isPaused() {

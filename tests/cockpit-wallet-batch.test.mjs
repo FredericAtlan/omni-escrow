@@ -70,7 +70,9 @@ test('E5: approve, then batch (resuming missing escrows), then wait for the 25 r
   const hook = readFileSync(join(ROOT, 'apps', 'web', 'src', 'hooks', 'useWalletRun.js'), 'utf8');
   assert.match(hook, /method: 'wallet_getCapabilities'/);
   assert.match(hook, /method: 'wallet_sendCalls'/);
-  assert.match(hook, /method: 'wallet_getCallsStatus'/);
+  // The batch is followed through wallet-batch.js waitBatchLocks, which polls wallet_getCallsStatus.
+  assert.match(hook, /await waitBatchLocks\(\{/);
+  assert.match(readFileSync(join(ROOT, 'apps', 'web', 'src', 'logic', 'wallet-batch.js'), 'utf8'), /method: 'wallet_getCallsStatus'/);
   assert.match(hook, /calls\.approve\(ESCROW, script\?\.many \? E5_AMOUNT \* BigInt\(script\.many\) : TRY_AMOUNT\)/);
   assert.match(hook, /const allBack = !script\?\.many \|\| manyBack >= script\.many;/);
   assert.match(hook, /calls\.lock\(account, E5_AMOUNT, account, deadline\)/);

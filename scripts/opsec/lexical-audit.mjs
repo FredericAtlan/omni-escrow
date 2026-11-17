@@ -146,6 +146,13 @@ export function describeFinding(f) {
   return `${f.severity} ${f.rule} ${term} ${f.file}${f.line ? `:${f.line}` : ' (file name)'} [scope ${f.scope}]`;
 }
 
+/** Blocking findings of an audit as { file, line, term }; a private term is never written in clear. */
+export function finalViolations(result) {
+  return result.findings
+    .filter((f) => f.severity === 'BLOCKING')
+    .map((f) => ({ file: f.file, line: f.line, term: f.private ? `private term #${f.privateIndex}` : f.term }));
+}
+
 export function renderMarkdown(result) {
   const lines = ['# Lexical audit', '', `- Verdict: **${result.verdict}**`, `- Audited files: ${result.scannedFiles}`, `- Private denylist: ${result.privateTermsSource} (${result.privateTermsCount} term(s))`, ''];
   if (result.findings.length === 0) lines.push('No finding.');
@@ -158,19 +165,26 @@ export function main(argv) {
   try {
     let repo = process.cwd();
     let configPath;
+    let final = false;
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
       const v = argv[i + 1];
-      if (a === '--repo' || a === '--config') {
+      if (a === '--final') final = true;
+      else if (a === '--repo' || a === '--tree' || a === '--config') {
         if (!v || v.startsWith('--')) throw new Error(`${a} requires a value`);
-        if (a === '--repo') repo = resolve(v);
-        else configPath = resolve(v);
+        if (a === '--config') configPath = resolve(v);
+        else repo = resolve(v);
         i++;
       } else throw new Error(`unknown argument: ${a}`);
     }
     const config = configPath ? loadConfig(configPath) : undefined;
     const result = auditLexicon({ rootDir: repo, config });
     process.stdout.write(renderMarkdown(result));
+    // Final lot: machine-readable list of violations { file, line, term } (private terms masked).
+    if (final) {
+      const violations = finalViolations(result);
+      process.stdout.write(`${JSON.stringify({ final: true, violations })}\n`);
+    }
     return result.verdict === 'BLOCKED' ? 1 : 0;
   } catch (err) {
     process.stderr.write(`Error: ${err.message}\n`);

@@ -21,7 +21,7 @@ import {
   proofTypedData, refundPreflight, refundWinner, replayProofReason, REVERT_GAS, SELECTORS, SEPOLIA_CHAIN_HEX, STATUS, TRY_AMOUNT, waitReceipt,
 } from '../apps/web/src/logic/wallet.js';
 import {
-  callsOutcome, E5_AMOUNT, E5_BATCH_DEADLINE_S, E5_SEQUENTIAL_DEADLINE_S, escrowIdsFromReceipts, refundedCount, sendCallsParams, supportsAtomicBatch,
+  callsOutcome, E5_AMOUNT, E5_BATCH_DEADLINE_S, E5_SEQUENTIAL_DEADLINE_S, escrowIdsFromReceipts, refundedCount, sendCallsParams, supportsAtomicBatch, waitBatchLocks,
 } from '../apps/web/src/logic/wallet-batch.js';
 import {
   faucetValue, lasnaCalls, lasnaChainParams, readDryStatus, rpc, toHex, topUpAmount,
@@ -231,12 +231,10 @@ function createRun(scenarioId, provider) {
           params: sendCallsParams({ from: r.account, calls: Array.from({ length: script.many }, () => ({ to: c.escrow, data: lockData })) }),
         });
         const callsId = typeof sent === 'string' ? sent : sent?.id;
-        for (let i = 0; i < 100; i += 1) {
-          const outcome = callsOutcome(await request({ method: 'wallet_getCallsStatus', params: [callsId] }));
-          if (outcome.state === 'failed') throw new Error('wallet.batch.failed');
-          if (outcome.state === 'ok') { ids = escrowIdsFromReceipts(outcome.receipts, c.escrow, r.account); break; }
-        }
-        if (ids.length === 0) throw new Error('wallet.batch.failed');
+        ({ ids } = await waitBatchLocks({
+          request, callsId, escrowAddress: c.escrow, dao: r.account, expected: script.many, sleep: async () => {},
+        }));
+        ids = [...ids];
         Object.assign(run, { many: ids, escrowId: ids[0] });
       } else {
         while (ids.length < script.many) {

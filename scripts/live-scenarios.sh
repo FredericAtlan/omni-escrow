@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Plays the cockpit's "Run live" scenarios on testnet: S3, S4, S5, E2 (+ E2b), E3, E6.
+# Plays the cockpit's "Run live" scenarios on testnet: S3, S4, S5, E2 (+ E2b), E3, E6, and P1 (pool project) on request.
 # S1 and S2 are the proofs from scripts/proof-run.sh; E1, E4 and E5 are played by scripts/live-extended.sh.
 #
 # Run and signed by the operator only. Every transaction asks for a confirmation. The key is read from a file
@@ -9,6 +9,16 @@
 #   scripts/live-scenarios.sh --dry-run            dry run: reads and simulated calls, no key, no broadcast
 #   scripts/live-scenarios.sh                      plays S3 S4 S5 E2 E3 E6
 #   scripts/live-scenarios.sh S5 E3                plays only these scenarios
+#   scripts/live-scenarios.sh P1                   plays the pool project (never part of the default list)
+#   scripts/live-scenarios.sh P1R                  pool project where the refunded heating is re-locked to a new trade
+#
+# P1, the pool project: the homeowner locks five escrows at once, one per stage of the build (Deposit 30 %,
+# Excavation 20 %, Pool shell & liner 25 %, Filtration, pump & heating 15 %, Handover 10 % of POOL_BUDGET). Deposit,
+# Excavation, Pool shell and Handover are approved (proof from the homeowner, released by the reactive loop); the
+# heating stage is never approved and the Reactive CRON refunds it after its deadline.
+# P1R, the same project finished by another trade: once the CRON has refunded the heating, the homeowner locks the
+# same amount again for the New heating installer, approves it and the reactive loop pays it. Recorded under
+# liveScenarios.P1R of deployments/testnet.json only (config/live-scenarios.json is left as it is).
 #
 # Rejected attempts (S3, E6: InvalidSignature; E2b: ProofAfterDeadline) are first simulated (cast call, the
 # script checks the expected error), then sent with an explicit gas limit: the transaction is mined as
@@ -22,6 +32,10 @@
 #   SHORT_DELAY_S         short deadline (S5, E2b; old deadline of S4), default 180
 #   WAIT_RELEASE_S        maximum wait for a release by the reactive loop, default 900
 #   WAIT_REFUND_S         maximum wait for the CRON refund after the deadline, default 900
+#   POOL_BUDGET           P1 total budget, in USDC base units, default 1000000 (1 USDC)
+#   POOL_HEATING_DELAY_S  P1 deadline of the heating stage (refunded by the CRON), default 600
+#   TRADE_EXCAVATION, TRADE_POOL, TRADE_HEATING   P1 trade addresses, default the beneficiary
+#   TRADE_HEATING_NEW     P1R address of the New heating installer, default the beneficiary
 #   TESTBED_PROTOCOL=1    confirmations through "::confirm::" lines (interactive runner) instead of a terminal prompt
 #
 # Output, written after each successful scenario (a resume only replays the requested scenarios):
@@ -44,8 +58,8 @@ WANTED=()
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY=1 ;;
-    S3|S4|S5|E2|E3|E6) WANTED+=("$arg") ;;
-    *) printf 'Unknown argument: %s (expected: --dry-run, S3, S4, S5, E2, E3, E6)\n' "$arg" >&2; exit 2 ;;
+    S3|S4|S5|E2|E3|E6|P1|P1R) WANTED+=("$arg") ;;
+    *) printf 'Unknown argument: %s (expected: --dry-run, S3, S4, S5, E2, E3, E6, P1, P1R)\n' "$arg" >&2; exit 2 ;;
   esac
 done
 [[ ${#WANTED[@]} -eq 0 ]] && WANTED=(S3 S4 S5 E2 E3 E6)
@@ -57,6 +71,8 @@ AMOUNT="${LIVE_AMOUNT:-500000}"
 SHORT_DELAY_S="${SHORT_DELAY_S:-180}"
 WAIT_RELEASE_S="${WAIT_RELEASE_S:-900}"
 WAIT_REFUND_S="${WAIT_REFUND_S:-900}"
+POOL_BUDGET="${POOL_BUDGET:-1000000}"
+POOL_HEATING_DELAY_S="${POOL_HEATING_DELAY_S:-600}"
 SYSTEM_CONTRACT="0x8888888888888888888888888888888888888888"
 SEPOLIA_ID=11155111
 LASNA_ID=5318007
@@ -199,6 +215,10 @@ else
 fi
 BENEFICIARY="${BENEFICIARY:-$(dep proofs.beneficiary)}"
 [[ "$BENEFICIARY" =~ ^0x[0-9a-fA-F]{40}$ ]] || BENEFICIARY="$DEPLOYER"
+for v in TRADE_EXCAVATION TRADE_POOL TRADE_HEATING TRADE_HEATING_NEW; do
+  [[ -z "${!v:-}" ]] && printf -v "$v" '%s' "$BENEFICIARY"
+  [[ "${!v}" =~ ^0x[0-9a-fA-F]{40}$ ]] || fail "$v is not an address."
+done
 echo "DAO / signer: $DEPLOYER · beneficiary: $BENEFICIARY"
 echo "Scenarios: ${WANTED[*]} · amount of each lock: $AMOUNT USDC units"
 
@@ -209,14 +229,14 @@ for a in "$ESCROW" "$VERIFIER" "$USDC"; do
   [[ "$(cast codesize "$a" --rpc-url "$SEPOLIA_RPC_URL")" -gt 0 ]] || fail "$a has no code on Sepolia."
 done
 [[ "$(cast codesize "$REACTIVE" --rpc-url "$LASNA_RPC_URL")" -gt 0 ]] || fail "$REACTIVE has no code on Lasna."
-LOCKS=0
-for s in "${WANTED[@]}"; do case "$s" in E2) LOCKS=$(( LOCKS + 2 )) ;; *) LOCKS=$(( LOCKS + 1 )) ;; esac; done
-NEED=$(( AMOUNT * LOCKS ))
+LOCKS=0; EXTRA=0
+for s in "${WANTED[@]}"; do case "$s" in E2) LOCKS=$(( LOCKS + 2 )) ;; P1) EXTRA=$(( EXTRA + POOL_BUDGET )) ;; P1R) EXTRA=$(( EXTRA + POOL_BUDGET + POOL_BUDGET * 15 / 100 )) ;; *) LOCKS=$(( LOCKS + 1 )) ;; esac; done
+NEED=$(( AMOUNT * LOCKS + EXTRA ))
 USDC_BAL=$(cast call "$USDC" "balanceOf(address)(uint256)" "$DEPLOYER" --rpc-url "$SEPOLIA_RPC_URL" | awk '{print $1}')
 ALLOW=$(cast call "$USDC" "allowance(address,address)(uint256)" "$DEPLOYER" "$ESCROW" --rpc-url "$SEPOLIA_RPC_URL" | awk '{print $1}')
 RESERVE=$(cast call "$SYSTEM_CONTRACT" "reserves(address)(uint256)" "$REACTIVE" --rpc-url "$LASNA_RPC_URL" | awk '{print $1}')
 ETH_BAL=$(cast balance "$DEPLOYER" --rpc-url "$SEPOLIA_RPC_URL")
-echo "Account USDC      : $USDC_BAL (need at most $NEED: $LOCKS locks of $AMOUNT)"
+echo "Account USDC      : $USDC_BAL (need at most $NEED: $LOCKS locks of $AMOUNT + $EXTRA for P1/P1R)"
 echo "Escrow allowance  : $ALLOW"
 echo "ETH Sepolia       : $(cast from-wei "$ETH_BAL")"
 echo "Reactive reserve  : $(cast from-wei "$RESERVE") lREACT"
@@ -237,7 +257,8 @@ fi
 # Each scenario fills RUN (record JSON) then calls save_run. In a dry run, the building blocks send nothing and
 # stop after the first useful read: the rest depends on real transactions.
 DRY_NEXT_ID=$(( $(cast call "$ESCROW" "escrowCount()(uint256)" --rpc-url "$SEPOLIA_RPC_URL" | awk '{print $1}') + 1 ))
-do_lock() { # label delay(s) → LOCK_ID, LOCK_TX, LOCK_DEADLINE (computed after the confirmation)
+do_lock() { # label delay(s) [amount] [beneficiary] → LOCK_ID, LOCK_TX, LOCK_DEADLINE (computed after the confirmation)
+  local AMOUNT="${3:-$AMOUNT}" BENEFICIARY="${4:-$BENEFICIARY}"
   confirm "$1: lock $AMOUNT USDC units for $BENEFICIARY, signer $DEPLOYER, deadline in $2 s?"
   LOCK_DEADLINE=$(( $(now) + $2 ))
   if [[ $DRY -eq 1 ]]; then
@@ -327,6 +348,20 @@ save_run() { # scenario escrows(json) record(json)
     fs.writeFileSync(outFile, JSON.stringify(j, null, 2) + "\n");' \
     "$MAP_FILE" "$OUT_FILE" "$1" "$2" "$until" "$3"
   echo "$1 recorded: $MAP_FILE and $OUT_FILE (end of scenario: block at $until)."
+}
+
+save_record() { # scenario record(json): deployments/testnet.json only (liveScenarios.<scenario>), never the cockpit map
+  local until
+  until=$(chain_time)
+  if [[ $DRY -eq 1 ]]; then echo "Dry run: $1 (nothing written)."; return 0; fi
+  node -e '
+    const fs = require("fs");
+    const [outFile, id, until, run] = process.argv.slice(1);
+    const j = JSON.parse(fs.readFileSync(outFile, "utf8"));
+    j.liveScenarios = j.liveScenarios || {};
+    j.liveScenarios[id] = { date: new Date().toISOString().slice(0, 10), until: Number(until), ...JSON.parse(run) };
+    fs.writeFileSync(outFile, JSON.stringify(j, null, 2) + "\n");' "$OUT_FILE" "$1" "$until" "$2"
+  echo "$1 recorded: $OUT_FILE (end of scenario: block at $until)."
 }
 
 # ——— Scenarios ———
@@ -419,6 +454,105 @@ play_E6() {
   do_forged E6 "$id"; local forged=$FORGED_TX
   do_proof E6 "$id"
   save_run E6 "[$id]" "{\"escrowId\":$id,\"lockTx\":\"$lock\",\"rejected\":{\"step\":\"E6.forged\",\"reason\":\"InvalidSignature\",\"tx\":\"$forged\"},\"proofHash\":\"${PROOF_HASH:-}\",\"submitProofTx\":\"$PROOF_TX\"}"
+}
+play_P1() {
+  begin "P1 · pool project: five stages locked at once, four approved, the heating refunded by the CRON"
+  # Shares of POOL_BUDGET (the rest of the integer division goes to the deposit).
+  local exc=$(( POOL_BUDGET * 20 / 100 )) shell=$(( POOL_BUDGET * 25 / 100 )) heat=$(( POOL_BUDGET * 15 / 100 ))
+  local hand=$(( POOL_BUDGET * 10 / 100 )) dep
+  dep=$(( POOL_BUDGET - exc - shell - heat - hand ))
+  local ids=() locks=()
+  do_lock P1.deposit 3600 "$dep" "$TRADE_POOL"; ids+=("$LOCK_ID"); locks+=("$LOCK_TX")
+  do_lock P1.excavation 3600 "$exc" "$TRADE_EXCAVATION"; ids+=("$LOCK_ID"); locks+=("$LOCK_TX")
+  do_lock P1.shell 3600 "$shell" "$TRADE_POOL"; ids+=("$LOCK_ID"); locks+=("$LOCK_TX")
+  do_lock P1.heating "$POOL_HEATING_DELAY_S" "$heat" "$TRADE_HEATING"; ids+=("$LOCK_ID"); locks+=("$LOCK_TX")
+  local heatDeadline=$LOCK_DEADLINE
+  do_lock P1.handover 3600 "$hand" "$TRADE_POOL"; ids+=("$LOCK_ID"); locks+=("$LOCK_TX")
+  local proofs=() hashes=() k
+  for k in 0 1 2; do
+    do_proof "P1.$(echo deposit excavation shell | cut -d' ' -f$(( k + 1 )))" "${ids[$k]}"
+    proofs+=("$PROOF_TX"); hashes+=("${PROOF_HASH:-}")
+  done
+  local refundBy="(dry run)"
+  if [[ $DRY -eq 0 ]]; then
+    echo "Heating never approved: waiting for its deadline, then for the CRON refund (escrow #${ids[3]})…"
+    wait_chain_after "$heatDeadline"
+    wait_state "${ids[3]}" "$ST_REFUNDED" "$WAIT_REFUND_S" "REFUNDED (CRON tick)"
+    refundBy="cron"; echo "Escrow #${ids[3]} REFUNDED by the CRON."
+  fi
+  do_proof P1.handover "${ids[4]}"; proofs+=("$PROOF_TX"); hashes+=("${PROOF_HASH:-}")
+  local stage run
+  run=$(node -e '
+    const [ids, locks, proofs, hashes, amounts, trades, refundBy] = process.argv.slice(1).map((a) => a.split("|"));
+    const names = ["Deposit", "Excavation", "Pool shell & liner", "Filtration, pump & heating", "Handover"];
+    const roles = ["Pool builder", "Excavation crew", "Pool builder", "Heating installer", "Pool builder"];
+    let p = 0;
+    const stages = names.map((name, i) => {
+      const s = { stage: name, trade: roles[i], beneficiary: trades[i], escrowId: Number(ids[i]), amount: amounts[i], lockTx: locks[i] };
+      if (i === 3) return { ...s, outcome: "REFUNDED", refundedBy: refundBy[0] };
+      const r = { ...s, outcome: "RELEASED", proofHash: hashes[p], submitProofTx: proofs[p] }; p += 1; return r;
+    });
+    console.log(JSON.stringify({ escrowIds: ids.map(Number), budget: amounts.reduce((a, b) => a + BigInt(b), 0n).toString(), stages }));' \
+    "$(IFS='|'; echo "${ids[*]}")" "$(IFS='|'; echo "${locks[*]}")" "$(IFS='|'; echo "${proofs[*]}")" \
+    "$(IFS='|'; echo "${hashes[*]}")" "$dep|$exc|$shell|$heat|$hand" \
+    "$TRADE_POOL|$TRADE_EXCAVATION|$TRADE_POOL|$TRADE_HEATING|$TRADE_POOL" "$refundBy")
+  save_run P1 "[$(IFS=,; echo "${ids[*]}")]" "$run"
+}
+
+play_P1R() {
+  begin "P1R · pool project finished by another trade: the heating is refunded by the CRON, then re-locked and paid"
+  local exc=$(( POOL_BUDGET * 20 / 100 )) shell=$(( POOL_BUDGET * 25 / 100 )) heat=$(( POOL_BUDGET * 15 / 100 ))
+  local hand=$(( POOL_BUDGET * 10 / 100 )) dep
+  dep=$(( POOL_BUDGET - exc - shell - heat - hand ))
+  local ids=() locks=()
+  do_lock P1R.deposit 3600 "$dep" "$TRADE_POOL"; ids+=("$LOCK_ID"); locks+=("$LOCK_TX")
+  do_lock P1R.excavation 3600 "$exc" "$TRADE_EXCAVATION"; ids+=("$LOCK_ID"); locks+=("$LOCK_TX")
+  do_lock P1R.shell 3600 "$shell" "$TRADE_POOL"; ids+=("$LOCK_ID"); locks+=("$LOCK_TX")
+  do_lock P1R.heating "$POOL_HEATING_DELAY_S" "$heat" "$TRADE_HEATING"; ids+=("$LOCK_ID"); locks+=("$LOCK_TX")
+  local heatDeadline=$LOCK_DEADLINE
+  do_lock P1R.handover 3600 "$hand" "$TRADE_POOL"; ids+=("$LOCK_ID"); locks+=("$LOCK_TX")
+  local proofs=() hashes=() k
+  for k in 0 1 2; do
+    do_proof "P1R.$(echo deposit excavation shell | cut -d' ' -f$(( k + 1 )))" "${ids[$k]}"
+    proofs+=("$PROOF_TX"); hashes+=("${PROOF_HASH:-}")
+  done
+  local refundBy="(dry run)"
+  if [[ $DRY -eq 0 ]]; then
+    echo "Heating never delivered: waiting for its deadline, then for the CRON refund (escrow #${ids[3]})…"
+    wait_chain_after "$heatDeadline"
+    wait_state "${ids[3]}" "$ST_REFUNDED" "$WAIT_REFUND_S" "REFUNDED (CRON tick)"
+    refundBy="cron"; echo "Escrow #${ids[3]} REFUNDED by the CRON."
+  fi
+  # The homeowner hires the New heating installer: the refunded amount is locked again, then approved and paid.
+  do_lock P1R.heatingNew 3600 "$heat" "$TRADE_HEATING_NEW"; local newId=$LOCK_ID newLock=$LOCK_TX
+  do_proof P1R.heatingNew "$newId"; local newProof=$PROOF_TX newHash=${PROOF_HASH:-}
+  do_proof P1R.handover "${ids[4]}"; proofs+=("$PROOF_TX"); hashes+=("${PROOF_HASH:-}")
+  local run
+  run=$(node -e '
+    const [ids, locks, proofs, hashes, amounts, trades, extra] = process.argv.slice(1).map((a) => a.split("|"));
+    const [refundBy, newId, newLock, newProof, newHash, newTrade] = extra;
+    const names = ["Deposit", "Excavation", "Pool shell & liner", "Filtration, pump & heating", "Handover"];
+    const roles = ["Pool builder", "Excavation crew", "Pool builder", "Heating installer", "Pool builder"];
+    let p = 0;
+    const stages = [];
+    names.forEach((name, i) => {
+      const s = { stage: name, trade: roles[i], beneficiary: trades[i], escrowId: Number(ids[i]), amount: amounts[i], lockTx: locks[i] };
+      if (i === 3) {
+        stages.push({ ...s, outcome: "REFUNDED", refundedBy: refundBy });
+        stages.push({ stage: name, trade: "New heating installer", beneficiary: newTrade, escrowId: Number(newId),
+          amount: amounts[i], lockTx: newLock, outcome: "RELEASED", proofHash: newHash, submitProofTx: newProof,
+          replaces: Number(ids[i]) });
+        return;
+      }
+      stages.push({ ...s, outcome: "RELEASED", proofHash: hashes[p], submitProofTx: proofs[p] }); p += 1;
+    });
+    const escrowIds = stages.map((s) => s.escrowId);
+    console.log(JSON.stringify({ escrowIds, budget: amounts.reduce((a, b) => a + BigInt(b), 0n).toString(), stages }));' \
+    "$(IFS='|'; echo "${ids[*]}")" "$(IFS='|'; echo "${locks[*]}")" "$(IFS='|'; echo "${proofs[*]}")" \
+    "$(IFS='|'; echo "${hashes[*]}")" "$dep|$exc|$shell|$heat|$hand" \
+    "$TRADE_POOL|$TRADE_EXCAVATION|$TRADE_POOL|$TRADE_HEATING|$TRADE_POOL" \
+    "$refundBy|$newId|$newLock|$newProof|$newHash|$TRADE_HEATING_NEW")
+  save_record P1R "$run"
 }
 
 for s in "${WANTED[@]}"; do "play_$s"; done

@@ -101,6 +101,8 @@ class Collector {
   constructor(allowlist) {
     this.allowlist = allowlist;
     this.byKey = new Map();
+    /** Every path scanned (history revisions and tree files): no path is exempted, third-party code included. */
+    this.paths = new Set();
   }
 
   add({ rule, value, file, commit, location, line }) {
@@ -131,6 +133,7 @@ class Collector {
   }
 
   scanPath(path, commit) {
+    this.paths.add(path);
     for (const f of findInPath(path)) this.add({ rule: f.rule, value: f.value, file: path, commit, location: 'path', line: null });
   }
 
@@ -251,6 +254,7 @@ export async function scanRepository({ repoDir, allowlist, includeHistory = true
     scannedWorktreeFiles: work.scannedFiles,
     skippedBinary: history.skippedBinary + work.skippedBinary,
     baselineNote: legacyBaselineNote(target),
+    scannedPaths: [...collector.paths].sort(),
     findings,
     verdict: verdictOf(findings),
   };
@@ -271,7 +275,7 @@ export async function scanTree({ rootDir, allowlist }) {
   const collector = new Collector(map);
   const work = scanFiles(target, walk(target).sort(), collector);
   const findings = collector.findings;
-  return { target, mode: 'tree', scannedCommits: 0, scannedWorktreeFiles: work.scannedFiles, skippedBinary: work.skippedBinary, findings, verdict: verdictOf(findings) };
+  return { target, mode: 'tree', scannedCommits: 0, scannedWorktreeFiles: work.scannedFiles, skippedBinary: work.skippedBinary, scannedPaths: [...collector.paths].sort(), findings, verdict: verdictOf(findings) };
 }
 
 // ---------- Reports ----------
@@ -315,11 +319,11 @@ export function writeReports(result, outDir, name = 'secret-scan') {
 // ---------- CLI ----------
 
 export function parseArgs(argv) {
-  const opts = { repo: process.cwd(), out: undefined, allowlist: undefined, worktreeOnly: false };
+  const opts = { repo: process.cwd(), out: undefined, allowlist: undefined, json: undefined, worktreeOnly: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--worktree-only') opts.worktreeOnly = true;
-    else if (a === '--repo' || a === '--out' || a === '--allowlist') {
+    else if (a === '--repo' || a === '--out' || a === '--allowlist' || a === '--json') {
       const v = argv[++i];
       if (!v || v.startsWith('--')) throw new Error(`${a} requires a value`);
       opts[a.slice(2)] = resolve(v);
@@ -336,6 +340,10 @@ export async function main(argv) {
     const result = await scanRepository({ repoDir: opts.repo, allowlist, includeHistory: !opts.worktreeOnly });
     const outDir = opts.out ?? join(opts.repo, REPORT_DIR);
     const paths = writeReports(result, outDir);
+    if (opts.json) {
+      mkdirSync(dirname(opts.json), { recursive: true });
+      writeFileSync(opts.json, JSON.stringify(result, null, 2) + '\n');
+    }
     const blocking = result.findings.filter((f) => f.decision === 'BLOCKING');
     for (const f of blocking) process.stderr.write(`${f.rule} ${f.file ?? `(${f.location})`} ${f.commit ? f.commit.slice(0, 12) : 'tree'} ${f.excerptMasked}\n`);
     process.stdout.write(`Scan ${result.verdict} — ${result.findings.length} finding(s), ${blocking.length} blocking. Report: ${relative(process.cwd(), paths.md) || paths.md}\n`);

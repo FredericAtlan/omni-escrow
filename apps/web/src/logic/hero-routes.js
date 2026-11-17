@@ -1,7 +1,38 @@
-// Home hero (HeroLoop.jsx): one animated route per scenario, in the same five nodes. A card click shows its route.
-// A route is the list of the token's stops; each stop lights its node in a tone and names what happens there.
+// Home page routes. 1) The hero's links (homeHeroLinks): 'Watch the pool project', 'Try it with your wallet', 'Or plan
+// your own project' and the proof line 'See the proofs' (Real run of P1, only when P1 ran on testnet).
+// 2) The loop of 'What if…?' (HeroLoop.jsx): one animated route per scenario, in the same five nodes. A row click shows
+// its route. A route is the list of the token's stops; each stop lights its node in a tone and names what happens there.
 // Tones: 'ok' (green, released), 'lasna' (violet, Reactive acts), 'hold' (amber, funds locked), 'refund' (orange,
 // funds back to the DAO), 'reject' (red, refused or out of service).
+import { hasLiveRun } from './live-scenarios.js';
+import { PLAN_NEW, planNewRoute, planRoute, routeHash } from './routes.js';
+
+/** Plan of the hero: the pool project. */
+export const HERO_PLAN_ID = 'P1';
+
+/**
+ * Links of the home hero: one primary button (watch the pool project, Simulate or the mode in use), a secondary
+ * 'Try it with your wallet' (the 'Plan your own' form pre-filled with the pool plan), a discreet 'Or plan your own
+ * project' (the empty form) and the proof line with 'See the proofs' (Real run of P1), absent without association.
+ */
+export function homeHeroLinks(liveScenarios) {
+  const proven = hasLiveRun(HERO_PLAN_ID, liveScenarios);
+  return Object.freeze({
+    primary: Object.freeze({ key: 'watch', labelKey: 'home.hero.watch', href: routeHash(planRoute(HERO_PLAN_ID)) }),
+    secondary: Object.freeze({ key: 'tryWallet', labelKey: 'home.hero.tryWallet', href: routeHash(planNewRoute(HERO_PLAN_ID)) }),
+    planOwn: Object.freeze({ key: 'planOwn', labelKey: 'home.hero.planOwnLink', href: routeHash(PLAN_NEW) }),
+    proof: proven
+      ? Object.freeze({ textKey: 'home.hero.proof', linkKey: 'home.hero.proofLink', href: routeHash(planRoute(HERO_PLAN_ID, 'live')) })
+      : null,
+  });
+}
+
+/** The three steps of the hero, aligned on its animation: lock once, approve → paid, missed deadline → back. */
+export const HERO_STEPS = Object.freeze([
+  Object.freeze({ key: 'lock', icon: 'lock', titleKey: 'home.hero.step1.title', bodyKey: 'home.hero.step1.body' }),
+  Object.freeze({ key: 'paid', icon: 'check', titleKey: 'home.hero.step2.title', bodyKey: 'home.hero.step2.body' }),
+  Object.freeze({ key: 'back', icon: 'undo', titleKey: 'home.hero.step3.title', bodyKey: 'home.hero.step3.body' }),
+]);
 
 /** Nodes of the hero (viewBox 560×210): top-left corner; the box is NODE_W × NODE_H. */
 export const NODE_W = 94;

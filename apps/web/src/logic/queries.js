@@ -8,6 +8,7 @@ export const ESCROW_FIELDS = Object.freeze([
   'dao',
   'beneficiary',
   'amount',
+  'deadline',
   'proofHash',
   'lockTxHash',
   'proofTxHash',

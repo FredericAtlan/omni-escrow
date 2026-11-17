@@ -24,4 +24,4 @@ flowchart TD
 - **Self-healing** (E4, found on testnet): a relay in debt misses events; `resyncTerms` lets any party re-announce
   its escrow, with a cooldown and no fund movement, so the relay picks it up again.
 - **Bounded work** (E5): a tick handles a bounded number of escrows, so a burst never runs out of gas.
-- **Always** a manual exit: after the deadline the DAO can call `refund` itself.
+- **Always** a manual exit: after the deadline the homeowner can call `refund` itself.

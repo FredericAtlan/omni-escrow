@@ -54,10 +54,34 @@ function offlinePrepare({ repoDir, cloneDir, linkDeps }) {
 }
 
 /**
- * Clean clone + test command. Returns { cloneDir, prepared, exitCode, verdict: 'OK' | 'FAILED' | 'SKIPPED_RECURSION', reason, notes }.
+ * Summary statuses of a check: prepare 'ok' | 'skipped-offline' (a dependency would have to be downloaded: never
+ * presented as ok) | 'failed'; test 'ok' | 'failed' | 'not-run'; clonedTo; cleanedUp (temporary folder removed).
+ */
+export function withStatuses(r, workDir) {
+  const offline = typeof r.reason === 'string' && r.reason.startsWith('dependency missing');
+  return {
+    ...r,
+    clonedTo: r.cloneDir,
+    prepare: r.prepared ? 'ok' : offline ? 'skipped-offline' : 'failed',
+    test: r.exitCode === 0 ? 'ok' : r.prepared ? 'failed' : 'not-run',
+    cleanedUp: workDir ? !existsSync(workDir) : null,
+  };
+}
+
+/**
+ * Clean clone + test command. Returns { cloneDir, clonedTo, prepared, prepare, test, exitCode, verdict: 'OK' | 'FAILED' |
+ * 'SKIPPED_RECURSION', reason, notes, cleanedUp }.
  * env: reference environment (process.env by default); it carries the anti-recursion guard.
  */
-export function cleanCloneCheck({ repoDir = ROOT, testCmd = DEFAULT_TEST_CMD, linkDeps = ['lib', 'node_modules'], keep = false, env = process.env, timeoutMs = 30 * 60 * 1000 } = {}) {
+export function cleanCloneCheck(opts = {}) {
+  let workDir = null;
+  const r = runCleanClone(opts, (w) => {
+    workDir = w;
+  });
+  return withStatuses(r, opts.keep ? null : workDir);
+}
+
+function runCleanClone({ repoDir = ROOT, testCmd = DEFAULT_TEST_CMD, linkDeps = ['lib', 'node_modules'], keep = false, env = process.env, timeoutMs = 30 * 60 * 1000 } = {}, onWork = () => {}) {
   if (env[GUARD_VAR] === '1') {
     return { cloneDir: null, prepared: false, exitCode: null, verdict: 'SKIPPED_RECURSION', reason: `${GUARD_VAR}=1: check already running, nothing is started again`, notes: [] };
   }
@@ -67,6 +91,7 @@ export function cleanCloneCheck({ repoDir = ROOT, testCmd = DEFAULT_TEST_CMD, li
   }
   const work = realpathSync(mkdtempSync(join(tmpdir(), 'opsec-clean-clone-')));
   const cloneDir = join(work, 'repo');
+  onWork(work);
   try {
     const clone = runGit(work, ['clone', '--quiet', '--no-hardlinks', source, cloneDir]);
     if (clone.status !== 0) {
@@ -113,6 +138,7 @@ export function main(argv) {
     }
     const r = cleanCloneCheck(opts);
     process.stdout.write(`Clean clone: ${r.verdict}${r.reason ? ` — ${r.reason}` : ''}\n`);
+    process.stdout.write(`${JSON.stringify({ clonedTo: r.clonedTo, prepare: r.prepare, test: r.test, cleanedUp: r.cleanedUp })}\n`);
     for (const n of r.notes) process.stdout.write(`  · ${n}\n`);
     if (r.verdict === 'FAILED' && r.outputTail) process.stdout.write(`${r.outputTail}\n`);
     if (opts.keep && r.cloneDir) process.stdout.write(`Clone kept: ${r.cloneDir}\n`);

@@ -11,6 +11,8 @@ import e3 from '../../../../packages/subgraph/mock/fixtures/e3.json';
 import e4 from '../../../../packages/subgraph/mock/fixtures/e4.json';
 import e5 from '../../../../packages/subgraph/mock/fixtures/e5.json';
 import e6 from '../../../../packages/subgraph/mock/fixtures/e6.json';
+// Plan P1 'Pool project' (five escrows, logic/scenarios.js PLAN_P1).
+import p1 from '../../../../packages/subgraph/mock/fixtures/p1.json';
 
 export const FIXTURES = Object.freeze({
   'local-sim.json': localSim,
@@ -24,4 +26,5 @@ export const FIXTURES = Object.freeze({
   'e4.json': e4,
   'e5.json': e5,
   'e6.json': e6,
+  'p1.json': p1,
 });

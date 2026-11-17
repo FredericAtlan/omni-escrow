@@ -1,0 +1,71 @@
+import { memo } from 'react';
+import Icon from './Icon.jsx';
+import StateBadge from './StateBadge.jsx';
+import { t } from '../copy/en.js';
+import { STATE } from '../logic/escrow-states.js';
+import { shortHex } from '../logic/explorers.js';
+
+const OPEN_KEY = Object.freeze({ sepolia: 'proof.openSepolia', lasna: 'proof.openLasna' });
+const CHAIN_KEY = Object.freeze({ sepolia: 'chain.sepolia', lasna: 'chain.lasna' });
+
+/**
+ * Level 2 of a plan: one row per step, Expected / Actual (state badges of the ABI codes) and the match, with the
+ * counter 'n of m steps matched' (logic/plan-proof.js planStepsRows). Actual only in Real run.
+ */
+export const PlanStepsLevel = memo(function PlanStepsLevel({ steps, live }) {
+  return (
+    <section className="panel plan-level" aria-labelledby="plan-steps-title">
+      <h2 id="plan-steps-title" className="plan-level-title">{t('steps.title')}</h2>
+      <div className="plan-level-cols" aria-hidden="true">
+        <span>{t('steps.col.step')}</span>
+        <span>{t('steps.col.expected')}</span>
+        <span>{t('steps.col.actual')}</span>
+        <span />
+      </div>
+      <ol className="plan-level-list">
+        {steps.rows.map((r) => (
+          <li key={r.key} className={`plan-level-row${live ? (r.matched ? ' is-match' : ' is-mismatch') : ''}`}>
+            <span className="plan-level-step">{r.step}. {r.label}{r.escrowId && live ? <code> #{r.escrowId}</code> : null}</span>
+            <span>{r.expected ? <StateBadge code={STATE[r.expected]} compact /> : t('common.none')}</span>
+            <span>{live && r.actual ? <StateBadge code={STATE[r.actual]} compact /> : <span className="cell-note">{live ? t('common.none') : t('compare.notRun')}</span>}</span>
+            <span className="plan-level-match">
+              {live && <><Icon name={r.matched ? 'check' : 'dot'} size={12} /> {t(r.matched ? 'plan.steps.match' : 'plan.steps.mismatch')}</>}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="steps-summary">{live ? steps.text : t('plan.steps.notRun')}</p>
+    </section>
+  );
+});
+
+/**
+ * Level 3 of a plan: every real transaction of its escrows (lock, approval, payment or refund, Reactive decision on
+ * Lasna), each with its explorer link built by logic/explorers.js (logic/plan-proof.js planProofRows); a row without
+ * a known hash shows the note of the model instead of a link.
+ */
+export const PlanProofLevel = memo(function PlanProofLevel({ rows, live }) {
+  return (
+    <section className="panel plan-level" aria-labelledby="plan-proof-title">
+      <h2 id="plan-proof-title" className="plan-level-title">{t('plan.proof.title')}</h2>
+      {!live && <p className="story-note">{t('plan.proof.sim')}</p>}
+      {live && rows.length === 0 && <p className="story-note">{t('plan.proof.empty')}</p>}
+      {live && rows.length > 0 && (
+        <ol className="plan-level-list">
+          {rows.map((r) => (
+            <li key={`${r.escrowId}-${r.kind}`} className="plan-level-row is-proof">
+              <span className="plan-level-step">{r.step}. {r.stepLabel} <code>#{r.escrowId}</code></span>
+              <span>{r.label}</span>
+              <span className="cell-note">{t(CHAIN_KEY[r.chain])}{r.event ? ` · ${t(`plan.proof.event.${r.event}`)}` : ''}</span>
+              <span>
+                {r.url
+                  ? <a className="proof-link" href={r.url} target="_blank" rel="noreferrer noopener" title={r.hash}>{shortHex(r.hash)} · {t(OPEN_KEY[r.chain])} <Icon name="external" size={12} /></a>
+                  : <span className="cell-note">{r.note}</span>}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+});

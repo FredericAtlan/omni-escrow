@@ -90,8 +90,9 @@ test('each scenario has its result sentence, coloured by the tone of its final s
     assert.equal(cardCopy(s).outcome, t(`picker.outcome.${s.id}`));
     assert.ok(t(`picker.outcome.${s.id}`).length <= 60, s.id);
   }
-  assert.equal(t('picker.outcome.S1'), 'Beneficiary paid');
-  assert.equal(t('picker.outcome.E1'), 'Beneficiary paid via fallback');
+  // Vocabulary of the pool story: the beneficiary is shown as the trade.
+  assert.equal(t('picker.outcome.S1'), 'Trade paid');
+  assert.equal(t('picker.outcome.E1'), 'Trade paid via fallback');
   const card = read('apps/web/src/components/ScenarioCard.jsx');
   assert.doesNotMatch(card, /StateBadge/, 'no more state badge on the card');
   assert.match(card, /stateStyle\(STATE\[scenario\.endState\], \{ fallback: scenario\.endFallback \}\)/);
@@ -128,7 +129,7 @@ test('step trail: one mark per catalog step, rejection and wait typed', () => {
 test('hero promise: split at the first comma, text intact', () => {
   const p = splitPromise(t('app.promise'));
   assert.equal(`${p.lead} ${p.highlight}`, t('app.promise'));
-  assert.equal(p.highlight, 'with no human signer.');
+  assert.equal(p.highlight, 'with no human in the payout.');
   assert.deepEqual(splitPromise('No comma here'), { lead: '', highlight: 'No comma here' });
 });
 

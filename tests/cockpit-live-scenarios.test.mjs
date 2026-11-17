@@ -10,7 +10,7 @@ import { buildRows, LIVE_STATUS } from '../apps/web/src/logic/comparison.js';
 import { getLiveAvailability, NOT_RUN_ON_TESTNET, scenarioLiveAvailability } from '../apps/web/src/logic/live-availability.js';
 import { filterEventsByEscrow, normalizeEscrowId, resolveLiveEscrow } from '../apps/web/src/logic/live-scenarios.js';
 import { cockpitQuery } from '../apps/web/src/logic/queries.js';
-import { SCENARIO_IDS, scenarioById } from '../apps/web/src/logic/scenarios.js';
+import { PLAN_IDS, SCENARIO_IDS, scenarioById } from '../apps/web/src/logic/scenarios.js';
 import { createLiveSource, normalizeResponse } from '../apps/web/src/logic/sources/live-source.js';
 import { makeEvent } from '../apps/web/src/logic/sources/event.js';
 import { countingFetch, MAPPING, proofEntries, read, RESPONSE, runLive, S1_ID, S2_ID, TEST_URL } from './cockpit-live-helpers.mjs';
@@ -20,6 +20,11 @@ test('config/live-scenarios.json: S1 → 1 and S2 → 2 (proof run), the others 
   assert.equal(String(MAPPING.S2), S2_ID);
   for (const [id, v] of Object.entries(MAPPING)) {
     if (id === 'S1' || id === 'S2') continue;
+    // Plans (kind 'plan', P1) use { escrowIds: [...] }: checked in tests/cockpit-live-plan.test.mjs.
+    if (PLAN_IDS.includes(id)) {
+      assert.deepEqual(Object.keys(v), ['escrowIds'], `${id}: plan entry { escrowIds }`);
+      continue;
+    }
     const keys = Object.keys(v).sort();
     // E1 and E4 are played on their dedicated stack (stack field, logic/stacks.js).
     if (id === 'E1' || id === 'E4') assert.deepEqual(keys, ['escrows', 'stack', 'until'], `${id}: fields escrows, stack and until`);
@@ -51,14 +56,16 @@ test('each declared escrow appears in deployments/testnet.json (proofs or liveSc
     const stack = typeof v === 'object' ? v.stack : undefined;
     if (stack) assert.ok(byStack[stack], `${id}: stack ${stack} missing from subgraph.stacks`);
     const pool = stack ? byStack[stack] : declared;
-    for (const escrowId of typeof v === 'object' ? v.escrows : [v]) {
+    // A plan entry lists its escrows in escrowIds (empty until the maintainer runs it on testnet).
+    const list = typeof v !== 'object' ? [v] : PLAN_IDS.includes(id) ? v.escrowIds : v.escrows;
+    for (const escrowId of list) {
       assert.ok(pool.has(String(escrowId)), `${id} → ${escrowId} missing from ${stack ? `stack ${stack}` : 'proofs and liveScenarios'}`);
     }
   }
 });
 
-test('each key is a scenario id exported by scenarios.js', () => {
-  for (const id of Object.keys(MAPPING)) assert.ok(SCENARIO_IDS.includes(id), `${id} is not a catalog scenario`);
+test('each key is a scenario id or a plan id exported by scenarios.js', () => {
+  for (const id of Object.keys(MAPPING)) assert.ok(SCENARIO_IDS.includes(id) || PLAN_IDS.includes(id), `${id} is not a catalog scenario or plan`);
 });
 
 test('the configuration contains no URL, hash or key', () => {

@@ -6,7 +6,7 @@ Lasna, by a contract nobody has to wake up.
 ```mermaid
 flowchart LR
   subgraph People["People"]
-    DAO["DAO<br/>locks the grant"]
+    DAO["Homeowner<br/>locks the grant"]
     BEN["Beneficiary<br/>proves, gets paid"]
   end
   subgraph Sepolia["Ethereum Sepolia: funds"]

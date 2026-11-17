@@ -5,7 +5,7 @@ The two automatic outcomes, end to end: paid on proof, refunded at the deadline.
 ```mermaid
 sequenceDiagram
   autonumber
-  participant DAO
+  participant DAO as You
   participant BEN as Beneficiary
   participant VER as ProofVerifier (Sepolia)
   participant ESC as DAOEscrow (Sepolia)

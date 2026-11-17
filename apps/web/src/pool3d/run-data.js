@@ -1,0 +1,138 @@
+// Real run of the pool project for the 3D page: pure module (no three, no DOM), importable by node --test.
+// Every value comes from the public records: the escrows of plan P1 (config/live-scenarios.json, P1.escrowIds, in play
+// order) and the facts of each escrow as recorded in deployments/testnet.json (liveScenarios.P1R.stages). No hash, no
+// address and no amount is written here: a hash missing from the record gives a missing proof link, never a made-up
+// one. Explorer links come from logic/explorers.js, amounts from logic/token-amount.js.
+import TESTNET_DEPLOYMENT from '../../../../deployments/testnet.json' with { type: 'json' };
+import LIVE_SCENARIOS from '../../../../config/live-scenarios.json' with { type: 'json' };
+import { isTxHash, txUrl } from '../logic/explorers.js';
+import { escrowIdsFor, tryNormalizeEscrowId } from '../logic/live-scenarios.js';
+import { formatTokenAmount, readToken } from '../logic/token-amount.js';
+
+/** Plan of the 3D page and the recorded run that holds its escrows. */
+export const POOL_PLAN_ID = 'P1';
+export const POOL_RUN_KEY = 'P1R';
+
+const OUTCOMES = new Set(['LOCKED', 'VERIFIED', 'RELEASED', 'REFUNDED']);
+const RAW = /^\d+$/;
+
+const text = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const hashOf = (v) => {
+  const h = typeof v === 'string' ? v : v?.hash;
+  return isTxHash(h) ? h : null;
+};
+const rawOf = (v) => {
+  if (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) return String(v);
+  return typeof v === 'string' && RAW.test(v.trim()) ? v.trim() : null;
+};
+
+/**
+ * Amount in base units → fixed number of decimals ('1000000' → '1.00' for a 6-decimal token), rounded half up.
+ * BigInt arithmetic, no float. null when the amount or the token is unknown.
+ */
+export function fixedAmount(raw, token = readToken(), places = 2) {
+  const r = typeof raw === 'bigint' ? (raw >= 0n ? raw : null) : rawOf(raw) === null ? null : BigInt(rawOf(raw));
+  if (r === null || !token) return null;
+  const d = BigInt(token.decimals);
+  const p = BigInt(places);
+  const scaled = d >= p ? (r + (10n ** (d - p)) / 2n) / 10n ** (d - p) : r * 10n ** (p - d);
+  if (places === 0) return scaled.toString();
+  const s = scaled.toString().padStart(places + 1, '0');
+  return `${s.slice(0, -places)}.${s.slice(-places)}`;
+}
+
+/** Who refunded a REFUNDED escrow: as recorded, else 'cron' when no manual refund transaction was recorded. */
+function refundedByOf(stage, outcome) {
+  if (outcome !== 'REFUNDED') return null;
+  const recorded = text(stage.refundedBy);
+  if (recorded) return recorded;
+  return hashOf(stage.refundTx) ? 'owner' : 'cron';
+}
+
+/**
+ * Steps of the pool project's real run, in the order of scenarios.P1.escrowIds, with the facts of
+ * deployments.liveScenarios.P1R. An escrow of the plan without a recorded stage is left out (nothing is invented).
+ * @returns {Array<{ id: number, title: string|null, trade: string|null, amount: string, amountRaw: string|null,
+ *   outcome: string|null, replaces: number|null, refundedBy: string|null,
+ *   proofs: { lock?: string, approval?: string, callback?: string },
+ *   hashes: { lock?: string, approval?: string, callback?: string } }>}
+ */
+export function buildPoolRun({ deployments = TESTNET_DEPLOYMENT, scenarios = LIVE_SCENARIOS, token = readToken() } = {}) {
+  const ids = escrowIdsFor(POOL_PLAN_ID, scenarios) ?? [];
+  const stages = deployments?.liveScenarios?.[POOL_RUN_KEY]?.stages;
+  const byId = new Map();
+  for (const s of Array.isArray(stages) ? stages : []) {
+    const id = tryNormalizeEscrowId(s?.escrowId);
+    if (id !== null && !byId.has(id)) byId.set(id, s);
+  }
+  const steps = [];
+  for (const id of ids) {
+    const stage = byId.get(id);
+    if (!stage) continue;
+    const outcome = OUTCOMES.has(stage.outcome) ? stage.outcome : null;
+    const amountRaw = rawOf(stage.amount);
+    const replaces = stage.replaces === undefined || stage.replaces === null ? null : tryNormalizeEscrowId(stage.replaces);
+    const hashes = {};
+    const proofs = {};
+    const add = (key, chain, value) => {
+      const hash = hashOf(value);
+      const url = hash ? txUrl(chain, hash) : null;
+      if (url) {
+        hashes[key] = hash;
+        proofs[key] = url;
+      }
+    };
+    add('lock', 'sepolia', stage.lockTx);
+    add('approval', 'sepolia', stage.submitProofTx);
+    add('callback', 'lasna', stage.reactiveTx);
+    steps.push(Object.freeze({
+      id: Number(id),
+      title: text(stage.stage),
+      trade: text(stage.trade),
+      amount: formatTokenAmount(amountRaw ?? stage.amount, token),
+      amountRaw,
+      outcome,
+      replaces: replaces === null ? null : Number(replaces),
+      refundedBy: refundedByOf(stage, outcome),
+      proofs: Object.freeze(proofs),
+      hashes: Object.freeze(hashes),
+    }));
+  }
+  return Object.freeze(steps);
+}
+
+/** Recorded budget of the run, in base units (string), or null. */
+export function poolBudgetRaw(deployments = TESTNET_DEPLOYMENT) {
+  return rawOf(deployments?.liveScenarios?.[POOL_RUN_KEY]?.budget);
+}
+
+/**
+ * Totals of the run, with two decimals: paid to the trades (RELEASED escrows) and refunded then locked again (REFUNDED
+ * escrows that another escrow of the run replaces).
+ */
+export function poolTotals(steps, token = readToken()) {
+  const list = Array.isArray(steps) ? steps : [];
+  const sum = (pick) => list.filter(pick).reduce((acc, s) => acc + (s.amountRaw ? BigInt(s.amountRaw) : 0n), 0n);
+  const replaced = new Set(list.map((s) => s.replaces).filter((id) => id !== null && id !== undefined));
+  return Object.freeze({
+    paidToTrades: fixedAmount(sum((s) => s.outcome === 'RELEASED'), token),
+    refundedThenRelocked: fixedAmount(sum((s) => s.outcome === 'REFUNDED' && replaced.has(s.id)), token),
+  });
+}
+
+/** '#180–#185' (or with another separator) from the ids of the steps; '' without steps. */
+export function idRange(steps, separator = '–') {
+  const ids = (Array.isArray(steps) ? steps : []).map((s) => s.id).filter(Number.isSafeInteger);
+  if (ids.length === 0) return '';
+  const lo = Math.min(...ids);
+  const hi = Math.max(...ids);
+  return lo === hi ? `#${lo}` : `#${lo}${separator}#${hi}`;
+}
+
+/** The run of the 3D page, read from the public records. */
+export const poolRun = buildPoolRun();
+
+/** Same as poolRun, as a function (fresh read of the same records). */
+export function getPoolRun() {
+  return poolRun;
+}

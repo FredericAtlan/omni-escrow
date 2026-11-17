@@ -48,4 +48,17 @@ function LiveUnavailable({ availability, error, onRetry, onUseSimulate }) {
   );
 }
 
+/**
+ * Real run served from the recorded snapshot of the subgraph (logic/subgraph-snapshot.js): one exact line, 'Recorded
+ * from our testnet run', with the date of the recording. The data are the subgraph's own response, never fictitious.
+ */
+export const RecordedNote = memo(function RecordedNote({ date = null }) {
+  return (
+    <p className="story-note live-recorded" role="status" data-key="live.recorded">
+      <Icon name="dot" size={14} /> <strong>{t('live.recorded')}</strong>
+      {date && <span className="live-recorded-detail"> · {t('live.recorded.detail', { date })}</span>}
+    </p>
+  );
+});
+
 export default memo(LiveUnavailable);

@@ -2,7 +2,16 @@
 // fenced code (a mermaid block becomes the board image), **bold**, `code` and [links](url). Pure module: it returns
 // a block tree, the component renders it with React elements (no HTML string is ever injected).
 
-/** Inline spans of a line: [{ type: 'text'|'strong'|'code'|'link', text, href? }]. */
+/**
+ * True for a link target the boards may open: an https: URL or an in-page anchor (#…). Anything else (javascript:,
+ * data:, http:, relative paths, protocol-relative //…) is rendered as plain text.
+ */
+export function isSafeHref(href) {
+  const h = String(href ?? '').trim();
+  return /^https:\/\/[^\s/]/i.test(h) || /^#[^\s]*$/.test(h);
+}
+
+/** Inline spans of a line: [{ type: 'text'|'strong'|'code'|'link', text, href? }]; unsafe links become text. */
 export function inline(text) {
   const out = [];
   const re = /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)/g;
@@ -11,7 +20,8 @@ export function inline(text) {
     if (m.index > last) out.push({ type: 'text', text: text.slice(last, m.index) });
     if (m[1] !== undefined) out.push({ type: 'strong', text: m[1] });
     else if (m[2] !== undefined) out.push({ type: 'code', text: m[2] });
-    else out.push({ type: 'link', text: m[3], href: m[4] });
+    else if (isSafeHref(m[4])) out.push({ type: 'link', text: m[3], href: m[4] });
+    else out.push({ type: 'text', text: m[3] });
     last = m.index + m[0].length;
   }
   if (last < text.length) out.push({ type: 'text', text: text.slice(last) });

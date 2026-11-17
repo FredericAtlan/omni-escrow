@@ -1,9 +1,14 @@
 // OpSec airlock — README and license checks, shared by airlock.mjs and the tests.
 // Cited event and function names are checked against the frozen ABI (packages/contracts/abi/*.json), read from its
 // files: no copied list.
+//
+// CLI: node scripts/opsec/readme-check.mjs [README.md]
+// Output: JSON { missingSections, brokenLinks, unknownAbiNames, proofSlots, ... }; exit code 1 if one of the first three
+// lists is not empty or a proof slot is missing, 2 on error.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { normalizeValue } from './patterns.mjs';
+import { ALLOWLIST_PATH, defaultAllowlist, isMainModule, parseAllowlist } from './secret-scan.mjs';
 
 /** Slots of the "Proofs" table, in table order. */
 export const PROOF_SLOTS = [
@@ -35,6 +40,12 @@ export const SECTIONS = {
   roadmap: /^##\s+.*roadmap/im,
   reproduce: /^##\s+.*(?:reproduc|local simulation)/im,
   proofs: /^##\s+Proofs/m,
+};
+
+/** Content the jury README must mention: the main scenario and the separate 3D page (both shipped in the build). */
+export const REQUIRED_MENTIONS = {
+  poolProject: /\bPool project\b/,
+  page3d: /apps\/web\/pool-3d\.html/,
 };
 
 export const LOOP_SUCCESS = /lock\s*→\s*proof\s*→\s*MilestoneVerified\s*→\s*Lasna\s*→\s*releaseFunds/;
@@ -124,6 +135,7 @@ export function checkReadme({ rootDir, allowlist = new Map(), requireFilled = fa
   if (!existsSync(path)) return { ok: false, problems: ['README.md missing'], slots: new Map() };
   const text = readFileSync(path, 'utf8');
   for (const [name, re] of Object.entries(SECTIONS)) if (!re.test(text)) problems.push(`missing section: ${name}`);
+  for (const [name, re] of Object.entries(REQUIRED_MENTIONS)) if (!re.test(text)) problems.push(`missing section: ${name} (mention)`);
   const loop = sectionText(text, SECTIONS.loop) ?? '';
   if (!LOOP_SUCCESS.test(loop)) problems.push('diagram: lock → proof → MilestoneVerified → Lasna → releaseFunds missing');
   if (!LOOP_REFUND.test(loop)) problems.push('diagram: deadline → CRON → refundExpired missing');
@@ -198,6 +210,39 @@ export function checkLicense({ rootDir, requireHolder = true, packageJsons }) {
   return { ok: problems.length === 0, problems };
 }
 
+/**
+ * Structured report of a README (CLI of readme-check): { missingSections, brokenLinks, unknownAbiNames, proofSlots,
+ * otherProblems }. ok = the first three lists are empty and every proof slot is present.
+ */
+export function readmeReport({ rootDir, allowlist = new Map() }) {
+  const r = checkReadme({ rootDir, allowlist, requireFilled: false });
+  const missingSections = r.problems.filter((p) => p.startsWith('missing section') || p.startsWith('missing link') || p.startsWith('diagram') || p.startsWith('roadmap') || p.startsWith('reproduction') || p === 'README.md missing');
+  const brokenLinks = r.problems.filter((p) => p.startsWith('broken link: ')).map((p) => p.slice('broken link: '.length));
+  const unknownAbiNames = r.problems.filter((p) => /missing from the frozen ABI|^name not cited/.test(p));
+  const proofSlots = PROOF_SLOTS.map((name) => ({ name, present: r.slots.has(name), value: r.slots.get(name) ?? null, empty: r.slots.get(name) === EMPTY_SLOT }));
+  const missingSlots = r.problems.filter((p) => p.startsWith('missing proof slot'));
+  const otherProblems = r.problems.filter((p) => ![...missingSections, ...unknownAbiNames, ...missingSlots].includes(p) && !p.startsWith('broken link: '));
+  const ok = missingSections.length === 0 && brokenLinks.length === 0 && unknownAbiNames.length === 0 && missingSlots.length === 0 && otherProblems.length === 0;
+  return { missingSections, brokenLinks, unknownAbiNames, proofSlots, missingSlots, otherProblems, ok };
+}
+
+export function main(argv) {
+  try {
+    if (argv.length > 1 || (argv[0] && argv[0].startsWith('--'))) throw new Error('usage: readme-check.mjs [README.md]');
+    const readme = resolve(argv[0] ?? 'README.md');
+    if (!existsSync(readme)) throw new Error(`${readme} not found`);
+    const rootDir = dirname(readme);
+    if (!readme.endsWith('/README.md')) throw new Error('the checked file must be named README.md (links are resolved from its folder)');
+    const allowlist = parseAllowlist(existsSync(join(rootDir, ALLOWLIST_PATH)) ? JSON.parse(readFileSync(join(rootDir, ALLOWLIST_PATH), 'utf8')) : defaultAllowlist(rootDir));
+    const r = readmeReport({ rootDir, allowlist });
+    process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);
+    return r.ok ? 0 : 1;
+  } catch (err) {
+    process.stderr.write(`Error: ${err.message}\n`);
+    return 2;
+  }
+}
+
 /** Root package.json, packages/* and apps/web ones (if they exist). */
 export function listPackageJsons(rootDir) {
   const out = [];
@@ -209,3 +254,5 @@ export function listPackageJsons(rootDir) {
   if (existsSync(join(rootDir, 'apps', 'web', 'package.json'))) out.push('apps/web/package.json');
   return out;
 }
+
+if (isMainModule(import.meta.url)) process.exitCode = main(process.argv.slice(2));

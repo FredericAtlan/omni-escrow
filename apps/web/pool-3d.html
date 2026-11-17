@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Our real testnet run of the pool project, replayed in 3D: each trade paid on approval, a missed stage refunded by the Reactive cron." />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'" />
+    <title>Omni-Escrow · the pool project in 3D</title>
+    <style>
+      :root { --bg:#eef3ee; --ink:#14231b; --card:#ffffffee; --line:#cfd9d1; --accent:#0b7a5a; --warn:#b5541b; }
+      @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0f1713; --ink:#e6efe9; --card:#16211bee; --line:#2a3a31; --accent:#3fcf9b; --warn:#f0965a; } }
+      :root[data-theme="dark"] { --bg:#0f1713; --ink:#e6efe9; --card:#16211bee; --line:#2a3a31; --accent:#3fcf9b; --warn:#f0965a; }
+      * { box-sizing:border-box; }
+      html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; overflow:hidden; }
+      body.flat { overflow:auto; }
+      #stage { position:fixed; inset:0; }
+      canvas { display:block; touch-action:none; }
+      .hud { position:fixed; left:16px; right:16px; top:12px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; pointer-events:none; z-index:2; }
+      .hud > * { pointer-events:auto; }
+      h1 { font-size:17px; margin:0 8px 0 0; text-shadow:0 1px 0 #fff8; }
+      button, a.back { font:inherit; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:6px 14px; cursor:pointer; text-decoration:none; }
+      button.primary { background:var(--accent); color:#fff; border-color:transparent; }
+      button:disabled { opacity:.55; cursor:default; }
+      .chips { position:fixed; left:16px; top:56px; display:flex; flex-direction:column; gap:6px; }
+      .chips button { font-size:13px; padding:4px 10px; text-align:left; border-radius:10px; }
+      .chips button.active { outline:2px solid var(--accent); }
+      .chips button.paid::after { content:" · Paid"; color:var(--accent); font-weight:600; }
+      .chips button.refunded::after { content:" · Refunded"; color:var(--warn); font-weight:600; }
+      .vault { position:fixed; left:16px; bottom:16px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 14px; min-width:210px; }
+      .vault b { font-variant-numeric:tabular-nums; }
+      .narr { position:fixed; left:50%; transform:translateX(-50%); bottom:16px; width:min(560px, calc(100% - 32px)); background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 14px; text-align:center; }
+      #panel { position:fixed; right:16px; top:60px; width:min(340px, calc(100% - 32px)); background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; display:none; z-index:3; }
+      #panel a, td a { color:var(--accent); word-break:break-all; }
+      .tag { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600; }
+      .RELEASED { background:#0b7a5a22; color:var(--accent); } .REFUNDED { background:#b5541b22; color:var(--warn); }
+      #flat { display:none; padding:72px 16px 24px; max-width:860px; margin:0 auto; }
+      body.flat #flat { display:block; } body.flat #stage, body.flat .vault, body.flat .narr, body.flat .chips, body.flat #play, body.flat #best { display:none; }
+      table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:6px 4px; border-bottom:1px solid var(--line); vertical-align:top; }
+      .dock { display:contents; }
+      /* Below 1080px the vault no longer fits beside the centred narration: chips (phones), vault and narration stack at the bottom, and the header may wrap to two lines. */
+      @media (max-width:1080px) { .dock { display:flex; flex-direction:column; align-items:center; gap:8px; position:fixed; left:16px; right:16px; bottom:16px; pointer-events:none; } .dock > * { pointer-events:auto; } .chips { top:104px; } .vault, .narr { position:static; transform:none; } .vault { min-width:0; padding:6px 12px; font-size:13px; text-align:center; } .narr { width:min(560px, 100%); } body.flat .dock { display:none; } }
+      .sheet { display:contents; } .sheet-toggle { display:none; }
+      /* Phones: stages and vault live in a sheet that slides up from above the narration; the scene stays visible. */
+      @media (max-width:760px) { .dock { position:fixed; } .sheet { display:flex; flex-direction:column; align-items:center; gap:8px; position:absolute; left:0; right:0; bottom:calc(100% + 8px); background:transparent; transform:translateY(24px); opacity:0; visibility:hidden; transition:transform .25s ease, opacity .25s ease, visibility 0s .25s; }
+        .dock.open .sheet { transform:none; opacity:1; visibility:visible; transition:transform .25s ease, opacity .25s ease; }
+        .sheet-toggle { display:inline-block; font-size:13px; padding:4px 12px; } .chips { position:static; flex-direction:row; flex-wrap:wrap; justify-content:center; } .chips button { font-size:12px; } .narr { font-size:14px; } table { font-size:13px; } }
+      @media (max-width:760px) and (prefers-reduced-motion: reduce) { .sheet, .dock.open .sheet { transition:none; } }
+    </style>
+  </head>
+  <body>
+    <div id="stage" aria-hidden="true"></div>
+    <div class="hud">
+      <h1>Omni-Escrow · the pool project</h1>
+      <button type="button" class="primary" id="play">Replay the real run</button>
+      <button type="button" id="best" title="Bring the camera back to the best angle on the current stage">⌖ Best view</button>
+      <button type="button" id="toggle" aria-pressed="false">2D view</button>
+      <a class="back" href="./index.html#/">Back to the cockpit</a>
+    </div>
+    <div class="dock">
+      <div class="sheet" id="sheet">
+        <nav class="chips" id="chips" aria-label="Stages"></nav>
+        <div class="vault" aria-live="polite">Budget vault: <b id="left"></b> / <span id="budget"></span> test USDC<br><small>Escrows <span id="range"></span> · Ethereum Sepolia</small></div>
+      </div>
+      <button type="button" class="sheet-toggle" id="sheet-toggle" aria-controls="sheet" aria-expanded="false">Stages &amp; budget ▴</button>
+      <div class="narr" id="narr" aria-live="polite">Six escrows: five locked at once, one locked again. Press “Replay the real run”, or tap a stage.</div>
+    </div>
+    <div id="panel" role="dialog" aria-label="Stage proof"></div>
+
+    <main id="flat">
+      <h2>The pool project, step by step</h2>
+      <p>Our real testnet run of 16 Nov 2026: five escrows locked at once; the heating installer never came, so the Reactive cron refunded that stage; the homeowner locked it again for a new heating installer; every other stage was paid when the homeowner approved it.</p>
+      <table>
+        <thead><tr><th scope="col">Stage</th><th scope="col">Trade</th><th scope="col">Amount</th><th scope="col">Outcome</th><th scope="col">Proofs</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </main>
+    <script type="module" src="./src/pool3d/main.js"></script>
+  </body>
+</html>

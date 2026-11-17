@@ -327,6 +327,16 @@ export function escrowIdFromReceipt(receipt, escrowAddress, dao) {
   return null;
 }
 
+/**
+ * Proof hash of a milestone submitted from the visitor's wallet: SHA-256 of 'omni-escrow try <account> escrow <id>'
+ * (plus ' <variant>' for the forged and late attempts). One generator for every wallet path (scenarios and plans).
+ */
+export async function walletProofHash(account, escrowId, variant = '') {
+  const text = `omni-escrow try ${account} escrow ${escrowId}${variant ? ` ${variant}` : ''}`;
+  const bytes = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return `0x${[...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
 /** EIP-712 typed data of the milestone proof (same domain and type as ProofVerifier._digest). */
 export function proofTypedData(verifier, escrowId, proofHash, chainId = SEPOLIA_CHAIN_ID) {
   return {

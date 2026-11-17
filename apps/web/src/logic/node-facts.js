@@ -3,6 +3,7 @@
 // and the transaction hash of each event. In Simulate no hash exists: the transaction row says 'simulated'.
 import { formatDemoAmount } from './demo-data.js';
 import { shortHex, txUrl } from './explorers.js';
+import { t } from '../copy/en.js';
 
 /** Events whose transaction each node shows (the last one received wins). */
 const NODE_TX_EVENTS = Object.freeze({
@@ -72,7 +73,7 @@ export function nodeRows(kind, facts) {
   switch (kind) {
     case 'dao':
       rows = [
-        row('addr', facts?.dao ? shortHex(facts.dao) : 'treasury'),
+        row('addr', facts?.dao ? shortHex(facts.dao) : t('node.fact.dao.idle')),
         refunded
           ? row('back', amount ? `+${amount}` : 'refunded', { tone: 'refunded' })
           : row('sent', has('FundsLocked') ? `−${amount ?? 'funds'}` : '—', { tone: has('FundsLocked') ? 'locked' : null }),
@@ -100,7 +101,7 @@ export function nodeRows(kind, facts) {
       break;
     case 'beneficiary':
       rows = [
-        row('addr', facts?.beneficiary ? shortHex(facts.beneficiary) : 'grantee'),
+        row('addr', facts?.beneficiary ? shortHex(facts.beneficiary) : t('node.fact.beneficiary.idle')),
         row('got', released ? `+${amount ?? 'funds'}` : '—', { tone: released ? 'released' : null }),
         tx,
       ];

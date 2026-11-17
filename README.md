@@ -8,8 +8,26 @@ contract on Reactive Network (Lasna testnet) watches it and calls it back: it re
 validated on-chain, and its CRON refunds the budget when the deadline passes. It is a tool you keep running for
 yourself: you set the rule once, then you stop watching.
 
-The escrow module (`packages/contracts/src`) is generic and reusable; the demo, where the buyer is a DAO paying a grant,
-is just one client of it.
+The escrow module (`packages/contracts/src`) is generic and reusable; the cockpit is just one client of it.
+
+### Main scenario: the Pool project
+
+A homeowner has a pool built and plans the building schedule once: five escrows locked together, one per stage,
+each paid to its trade when the homeowner (You) approves it.
+
+| Stage | Share of the budget | Trade |
+|---|---|---|
+| Deposit | 30 % | Pool builder |
+| Excavation | 20 % | Excavation crew |
+| Pool shell & liner | 25 % | Pool builder |
+| Filtration, pump & heating | 15 % | Heating installer |
+| Handover | 10 % | Pool builder |
+
+Outcome: four stages approved and paid by the reactive loop; "Filtration, pump & heating" is not delivered by its
+deadline, and the Reactive CRON refunds it to the homeowner with no action from anyone. The cockpit opens on the Pool
+project (Simulate, or Real run replaying our own testnet run with the real escrow amounts); the other scenarios are
+"What if…?" variants. The same testnet run is also replayed in 3D on a separate page, `apps/web/pool-3d.html`
+(three.js served from a local copy in `apps/web/vendor/three/`, license in `apps/web/licenses/`; no CDN).
 
 ## The problem
 
@@ -125,7 +143,7 @@ A value that was not recorded is never made up.
 | `TX_REACTIVE_LASNA` | Reactive transaction on Lasna | [`0xfe8919651d1b8738091ea9771583e5d9ba2198e78ba4fdc542bb7443b865ac3d`](https://lasna.reactscan.net/tx/0xfe8919651d1b8738091ea9771583e5d9ba2198e78ba4fdc542bb7443b865ac3d) |
 | `TX_CALLBACK_RELEASE_FUNDS` | Callback `releaseFunds()` emitting `FundsReleased` (Sepolia) | [`0x3136ef973003087a5838297a2526b679a970f17c27fd72e492f53f4e49e3181e`](https://sepolia.etherscan.io/tx/0x3136ef973003087a5838297a2526b679a970f17c27fd72e492f53f4e49e3181e) |
 | `TX_CRON_REFUND_EXPIRED` | CRON refund `refundExpired()` emitting `FundsRefunded` (Sepolia) | [`0xddc2677f8e5f0d40c222455f02d0513d457d2526e8e6f7220a930321deba9960`](https://sepolia.etherscan.io/tx/0xddc2677f8e5f0d40c222455f02d0513d457d2526e8e6f7220a930321deba9960) |
-| `DEMO_VIDEO_URL` | 90-second demo video | _to fill_ |
+| `DEMO_VIDEO_URL` | Demo video (1:35) | https://youtu.be/gE2sI9hxdkY |
 
 ## Quick start
 
@@ -151,6 +169,10 @@ Then start the cockpit and pick a scenario in Simulate mode:
 cd apps/web
 ../../node_modules/.bin/vite
 ```
+
+The cockpit is served at `index.html` and the 3D replay of the Pool project at `pool-3d.html`. The production build
+(`vite build` in `apps/web`) produces both pages in `apps/web/dist`; `node scripts/opsec/build-pages-check.mjs` checks
+that they load no remote resource (scripts, styles, fonts and three.js are all local).
 
 A clean-clone install can be checked offline with `npm run opsec:clean-clone`: it clones the repository into a
 temporary folder, links the already installed `lib/` and `node_modules/`, runs the test command, then cleans up.
@@ -190,7 +212,7 @@ full test command adds `graph codegen`, `graph build` and the cockpit build: see
 | `packages/subgraph` | The Graph subgraph and a local GraphQL mock |
 | `packages/notifier` | Notification builder (Push protocol), simulated by default |
 | `packages/reactive` | Notes on the reactive contract, which lives in `packages/contracts` |
-| `apps/web` | XYFlow cockpit (Vite + React): Simulate, Real run, Your wallet |
+| `apps/web` | XYFlow cockpit (Vite + React): Simulate, Real run, Your wallet; `pool-3d.html`, the 3D replay of the Pool project |
 | `deployments` | Public addresses and transactions of the testnet deployments |
 | `config` | Variable names (`sponsors.json`, `env.example`), scenario lists |
 | `scripts` | Deployment, proof runs, replay campaigns, repository checks |

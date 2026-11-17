@@ -24,6 +24,15 @@ function toneOf(colorVar) {
   return TONE.get(colorVar);
 }
 
+// Compact node of the plan graph (logic/plan-graph.js): its own width and height, cached per size.
+const SIZED = new Map();
+function compactStyle(data) {
+  if (!data.width || !data.height) return COMPACT_STYLE;
+  const key = `${data.width}x${data.height}`;
+  if (!SIZED.has(key)) SIZED.set(key, Object.freeze({ width: data.width, height: data.height, fontSize: NODE_FONT_PX }));
+  return SIZED.get(key);
+}
+
 function chainLabel(chain) {
   return CHAIN_KEY[chain] ? t(CHAIN_KEY[chain]) : chain;
 }
@@ -74,7 +83,7 @@ function EscrowNode({ data }) {
   const state = style ? data.state : null;
   if (data.compact) {
     return (
-      <div className={`${className} is-compact`} style={COMPACT_STYLE} title={data.role}>
+      <div className={`${className} is-compact`} style={compactStyle(data)} title={data.role}>
         {data.here && <span className="node-halo" aria-hidden="true" />}
         <Handles />
         {isEscrow && <VaultLock state={state} size={26} />}
@@ -84,7 +93,7 @@ function EscrowNode({ data }) {
         {style && (
           <span className="state-badge" style={toneOf(style.colorVar)} title={style.onchain}>
             <Icon name={style.icon} size={12} />
-            {style.label}
+            {data.badge ?? style.label}
           </span>
         )}
       </div>

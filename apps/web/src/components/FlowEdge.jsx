@@ -19,7 +19,11 @@ const REJECTED_TONE = Object.freeze({ '--oe-tone': cssVar(REJECTED_STYLE.colorVa
  * A rejected attempt pulses once in --oe-danger (data.rejected).
  */
 function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, markerEnd }) {
-  const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  const [path, midX, midY] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  // A label position computed by the model (plan graph: beside the line, clear of the nodes) wins over the midpoint.
+  const placed = Number.isFinite(data?.labelX) && Number.isFinite(data?.labelY);
+  const labelX = placed ? data.labelX : midX;
+  const labelY = placed ? data.labelY : midY;
   const active = Boolean(data?.active);
   const done = Boolean(data?.done);
   const tone = data?.rejected ? REJECTED_TONE : TONES[id];

@@ -5,6 +5,9 @@ import { MeasuredHero } from './components/MeasuredLine.jsx';
 import PlanBuilder from './components/PlanBuilder.jsx';
 import PlanScreen from './components/PlanScreen.jsx';
 import ScenarioScreen from './components/ScenarioScreen.jsx';
+import StreamPlanScreen from './components/StreamPlanScreen.jsx';
+import { streamPlanById } from './logic/stream-plan.js';
+import './stream-plan.css';
 import WhatIfSection from './components/WhatIfSection.jsx';
 import TopBar from './components/TopBar.jsx';
 import TourScreen from './components/TourScreen.jsx';
@@ -12,7 +15,7 @@ import { t } from './copy/en.js';
 import { ABI_PROBLEMS } from './logic/abi.js';
 import { liveUrlFrom } from './logic/live-availability.js';
 import { WalletProvider } from './hooks/wallet-connection.jsx';
-import { HOME, parseRoute, PLAN_NEW, planNewRoute, planRoute, routeHash, scenarioRoute } from './logic/routes.js';
+import { HOME, parseRoute, PLAN_NEW, planNewRoute, planRoute, routeHash, scenarioRoute, streamPlanRoute } from './logic/routes.js';
 import { MAIN_PLAN_ID, planById, scenarioById } from './logic/scenarios.js';
 // HUD layer ('Obsidian Telemetry'): loaded after styles.css (main.jsx), same tokens, layout heights unchanged.
 import './hud.css';
@@ -126,6 +129,16 @@ function Cockpit() {
       </>
     );
   }
+  // Stream plan (P4 'I buy the kit and hire the trades'): Simulate only, its own screen.
+  const streamPlan = route.screen === 'streamPlan' ? streamPlanById(route.id) : null;
+  if (streamPlan) {
+    return (
+      <>
+        {abiAlert}
+        <StreamPlanScreen key={streamPlan.id} plan={streamPlan} onBack={goHome} />
+      </>
+    );
+  }
   const plan = route.screen === 'plan' ? planById(route.id) : null;
   if (plan) {
     return (
@@ -171,6 +184,13 @@ function Cockpit() {
       {abiAlert}
       <main className="launchpad home-main">
         <HomeHero liveScenarios={LIVE_SCENARIOS} onWatch={watchPlan} onPlanOwn={planOwn} />
+        <section className="home-stream" aria-label={t('plan.P4.name')}>
+          <button type="button" onClick={() => go(streamPlanRoute('P4'))}>
+            <strong>{t('plan.P4.open')}</strong>
+            <br />
+            <small>{t('plan.P4.openNote')}</small>
+          </button>
+        </section>
         <div className="lp-inner">
           <WhatIfSection liveScenarios={LIVE_SCENARIOS} onOpen={openScenario} onSelect={setHeroId} selectedId={heroId} focusId={lastId} />
         </div>

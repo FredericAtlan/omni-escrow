@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { ROOT } from './abi-utils.mjs';
 
 import { t } from '../apps/web/src/copy/en.js';
+import { heroCards } from '../apps/web/src/logic/hero-routes.js';
 
 const read = (...p) => readFileSync(join(ROOT, ...p), 'utf8');
 const HERO = read('apps', 'web', 'src', 'components', 'HomeHero.jsx');
@@ -18,13 +19,19 @@ test("copy key home.hero.see3d is 'See it in 3D'", () => {
   assert.equal(t('home.hero.see3d'), 'See it in 3D');
 });
 
-test("the home hero links to ./pool-3d.html beside 'See the proofs'", () => {
-  assert.match(HERO, LINK);
-  const proofs = HERO.indexOf('links.proof.linkKey');
-  const see3d = HERO.indexOf("t('home.hero.see3d')");
-  assert.ok(proofs > 0 && see3d > proofs, 'right after See the proofs');
-  const block = HERO.slice(HERO.indexOf('{links.proof && ('), HERO.indexOf('home-hero-actions'));
-  assert.ok(block.includes("t('home.hero.see3d')"), 'inside the proof line (shown when P1 ran on testnet)');
+// B11 finish (17/11): 'See it in 3D' left the proof line; it is a link of the P1 card, beside 'See the proofs', and
+// opens the replay of P1 directly (./pool-3d.html?scenario=P1&view=3d).
+test("the home hero's P1 card links to the 3D page beside 'See the proofs'", () => {
+  const CONFIG = JSON.parse(read('config', 'live-scenarios.json'));
+  const p1 = heroCards(CONFIG)[0];
+  const keys = p1.links.map((l) => l.key);
+  const see3d = p1.links.find((l) => l.key === 'see3d');
+  assert.equal(see3d.labelKey, 'home.hero.see3d');
+  assert.equal(see3d.label, t('home.hero.see3d'));
+  assert.equal(see3d.href, './pool-3d.html?scenario=P1&view=3d');
+  assert.match(see3d.href, /^\.\/pool-3d\.html\?/, 'relative URL');
+  assert.equal(keys.indexOf('proofs'), keys.indexOf('see3d') + 1, 'See the proofs right beside it');
+  assert.match(HERO, /card\.links\.map\(/, 'rendered from the card links');
 });
 
 test('the Real run screen of the pool project links to ./pool-3d.html', () => {

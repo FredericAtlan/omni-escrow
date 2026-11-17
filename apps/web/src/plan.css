@@ -39,19 +39,29 @@
   font-weight: 700;
 }
 .home-anim-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--oe-space-2); }
+/* Each row: the coin, the step name and, under it, the trade. Never side by side: 'Excavation' and 'Excavation crew'
+   cannot overlap from 320 to 1440 px (measured by logic/budget-labels.js). Long names wrap. */
 .home-anim-step {
   position: relative;
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  gap: var(--oe-space-2);
+  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-areas: 'coin label' 'coin trade';
+  column-gap: var(--oe-space-2);
+  row-gap: 2px;
   align-items: center;
   padding: var(--oe-space-2) var(--oe-space-3);
   border-radius: var(--oe-radius-md);
   background: var(--oe-surface-2);
   font-size: var(--oe-fs-md);
+  line-height: 1.3;
   color: var(--oe-text);
 }
-.home-anim-trade { color: var(--oe-state-released); font-weight: 600; }
+.home-anim-coin { grid-area: coin; }
+.home-anim-label { grid-area: label; min-width: 0; overflow-wrap: anywhere; }
+.home-anim-trade { grid-area: trade; min-width: 0; overflow-wrap: anywhere; color: var(--oe-state-released); font-weight: 600; }
+@media (max-width: 480px) {
+  .home-anim { grid-template-columns: 64px minmax(0, 1fr); gap: var(--oe-space-3); padding: var(--oe-space-3); }
+}
 .home-anim-step.is-back .home-anim-trade { color: var(--oe-state-refunded); }
 .home-anim-coin {
   width: 12px;
@@ -290,7 +300,6 @@
 .plan-timeline-controls { display: flex; gap: var(--oe-space-3); align-items: center; }
 .plan-play { min-height: 44px; min-width: 96px; }
 .plan-range { flex: 1; min-height: 44px; accent-color: var(--oe-accent); }
-.plan-now { font-family: var(--oe-font-mono); color: var(--oe-text-muted); font-size: var(--oe-fs-md); min-width: 64px; }
 
 .plan-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--oe-space-3); }
 .plan-card {
@@ -328,6 +337,10 @@
   font-size: var(--oe-fs-md);
 }
 .plan-card.tone-none .plan-card-badge { background: var(--oe-surface-2); color: var(--oe-text-muted); }
+.plan-vault-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--oe-space-1); font-size: var(--oe-fs-md); }
+.plan-vault-line { color: var(--oe-text); }
+.plan-card-badge.is-waiting { border-radius: var(--oe-radius-lg); padding: var(--oe-space-1) var(--oe-space-2); }
+.plan-card-since { display: block; font-family: var(--oe-font-mono); font-weight: 400; }
 .plan-card-note { margin: 0; font-size: var(--oe-fs-sm); color: var(--oe-text-muted); }
 .plan-card-proof { justify-self: start; min-height: 44px; }
 .plan-card-txs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--oe-space-1); font-size: var(--oe-fs-sm); }

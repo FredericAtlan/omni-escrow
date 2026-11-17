@@ -641,6 +641,7 @@ export default function ScenarioScreen({
       {inTour ? (
         <div className="command-bar hud-command" role="group" aria-label={t('run.controls.aria')}>
           <span className="tour-chapter">{t('caption.chapter', { n: tour.number, total: tour.total, title: t(tour.chapter.titleKey) })}</span>
+          {tour.chapter.noteKey && <span className="tour-note">{t(tour.chapter.noteKey)}</span>}
           {status === RUN_STATUS.RUNNING && view.mode === 'live' && (
             <button type="button" className="ghost" onClick={useSimulateNow}>{t('run.switchToSimulate')}</button>
           )}

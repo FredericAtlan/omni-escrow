@@ -85,6 +85,7 @@ function WalletPanel({ scenario, script, w }) {
         </span>
       </div>
       <p className="wallet-note">{t(script.introKey)}</p>
+      {script.cronNoteKey && <p className="wallet-note wallet-cron-delay">{t(script.cronNoteKey)}</p>}
       <ol className="wallet-checklist" aria-label={t('wallet.checklist.aria')}>
         {checklist.map((c) => (
           <li key={c.action} className={`is-${c.status}`}>

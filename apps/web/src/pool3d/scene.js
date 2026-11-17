@@ -123,7 +123,8 @@ export function createScene({ container, mobile, speed, steps, titleOf, signRang
   }
 
   // ---------- garden: textured lawn with a hole for the pool, hedge, grass, flowers, trees, rocks ----------
-  const PW = 8, PD = 4.5, DEPTH = 1.6;
+  // Pool of the technical plan: 8 x 4 m.
+  const PW = 8, PD = 4, DEPTH = 1.6;
   const grassTex = tex(256, 256, (g, w, h) => {
     g.fillStyle = '#78b25d'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 5000; i++) { g.fillStyle = Math.random() < .5 ? '#6aa451' : '#8cc46d'; g.fillRect(Math.random() * w, Math.random() * h, 2, 2 + Math.random() * 3); }
@@ -545,6 +546,6 @@ export function createScene({ container, mobile, speed, steps, titleOf, signRang
     THREE, V, renderer, scene, camera, controls, HOME, tex, rnd, M, mat, mesh, box, rbox, cyl, label,
     ease, back, lerp, tweens, tween, wait, particles, spawn, stepParticles, windU, trees, clouds, birds, falling,
     dropLeaf, streaks, puffs, puff, vaultPos, ingotGeo, posts, setLamp, person, walk, face, buildSite, setPose, pose,
-    pop, dust, drive, rippleTex, PW, PD, DEPTH,
+    pop, dust, drive, rippleTex, PW, PD, DEPTH, buildTruck, materials, sun, sign, wheel,
   };
 }

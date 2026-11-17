@@ -41,8 +41,71 @@ export async function startReplay(ui) {
   } = world;
   const { Vector3 } = THREE;
   const { phone, drawPhone } = createPhone(world, usdc);
+  const [{ createBlueprint }, { createSceneChrome }, { createStreams3D }, { createFx }, { createQualityGovernor }, { groupsForStep, elementInfo, PLAN_ELEMENTS }, { SCENARIOS_3D, SIMULATED }] = await Promise.all([
+    import('./blueprint.js'), import('./opening.js'), import('./streams-3d.js'), import('./fx.js'), import('./quality.js'), import('./plan-groups.js'), import('./scenarios-3d.js'),
+  ]);
   let site = null;
-  const buildSite = () => { site = world.buildSite(); };
+  let scenarioId = null;
+  const buildSite = () => {
+    site = world.buildSite();
+    // The recorded run (P1) shows its own trades, signposts and project sign; the simulated P4 brings its own trades.
+    const p1 = scenarioId !== 'P4';
+    for (const p of [site.builder, site.crew, site.installer]) p.g.visible = p1;
+    posts.forEach((p) => { p.visible = p1; });
+    world.sign.visible = p1;
+  };
+
+  // ---------- finish, technical plan, opening, P4 ----------
+  const phoneLayout = matchMedia('(max-width: 760px)').matches;
+  const fx = createFx(world, { mobile, reduced, soundButton: ui.sound, loading: ui.loading });
+  const quality = createQualityGovernor({ threshold: 40, window: 90, initial: mobile ? 'medium' : 'high', onChange: (level) => fx.applyQuality(level) });
+  fx.applyQuality(quality.level());
+  const blueprint = createBlueprint(world);
+  // Medallion (the same SVG plan, small, 'Plan · <step>') and the camera descent from above the plan.
+  const chrome = createSceneChrome({
+    medallion: ui.medallion, medalToggle: ui.medalToggle, camera, controls, home: HOME, phone: phoneLayout, reduced,
+  });
+  const streams = createStreams3D(world, {
+    sound: fx.sound, narr, getSite: () => site,
+    onStep: (groups, done, title) => { blueprint.setLit(groups, done); chrome.setPlan(groups, title); },
+  });
+  const vaultBox = ui.vault, vaultHtml = vaultBox.innerHTML;
+  const playLabel = play.textContent;
+  let busy = false;
+  /** Enters the scene for a scenario: the camera comes down from above the plan; P1 replays, P4 plays. */
+  function enter(id) {
+    scenarioId = id;
+    document.body.dataset.scenario = id;
+    blueprint.setGardenVisible(false);
+    streams.show(id === 'P4');
+    if (!busy) buildSite();
+    blueprint.setLit([]);
+    chrome.descend({ ownFlight: id === 'P4' || busy });
+    if (id === 'P4') {
+      vaultBox.innerHTML = `<b id="p4vault">${streams.vaultText()}</b> · test USDC · <span class="sim">${SIMULATED}</span><br><small>${SCENARIOS_3D.P4.choiceLabel} · no recorded run</small>`;
+      chrome.setPlan([], 'Setting out & excavation');
+      streams.restart();
+      play.textContent = 'Pause the simulation';
+    } else {
+      play.textContent = playLabel;
+      vaultBox.innerHTML = vaultHtml;
+      chrome.setPlan(groupsForStep('P1', 'Deposit'), 'Deposit');
+      replay();
+    }
+  }
+  /** Leaves the scene (back to the plan view or to the entry). */
+  function leave() {
+    streams.pause();
+    chrome.hide();
+    blueprint.setGardenVisible(true);
+    panel.style.display = 'none';
+  }
+  // Lights the groups of a stage of the recorded run on the plan; finished stages keep a soft tint.
+  const lightP1 = (i) => {
+    const title = (s) => (s.replaces ? 'Heating · new installer' : s.stage);
+    blueprint.setLit(groupsForStep('P1', title(RUN[i])), RUN.slice(0, i).flatMap((s) => groupsForStep('P1', title(s))));
+    chrome.setPlan(groupsForStep('P1', title(RUN[i])), title(RUN[i]));
+  };
 
   let remaining = budget;
   // Pay = the ingots themselves fly from the vault stack to the trade (or back home for a refund).
@@ -223,17 +286,16 @@ export async function startReplay(ui) {
   };
 
   // ---------- replay of the real run ----------
-  let busy = false;
   window.__progress = 'ready';
   async function replay() {
-    if (busy) return; busy = true; play.disabled = true; panel.style.display = 'none';
+    if (busy) return; busy = true; play.disabled = true; ui.change.disabled = true; panel.style.display = 'none';
     for (const k in wallets) delete wallets[k]; phone.visible = false;
     buildSite(); remaining = budget; left.textContent = usdc(budget); posts.forEach(p => setLamp(p, 0x9aa3a8)); posts.forEach(p => p.lamp.material.emissiveIntensity = 0);
     chips.forEach(c => c.className = '');
     narr.textContent = `The homeowner locks ${usdc(budget)} test USDC once: five escrows, ${lockedRange}, one per stage.`;
     await shot(HOME.pos, HOME.target, 900); await wait(1400);
     for (const [i, s] of RUN.entries()) {
-      window.__progress = s.stage; chips.forEach((c, j) => c.classList.toggle('active', i === j));
+      window.__progress = s.stage; chips.forEach((c, j) => c.classList.toggle('active', i === j)); lightP1(i);
       if (s.replaces) await relock(site, s); else if (STAGES[s.stage]) await STAGES[s.stage](site, s);
       if (s.outcome === 'RELEASED') {
         const who = { 'Pool builder': site.builder, 'Excavation crew': site.crew, 'New heating installer': site.installer2, 'Heating installer': site.installer }[s.trade] ?? site.builder;
@@ -252,9 +314,46 @@ export async function startReplay(ui) {
     chips.forEach(c => c.classList.remove('active'));
     narr.textContent = `Our real testnet run: five trades paid on approval, the missed heating refunded by the cron and handed to a new installer. Six escrows, ${allRange}.`;
     await shot(V(12, 10, 14), V(-1, 0, -2), 1600);
-    window.__progress = 'done'; busy = false; play.disabled = false;
+    blueprint.setLit([], RUN.flatMap((s) => groupsForStep('P1', s.replaces ? 'Heating · new installer' : s.stage)));
+    window.__progress = 'done'; busy = false; play.disabled = false; ui.change.disabled = false;
   }
-  play.onclick = replay;
+  play.onclick = () => {
+    if (scenarioId !== 'P4') { replay(); return; }
+    if (streams.isPlaying()) { streams.pause(); play.textContent = 'Play the simulation'; } else { streams.play(); play.textContent = 'Pause the simulation'; }
+  };
+
+  // ---------- technical plan: hover and click on an element (garden copy during the descent, or the medallion) ----------
+  const planRay = new THREE.Raycaster(), planPtr = new THREE.Vector2();
+  const medalView = ui.medallion.querySelector('.medal-view');
+  const KNOWN = new Set(PLAN_ELEMENTS.map((e) => e.id));
+  medalView.addEventListener('click', (e) => {
+    const id = e.target.closest?.('[data-element]')?.getAttribute('data-element');
+    if (id && KNOWN.has(id)) showElement(id);
+  });
+  function pickPlan(e) {
+    if (!blueprint.garden.visible) return null;
+    const c = renderer.domElement.getBoundingClientRect();
+    planPtr.set(((e.clientX - c.left) / c.width) * 2 - 1, -((e.clientY - c.top) / c.height) * 2 + 1);
+    planRay.setFromCamera(planPtr, camera);
+    return planRay.intersectObjects(blueprint.gardenPickables, false)[0]?.object ?? null;
+  }
+  const showElement = (id) => {
+    const info = elementInfo(id, scenarioId === 'P4' ? 'P4' : 'P1');
+    panel.style.display = 'block';
+    panel.innerHTML = `<b>${info.label}</b> <span class="tag">${info.groupLabel}</span><br>Who: ${info.who}<br>How it is paid: ${info.howPaid}${scenarioId === 'P4' ? ` <span class="sim">${SIMULATED}</span>` : ''}<p></p><button type="button" id="close">Close</button>`;
+    panel.querySelector('#close').onclick = () => { panel.style.display = 'none'; };
+  };
+  addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') return;
+    const o = pickPlan(e);
+    blueprint.setHover(o);
+    document.body.style.cursor = o ? 'pointer' : '';
+  });
+  addEventListener('click', (e) => {
+    if (e.target !== renderer.domElement) return;
+    const o = pickPlan(e);
+    if (o) { blueprint.setHover(o); showElement(o.userData.elementId); }
+  });
 
   // ---------- tap a signpost to open its proofs ----------
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let downAt = 0;
@@ -272,8 +371,21 @@ export async function startReplay(ui) {
   addEventListener('resize', resize); resize();
   buildSite();
   const clock = new THREE.Clock(); let t = 0, puffClock = 0;
+  let firstFrame = true;
   renderer.setAnimationLoop(() => {
-    const dt = Math.min(clock.getDelta(), 1 / 20) * SPEED; t += dt;
+    const realDt = clock.getDelta();
+    quality.sample(realDt * 1000);
+    const dt = Math.min(realDt, 1 / 20) * SPEED; t += dt;
+    chrome.update(Math.min(realDt, 1 / 20));
+    blueprint.update(Math.min(realDt, 1 / 20));
+    streams.update(scenarioId === 'P4' ? dt : 0, fx.particles());
+    fx.update(dt, site);
+    if (scenarioId === 'P4') {
+      const vault = document.getElementById('p4vault');
+      const txt = streams.vaultText();
+      if (vault && vault.textContent !== txt) vault.textContent = txt;
+      if (!streams.isPlaying() && play.textContent === 'Pause the simulation') play.textContent = 'Play the simulation';
+    }
     for (let i = tweens.length - 1; i >= 0; i--) if (tweens[i](dt)) tweens.splice(i, 1);
     stepParticles(dt);
     for (const p of site.people) {
@@ -323,8 +435,10 @@ export async function startReplay(ui) {
     for (let i = puffs.length - 1; i >= 0; i--) { const p = puffs[i]; p.age += dt; p.m.position.y += dt * .7; p.m.scale.setScalar(1 + p.age * 2); p.m.material.opacity = .55 * Math.max(0, 1 - p.age / p.life);
       if (p.age > p.life) { scene.remove(p.m); p.m.material.dispose(); puffs.splice(i, 1); } }
     if (site.waterTop.visible && !reduced) { rippleTex.offset.x = t * .03; rippleTex.offset.y = Math.sin(t * .4) * .05; }
-    controls.update(); renderer.render(scene, camera);
+    if (!chrome.flying()) controls.update();
+    // The medallion is the SVG plan of blueprint.js (DOM, redrawn by chrome.setPlan): one WebGL render per frame.
+    renderer.render(scene, camera);
+    if (firstFrame) { firstFrame = false; fx.hideLoading(); }
   });
-  if (ui.options.auto) replay();
-  return { replay };
+  return { enter, leave, replay, p4Time: () => streams.time() };
 }

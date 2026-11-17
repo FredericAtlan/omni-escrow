@@ -1,0 +1,48 @@
+{
+  "version": 2,
+  "simulated": true,
+  "source": "simulation",
+  "note": "Simulation data of the scenario 'I buy the kit and hire the trades'. No recorded run: amounts are test USDC written as decimal strings (6 decimals, as config/token.json), times are seconds from the start of the demo (accelerated: one working day lasts dayLength seconds). Never shown as a real run.",
+  "scenarios": {
+    "P4": {
+      "id": "P4",
+      "title": "I buy the kit and hire the trades",
+      "simulated": true,
+      "unit": "test USDC",
+      "budget": "1.00",
+      "dayLength": 4,
+      "steps": [
+        { "n": 1, "id": "excavation", "title": "Setting out & excavation", "artisan": "Excavation crew", "mode": "by-the-day", "ratePerDay": "0.05", "days": 2, "cap": "0.10", "groups": ["excavation"], "startAt": 2 },
+        { "n": 2, "id": "slab-walls", "title": "Floor slab & walls", "artisan": "Mason", "mode": "by-the-task", "amount": "0.07", "groups": ["shell"], "startAt": 13, "payAt": 17 },
+        { "n": 3, "id": "plumbing", "title": "Plumbing & pressure test", "artisan": "Plumber", "mode": "by-the-task", "amount": "0.07", "groups": ["plumbing"], "startAt": 19, "payAt": 23 },
+        { "n": 4, "id": "backfill", "title": "Backfill & coping beam", "artisan": "Mason", "mode": "by-the-task", "amount": "0.05", "groups": ["shell", "excavation"], "startAt": 24, "payAt": 28 },
+        { "n": 5, "id": "electrical", "title": "Electrical", "artisan": "Electrician", "mode": "by-the-task", "amount": "0.06", "groups": ["electrical"], "startAt": 30, "payAt": 34 },
+        { "n": 6, "id": "liner", "title": "Liner & filling", "artisan": "Liner fitter", "mode": "by-the-task", "amount": "0.05", "groups": ["liner"], "startAt": 36, "payAt": 40 },
+        { "n": 7, "id": "plant-room", "title": "Plant room: filtration & heat pump", "artisan": "Installer", "mode": "by-the-task", "amount": "0.05", "groups": ["plant-room", "heating"], "startAt": 43, "payAt": 47 },
+        { "n": 8, "id": "garden", "title": "Coping, paving & garden", "artisan": "Landscaper", "mode": "by-the-day", "ratePerDay": "0.033", "days": 3, "cap": "0.10", "groups": ["garden"], "startAt": 50 }
+      ],
+      "materials": [
+        { "id": "pool-kit", "label": "Pool kit (panels) & fittings to seal", "amount": "0.12", "step": 2, "at": 11 },
+        { "id": "concrete", "label": "Concrete, rebar, drainage gravel", "amount": "0.05", "step": 2, "at": 12 },
+        { "id": "pipes", "label": "PVC pressure pipes & fittings", "amount": "0.03", "step": 3, "at": 18 },
+        { "id": "cable", "label": "Buried cable, switch box, 2 lights", "amount": "0.03", "step": 5, "at": 29 },
+        { "id": "liner", "label": "Liner", "amount": "0.05", "step": 6, "at": 35 },
+        { "id": "pump-filter", "label": "Pump & sand filter", "amount": "0.05", "step": 7, "at": 41 },
+        { "id": "heat-pump", "label": "Heat pump", "amount": "0.07", "step": 7, "at": 42 },
+        { "id": "paving", "label": "Coping, paving, plants", "amount": "0.05", "step": 8, "at": 48 }
+      ],
+      "incident": {
+        "step": 8,
+        "artisan": "Landscaper",
+        "stopsOnDay": 2,
+        "label": "Paused by Reactive · no check-in",
+        "reason": "no check-in",
+        "replacement": "Landscaper",
+        "replacementLabel": "Second landscaper",
+        "pausedAt": 55,
+        "stoppedAt": 57,
+        "replacementStartAt": 58
+      }
+    }
+  }
+}

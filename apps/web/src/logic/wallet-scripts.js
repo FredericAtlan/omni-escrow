@@ -111,8 +111,13 @@ function script({
     many,
     // E4: played on the dry stack (its Reactive contract has no lREACT left); the visitor tops it up.
     dryStack,
+    // S2, S5: the refund by the Reactive CRON is promised, so the panel says its honest delay (copy 'cron.delay').
+    cronNoteKey: CRON_NOTE_SCENARIOS.has(scenarioId) ? 'cron.delay' : null,
   });
 }
+
+/** Scenarios whose wallet panel promises the refund by the CRON after the deadline. */
+const CRON_NOTE_SCENARIOS = new Set(['S2', 'S5']);
 
 /**
  * Scripts by scenario id. S1: release on proof (deadline 1 hour, the proof is submitted at once, the Reactive callback

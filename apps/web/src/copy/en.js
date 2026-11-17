@@ -84,7 +84,8 @@ export const COPY = Object.freeze({
   'hero.node.dao': 'You',
   'hero.node.verifier': 'ProofVerifier',
   'hero.node.reactive': 'Reactive',
-  'hero.node.escrow': 'DAOEscrow',
+  // Label of the escrow node of the animated loop (the contract keeps its name DAOEscrow in the code, ABIs and links).
+  'hero.node.escrow': 'Escrow',
   'hero.node.beneficiary': 'Trade',
   'hero.step.lock': '1 · lock',
   'hero.step.prove': '2 · prove',
@@ -628,6 +629,13 @@ export const COPY = Object.freeze({
   'plan.status.DEADLINE_PASSED': 'Deadline passed',
   'plan.status.REFUNDED': 'Refunded',
   'plan.status.none': 'Not locked yet',
+  // Honest delay of the Reactive CRON (measured on testnet), and the state of a step past its deadline, not refunded yet.
+  'cron.delay': 'The cron refunds it within a few minutes after the deadline, sometimes up to 30 on testnet.',
+  'cron.waiting': 'Deadline passed · waiting for the cron (usually a few minutes)',
+  'cron.since.sec': '{n} s since deadline',
+  'cron.since.min': '{n} min since deadline',
+  'cron.since.h': '{n} h since deadline',
+  'cron.since.d': '{n} d since deadline',
   'plan.card.aria': 'Step {n}: {step}, {trade}, {status}',
   'plan.card.amount': 'Amount',
   'plan.card.deadline': 'Deadline',
@@ -649,6 +657,10 @@ export const COPY = Object.freeze({
   'plan.vault.aria': 'Budget vault: {remaining} still locked out of {total}',
   'plan.vault.remaining': 'still locked',
   'plan.vault.total': 'out of {total}',
+  'plan.vault.line.locked': '{amount} still locked',
+  'plan.vault.line.back': '{amount} back to you',
+  'plan.vault.line.relocked': 're-locked',
+  'plan.vault.lines.aria': 'Budget vault at this point of the replay',
   'plan.timeline.aria': 'Building timeline, in weeks',
   'plan.timeline.week': 'W{n}',
   'plan.timeline.play': 'Play',
@@ -821,7 +833,7 @@ export const COPY = Object.freeze({
 
   // 1.16 Home: pool hero, 'What if…?' and 'Under the hood' (components/HomeHero.jsx, WhatIfSection.jsx, App.jsx).
   'home.hero.eyebrow': 'Set it and forget it · Ethereum Sepolia · Reactive Network',
-  'home.hero.title': 'Build a pool. Pay each trade only when the step is done.',
+  'home.hero.title': 'Build a pool. Pay by the step, or by the second.',
   'home.hero.lead': 'Lock the budget once, one escrow per step. You approve, the trade is paid. A step missed at its deadline comes back to you, with nothing to do.',
   'home.hero.watch': 'Watch the pool project',
   'home.hero.planOwn': 'Plan your own',
@@ -862,6 +874,17 @@ export const COPY = Object.freeze({
   'home.hero.see3d': 'See it in 3D',
   'home.hero.tryWallet': 'Try it with your wallet',
   'home.hero.planOwnLink': 'Or plan your own project',
+  // Two ways to build the pool, side by side (same labels as the entry card of the 3D page).
+  'home.hero.cards.aria': 'Two ways to build the pool',
+  'home.hero.p1.title': 'One pool builder does it all',
+  'home.hero.p1.mode': 'Pay by milestone: one escrow per step, paid when you approve it.',
+  'home.hero.p1.plan': 'Plan it',
+  'home.hero.p4.title': 'I buy the kit and hire the trades',
+  'home.hero.p4.mode': 'Pay by the step or by the day: some trades are paid as a stream that Reactive pauses without a check-in.',
+  'home.hero.p4.facts': '{steps} steps, {trades} trades, {byDay} paid by the day (money flows every second), materials bought directly.',
+  'home.hero.p4.badge': 'Simulated',
+  'home.hero.p4.plan': 'Plan it',
+  'home.hero.p4.see3d': 'See it in 3D',
 
   // Replay controls (components/ReplayControls.jsx), every scenario and the pool plan.
   'replay.aria': 'Replay: play, pause, previous or next step, cursor',
@@ -936,6 +959,40 @@ export const COPY = Object.freeze({
   'help.verify.sourcify': 'Sourcify',
   'help.verify.readme': 'The repository README lists the deployment, the testnet transactions of each scenario and how to check them.',
 
+  // Plan P4 'I buy the kit and hire the trades' (components/StreamPlanScreen.jsx, logic/stream-plan.js): Simulate only.
+  'plan.P4.name': 'I buy the kit and hire the trades',
+  'plan.P4.story': 'You buy the pool kit yourself and hire seven trades. Two are paid by the day, as a stream that Reactive pauses when nobody checks in; the others are paid by the task. Budget 1.00 test USDC: 0.45 of materials, 0.55 of labour.',
+  'plan.P4.badge': 'Simulated',
+  'plan.P4.badgeNote': 'Simulated data: this scenario has no real run yet.',
+  'plan.P4.mode.simulate': 'Simulate',
+  'plan.P4.play': 'Play',
+  'plan.P4.pause': 'Pause',
+  'plan.P4.restart': 'Restart',
+  'plan.P4.materials': 'Materials bought: {material}',
+  'plan.P4.state.pending': 'Waiting',
+  'plan.P4.state.working': 'At work',
+  'plan.P4.material.delivered': 'delivered',
+  'plan.P4.material.toOrder': 'to order',
+  'plan.P4.materials.title': 'Materials you buy directly',
+  'plan.P4.materials.aria': 'Materials bought by the homeowner',
+  'plan.P4.noProof': 'Simulated · no proof yet',
+  'plan.view': 'Plan view',
+  'plan.view.start3d': 'Start the 3D simulation',
+  'plan.view.replay3d': 'Replay the real run in 3D',
+  'plan.view.change': 'Change scenario',
+  'plan.P4.state.flowing': 'Paid by the second',
+  'plan.P4.state.paused': 'Paused by Reactive · no check-in',
+  'plan.P4.state.stopped': 'Stopped',
+  'plan.P4.state.done': 'Paid',
+  'plan.P4.replacedBy': 'Finished by the {trade}',
+  'plan.P4.clock': 'Time {s} s of {end} s',
+  'plan.P4.paid': 'Spent so far: {paid} of {budget} {unit}',
+  'plan.P4.counter.aria': 'Streamed so far',
+  'plan.P4.steps.aria': 'Steps of the plan',
+  'plan.P4.open': 'What if I buy the kit and hire the trades?',
+  'plan.P4.openNote': 'Eight steps, seven trades, some paid by the day. Simulated.',
+  'plan.P4.see3d': 'See it in 3D',
+
   // HUD (Obsidian Telemetry): flight recorder of the scenario screen.
   'hud.recorder.aria': 'Flight recorder: progress of the scenario steps',
   'hud.recorder.rec': 'REC',
@@ -968,7 +1025,7 @@ export function t(key, params) {
 
 /** Composed sentences of the plan summary (keys above, no text outside COPY). */
 export const summary = Object.freeze({
-  /** '4 approvals · nothing else to do', '4 approvals · 1 other action'… */
+  /** P1: '5 approvals · 1 re-lock · nothing else to do'; otherwise '2 approvals · nothing else to do', '1 approval · 1 other action'… */
   ownerActions(approvals, otherActions, relocks = 0) {
     const a = Number.isInteger(approvals) && approvals > 0 ? approvals : 0;
     const o = Number.isInteger(otherActions) && otherActions > 0 ? otherActions : 0;

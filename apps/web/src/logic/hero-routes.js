@@ -1,11 +1,15 @@
 // Home page routes. 1) The hero's links (homeHeroLinks): 'Watch the pool project', 'Try it with your wallet', 'Or plan
-// your own project' and the proof line 'See the proofs' (Real run of P1, only when P1 ran on testnet).
+// your own project' and 'See the proofs' (Real run of P1, only when P1 ran on testnet); the two hero cards (heroCards),
+// one shape and one link class for P1 and P4.
 // 2) The loop of 'What if…?' (HeroLoop.jsx): one animated route per scenario, in the same five nodes. A row click shows
 // its route. A route is the list of the token's stops; each stop lights its node in a tone and names what happens there.
 // Tones: 'ok' (green, released), 'lasna' (violet, Reactive acts), 'hold' (amber, funds locked), 'refund' (orange,
 // funds back to the DAO), 'reject' (red, refused or out of service).
 import { hasLiveRun } from './live-scenarios.js';
 import { PLAN_NEW, planNewRoute, planRoute, routeHash } from './routes.js';
+import { P4, SIMULATED_LABEL, sourceLabel } from './stream-scenarios.js';
+import { t } from '../copy/en.js';
+import { resolveEntry } from '../pool3d/entry-route.js';
 
 /** Plan of the hero: the pool project. */
 export const HERO_PLAN_ID = 'P1';
@@ -25,6 +29,63 @@ export function homeHeroLinks(liveScenarios) {
       ? Object.freeze({ textKey: 'home.hero.proof', linkKey: 'home.hero.proofLink', href: routeHash(planRoute(HERO_PLAN_ID, 'live')) })
       : null,
   });
+}
+
+/** Links of the hero cards: 'Plan it' opens the plan view, 'See it in 3D' the 3D scene (plan view without WebGL). */
+export const P4_PLAN_HREF = './pool-3d.html?scenario=P4';
+export const P4_3D_HREF = './pool-3d.html?scenario=P4&view=3d';
+export const P1_PLAN_HREF = './pool-3d.html?scenario=P1';
+export const P1_3D_HREF = './pool-3d.html?scenario=P1&view=3d';
+
+/** The one class of every link of the two hero cards (its font-size lives in launchpad.css, nowhere else). */
+export const HERO_CARD_LINK_CLASS = 'home-hero-card-link';
+
+/** 'Plan it' is offered for P1 only if the 3D page opens the plan view of P1 for ?scenario=P1. */
+export function p1HasPlanView() {
+  const entry = resolveEntry(P1_PLAN_HREF.slice(P1_PLAN_HREF.indexOf('?')));
+  return entry.scenario === 'P1' && entry.screen === 'plan';
+}
+
+/** Figures of the P4 card, counted from config/stream-scenarios.json: steps, trades, trades paid by the day. */
+export function heroCardCounts(scenario = P4) {
+  return Object.freeze({
+    steps: scenario.steps.length,
+    trades: new Set(scenario.steps.map((s) => s.artisan)).size,
+    byDay: scenario.steps.filter((s) => s.mode === 'by-the-day').length,
+  });
+}
+
+const link = (key, labelKey, href) => Object.freeze({ key, labelKey, label: t(labelKey), href, className: HERO_CARD_LINK_CLASS });
+
+/**
+ * The two cards of the hero, at the same level and in the same shape — {id, title, badge?, text, facts, links} —
+ * rendered by one template in HomeHero.jsx: 'One pool builder does it all' (P1, pay by milestone; its fact line is the
+ * proof line of the real run, shown only when P1 ran on testnet) and 'I buy the kit and hire the trades' (P4, figures
+ * counted from config/stream-scenarios.json, badge 'Simulated' while no run P4R is recorded). No amount here.
+ * Links, same class for both: P1 'Plan it' (when ?scenario=P1 opens its plan view), 'See it in 3D' (the replay of P1,
+ * no choice card) and 'See the proofs' (Real run, only when proven); P4 'Plan it' and 'See it in 3D'.
+ */
+export function heroCards(liveScenarios = null, scenario = P4) {
+  const proven = hasLiveRun(HERO_PLAN_ID, liveScenarios);
+  const counts = heroCardCounts(scenario);
+  const simulated = sourceLabel('P4') === SIMULATED_LABEL;
+  const p1Links = [
+    ...(p1HasPlanView() ? [link('plan', 'home.hero.p1.plan', P1_PLAN_HREF)] : []),
+    link('see3d', 'home.hero.see3d', P1_3D_HREF),
+    ...(proven ? [link('proofs', 'home.hero.proofLink', routeHash(planRoute(HERO_PLAN_ID, 'live')))] : []),
+  ];
+  return Object.freeze([
+    Object.freeze({
+      id: 'P1', titleKey: 'home.hero.p1.title', modeKey: 'home.hero.p1.mode', title: t('home.hero.p1.title'), text: t('home.hero.p1.mode'),
+      facts: Object.freeze(proven ? [t('home.hero.proof')] : []), live: proven, simulated: false, links: Object.freeze(p1Links),
+    }),
+    Object.freeze({
+      id: 'P4', titleKey: 'home.hero.p4.title', modeKey: 'home.hero.p4.mode', title: t('home.hero.p4.title'), text: t('home.hero.p4.mode'),
+      ...(simulated ? { badge: t('home.hero.p4.badge') } : {}),
+      facts: Object.freeze([t('home.hero.p4.facts', counts)]), live: false, simulated,
+      links: Object.freeze([link('plan', 'home.hero.p4.plan', P4_PLAN_HREF), link('see3d', 'home.hero.p4.see3d', P4_3D_HREF)]),
+    }),
+  ]);
 }
 
 /** The three steps of the hero, aligned on its animation: lock once, approve → paid, missed deadline → back. */

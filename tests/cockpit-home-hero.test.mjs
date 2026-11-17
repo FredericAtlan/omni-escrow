@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COPY, t } from '../apps/web/src/copy/en.js';
-import { HERO_STEPS, homeHeroLinks } from '../apps/web/src/logic/hero-routes.js';
+import { HERO_STEPS, heroCards, homeHeroLinks } from '../apps/web/src/logic/hero-routes.js';
 import { parseRoute } from '../apps/web/src/logic/routes.js';
 import { read } from './cockpit-scenario-helpers.mjs';
 
@@ -21,15 +21,16 @@ test('no figure in the hero: no 0.85 USDC, 0.15 USDC nor 4 approvals, no live re
 
 test('eyebrow, title, sentence and the three steps, word for word', () => {
   assert.equal(t('home.hero.eyebrow'), 'Set it and forget it · Ethereum Sepolia · Reactive Network');
-  assert.equal(t('home.hero.title'), 'Build a pool. Pay each trade only when the step is done.');
+  // Title changed on 17/11: it no longer speaks of one payment mode only (two cards, P1 and P4).
+  assert.equal(t('home.hero.title'), 'Build a pool. Pay by the step, or by the second.');
   assert.equal(t('home.hero.sentence'), 'Lock the budget once. Approve a step, the trade is paid. Miss a deadline, the money comes back to you.');
   assert.deepEqual(HERO_STEPS.map((s) => [t(s.titleKey), t(s.bodyKey)]), [
     ['Lock the budget once.', 'One escrow per step of your project.'],
     ['Approve a step, the trade is paid.', 'Reactive sees your approval and pays automatically.'],
     ['Missed deadline? The money comes back.', 'No reminder, no action from you.'],
   ]);
-  // Order on screen: eyebrow, title, sentence, steps, proof, actions.
-  const order = ["t('home.hero.eyebrow')", "t('home.hero.title')", "t('home.hero.sentence')", 'HERO_STEPS.map', 'links.proof &&', 'home-hero-actions'];
+  // Order on screen: eyebrow, title, sentence, steps, the two cards (the proof is the fact line of P1), actions.
+  const order = ["t('home.hero.eyebrow')", "t('home.hero.title')", "t('home.hero.sentence')", 'HERO_STEPS.map', 'card.facts.map', 'home-hero-actions'];
   const at = order.map((s) => CODE.indexOf(s));
   assert.ok(at.every((i) => i > 0), 'every part rendered');
   for (let i = 1; i < at.length; i += 1) assert.ok(at[i] > at[i - 1], order[i]);
@@ -46,7 +47,17 @@ test('proof line and "See the proofs" (Real run of P1) only when P1 has a testne
   delete without.P1;
   assert.equal(homeHeroLinks(without).proof, null);
   assert.equal(homeHeroLinks(null).proof, null);
-  assert.match(CODE, /\{links\.proof && \(/);
+  // The P1 card shows the proof line and 'See the proofs' only with the association.
+  const proven = heroCards(CONFIG)[0];
+  assert.deepEqual([...proven.facts], [t(links.proof.textKey)]);
+  assert.equal(proven.links.find((l) => l.key === 'proofs').href, links.proof.href);
+  for (const cfg of [without, null]) {
+    const p1 = heroCards(cfg)[0];
+    assert.deepEqual([...p1.facts], []);
+    assert.equal(p1.live, false);
+    assert.equal(p1.links.find((l) => l.key === 'proofs'), undefined);
+  }
+  assert.match(CODE, /card\.facts\.map\(/);
 });
 
 test('actions: one primary button to the pool project, "Try it with your wallet" and "Or plan your own project"', () => {

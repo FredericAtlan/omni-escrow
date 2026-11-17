@@ -11,9 +11,10 @@ const DEFAULT_WIDTH_PX = 960;
  * Real run (`real`, logic/plan.js planRealTimeline): the scale of the real run in minutes, a deadline after the end of
  * the run is a single 'later →' mark at the end of its row. Positions come from logic/plan-timeline.js layoutTimeline
  * (pure, in px of the measured track). The needle (moved with transform: translateX) sits under the points; it is
- * moved by the replay controls shared with every scenario (components/ReplayControls.jsx).
+ * moved by the replay controls shared with every scenario (components/ReplayControls.jsx), which also show the time of
+ * the cursor ('Minute N', 'Week N') in their own row, next to 'Step n of m' (logic/plan.js replayTimeLabel).
  */
-function PlanTimeline({ plan, escrows, progress, nowWeek, real = null, nowMinute = 0 }) {
+function PlanTimeline({ plan, escrows, progress, real = null }) {
   const scaleRef = useRef(null);
   const [widthPx, setWidthPx] = useState(DEFAULT_WIDTH_PX);
   useLayoutEffect(() => {
@@ -31,7 +32,6 @@ function PlanTimeline({ plan, escrows, progress, nowWeek, real = null, nowMinute
   }, []);
   const mode = real ? 'real' : 'sim';
   const layout = useMemo(() => layoutTimeline({ plan, escrows, widthPx, mode }), [plan, escrows, widthPx, mode]);
-  const nowText = real ? t('plan.timeline.nowMinute', { n: Math.floor(nowMinute) }) : t('plan.timeline.now', { n: Math.floor(nowWeek) });
   return (
     <section className="plan-timeline" aria-label={t(real ? 'plan.timeline.realAria' : 'plan.timeline.aria')}>
       {real && <p className="plan-timeline-caption">{real.caption}</p>}
@@ -76,7 +76,6 @@ function PlanTimeline({ plan, escrows, progress, nowWeek, real = null, nowMinute
           </div>
         </div>
       </div>
-      <p className="plan-now" aria-live="polite">{nowText}</p>
     </section>
   );
 }

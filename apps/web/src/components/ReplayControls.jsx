@@ -8,9 +8,10 @@ import { keyToReplayAction } from '../logic/replay.js';
  * Play / Pause, next step and a cursor over the steps (logic/replay.js). The keyboard works on the whole screen:
  * space = Play / Pause, ← → = previous / next step (never inside a form field, never with a modifier, never while a
  * dialog is open). The keys are taken in the capture phase, so the scenario navigation does not also see them.
- * Props: { count, index, playing, onAction(action), label? (text of the current step) }.
+ * Props: { count, index, playing, onAction(action), label? (text of the current step), timeLabel? (time of the cursor,
+ * e.g. 'Minute 12' of a plan's real run, shown in the same row, right after 'Step n of m') }.
  */
-function ReplayControls({ count, index, playing, onAction, label = '', disabled = false }) {
+function ReplayControls({ count, index, playing, onAction, label = '', timeLabel = '', disabled = false }) {
   useEffect(() => {
     if (disabled || typeof window === 'undefined') return undefined;
     const onKey = (e) => {
@@ -54,6 +55,7 @@ function ReplayControls({ count, index, playing, onAction, label = '', disabled 
         onChange={(ev) => onAction({ type: 'seek', index: Number(ev.target.value) })}
       />
       <span className="replay-position">{position}</span>
+      {timeLabel && <span className="replay-time">{timeLabel}</span>}
     </div>
   );
 }

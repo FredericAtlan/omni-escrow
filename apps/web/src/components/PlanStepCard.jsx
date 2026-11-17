@@ -1,6 +1,8 @@
 import { memo, useState } from 'react';
 import Icon from './Icon.jsx';
+import StepStatusBadge from './StepStatusBadge.js';
 import { t } from '../copy/en.js';
+import { stepCronWait } from '../logic/deadline-wait.js';
 import { shortHex } from '../logic/explorers.js';
 import { formatPlanAmount, realDeadlineLabel, stepHistoryText, stepProofGroups, weekOf } from '../logic/plan.js';
 import { stageProofLinks } from '../logic/plan-proof.js';
@@ -17,10 +19,13 @@ const STATUS_TONE = Object.freeze({
  */
 function PlanStepCard({
   step, index, live = false, timeline = null, real = null, canApprove = false, approving = false, onApprove = null, as = 'li',
+  nowSec = null,
 }) {
   const [open, setOpen] = useState(false);
   const status = step.status;
-  const statusText = status ? t(`plan.status.${status}`) : t('plan.status.none');
+  // Past its deadline and not refunded yet: 'waiting for the cron' with the time since the deadline, not a frozen state.
+  const wait = stepCronWait(step, nowSec);
+  const statusText = wait.waiting ? wait.text : status ? t(`plan.status.${status}`) : t('plan.status.none');
   // A visitor plan ('Plan your own') carries the visitor's own label; P1 its copy keys.
   const stepText = step.labelKey ? t(step.labelKey) : (step.label ?? '');
   const tradeText = step.trade ? t(`plan.trade.${step.trade}`) : t('plan.yours.trade');
@@ -54,7 +59,7 @@ function PlanStepCard({
         <dt>{t('plan.card.deadline')}</dt>
         <dd>{deadlineText}</dd>
       </dl>
-      <p className="plan-card-badge" role="status">{statusText}</p>
+      <StepStatusBadge statusText={statusText} wait={wait} />
       {status === 'REFUNDED' && step.refundByCron && <p className="plan-card-note">{t('plan.card.cron')}</p>}
       {history && <p className="plan-card-note plan-card-history">{history}</p>}
       {onApprove && canApprove && (

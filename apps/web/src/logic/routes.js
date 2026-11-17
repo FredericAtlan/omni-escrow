@@ -4,6 +4,7 @@
 import { planFromHash } from './plan-builder.js';
 import { presetById } from './plan-preset.js';
 import { planById, scenarioById } from './scenarios.js';
+import { streamPlanById } from './stream-plan.js';
 
 export const HOME = Object.freeze({ screen: 'home' });
 export const TOUR = Object.freeze({ screen: 'tour' });
@@ -63,7 +64,16 @@ export function parseRoute(hash) {
   if (m && planById(m[1].toUpperCase()) && (m[2] === undefined || m[2] === 'simulate' || m[2] === 'real-run')) {
     return planRoute(m[1].toUpperCase(), SEGMENT_TO_MODE[m[2]]);
   }
+  // Stream plans (P4): Simulate only, no real-run address.
+  if (m && streamPlanById(m[1].toUpperCase()) && (m[2] === undefined || m[2] === 'simulate')) {
+    return streamPlanRoute(m[1].toUpperCase());
+  }
   return HOME;
+}
+
+/** Route of a stream plan (P4): always Simulate. */
+export function streamPlanRoute(id) {
+  return Object.freeze({ screen: 'streamPlan', id, mode: 'simulate' });
 }
 
 /** Location hash of a route. */
@@ -71,6 +81,7 @@ export function routeHash(route) {
   if (route.screen === 'tour') return '#/tour';
   if (route.screen === 'planNew') return route.preset ? `#/plan/new?preset=${route.preset}` : '#/plan/new';
   if (route.screen === 'planYours') return route.hash;
+  if (route.screen === 'streamPlan') return `#/scenario/${route.id}/simulate`;
   if (route.screen === 'plan') return `#/scenario/${route.id}${route.mode ? `/${MODE_TO_SEGMENT[route.mode]}` : ''}`;
   if (route.screen === 'scenario') return `#/scenario/${route.id}${route.mode ? `/${MODE_TO_SEGMENT[route.mode]}` : ''}`;
   return '#/';

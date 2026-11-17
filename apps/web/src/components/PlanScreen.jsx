@@ -20,8 +20,8 @@ import { escrowIdsFor, liveRunStages } from '../logic/live-scenarios.js';
 import { MAIN_PLAN_ID } from '../logic/scenarios.js';
 import DEPLOYMENT from '../../../../deployments/testnet.json';
 import {
-  compressedTimeline, createPlanLiveSource, cursorTime, isSettled, minuteOf, narrationAt, planEscrows, planEscrowsFromFixture,
-  planRealTimeline, planView, weekOf,
+  compressedTimeline, createPlanLiveSource, cursorTime, isSettled, narrationAt, planEscrows, planEscrowsFromFixture,
+  planRealTimeline, planView, replayTimeLabel,
 } from '../logic/plan.js';
 import { tokenOptions } from '../logic/token-amount.js';
 import { relockOffer, yourPlanCatalog } from '../logic/plan-builder.js';
@@ -29,6 +29,8 @@ import PlanBuilder from './PlanBuilder.jsx';
 import { planGraphFromEscrows, planGraphKey } from '../logic/plan-graph.js';
 import { planProofRows, planStepsRows } from '../logic/plan-proof.js';
 import { mergeStepStatus, yourPlanRows } from '../logic/plan-wallet.js';
+import { planCronNoteKey } from '../logic/deadline-wait.js';
+import { vaultEvents, vaultLines } from '../logic/budget-labels.js';
 import { createLiveSource } from '../logic/sources/live-source.js';
 import { usePlanWallet } from '../hooks/usePlanWallet.js';
 import '../plan.css';
@@ -91,6 +93,8 @@ function YourPlan({ yours, liveUrl, onBack }) {
   const view = useMemo(() => planView(plan, escrows, nowSec), [plan, escrows, nowSec]);
   const rows = yourPlanRows(yours, chain, { nowSec, connected: Boolean(account) });
   const steps = view.steps.map((s, i) => ({ ...s, status: mergeStepStatus(s.status, rows[i]?.status ?? null) }));
+  // A step past its deadline, not refunded yet: the honest delay of the cron (browser clock, refreshed with nowSec).
+  const cronNoteKey = planCronNoteKey(steps, nowSec);
 
   if (relock) {
     return (
@@ -113,16 +117,14 @@ function YourPlan({ yours, liveUrl, onBack }) {
           <p className="plan-lead">{t('plan.yours.lead')}</p>
         </div>
         <div className="plan-body">
-          <BudgetVault total={view.vault.total} remaining={view.vault.remaining} live />
+          <BudgetVault total={view.vault.total} remaining={view.vault.remaining} live lines={vaultLines({ events: vaultEvents(escrows), cursor: nowSec })} />
           <div className="plan-main">
             {real && (
               <PlanTimeline
                 plan={plan}
                 escrows={escrows}
                 progress={progress}
-                nowWeek={0}
                 real={real}
-                nowMinute={minuteOf(real, cursor)}
               />
             )}
             <ol className="plan-cards">
@@ -136,6 +138,7 @@ function YourPlan({ yours, liveUrl, onBack }) {
                       index={i}
                       live
                       real={real}
+                      nowSec={nowSec}
                       canApprove={Boolean(rows[i]?.canApprove) && s.status === 'LOCKED' && chainOk}
                       approving={busy === `approve-${s.escrowId}`}
                       onApprove={approve}
@@ -161,6 +164,7 @@ function YourPlan({ yours, liveUrl, onBack }) {
           {account && !chainOk && (
             <button type="button" className="ghost plan-switch" onClick={switchToSepolia}>{t('plan.yours.switch')}</button>
           )}
+          {cronNoteKey && <p className="story-note plan-cron-delay"><Icon name="clock" size={14} /> {t(cronNoteKey)}</p>}
           <p className="story-note"><Icon name="bolt" size={14} /> {t('plan.yours.note')}</p>
           {!liveUrl && <LiveUnavailable availability={{ available: false, reason: 'no_url' }} />}
           {liveError && <LiveUnavailable availability={{ available: false, reason: 'network' }} error={liveError} />}
@@ -308,15 +312,13 @@ function CatalogPlan({ plan, liveUrl, liveScenarios, initialMode = 'simulate', o
           ))}
         </div>
         <div className="plan-body">
-          <BudgetVault total={view.vault.total} remaining={view.vault.remaining} live={live} />
+          <BudgetVault total={view.vault.total} remaining={view.vault.remaining} live={live} lines={vaultLines({ events: vaultEvents(fullEscrows), cursor: nowSec })} />
           <div className="plan-main">
             <PlanTimeline
               plan={plan}
               escrows={fullEscrows}
               progress={progress}
-              nowWeek={weekOf(timeline, nowSec)}
               real={real}
-              nowMinute={minuteOf(real, nowSec)}
             />
             <ReplayControls
               count={replaySteps.length}
@@ -324,13 +326,14 @@ function CatalogPlan({ plan, liveUrl, liveScenarios, initialMode = 'simulate', o
               playing={cursor.playing}
               onAction={onReplay}
               label={story}
+              timeLabel={replayTimeLabel({ real, timeline, nowSec })}
               disabled={replaySteps.length === 0}
             />
             {level === 1 && <PlanGraph graph={graph} />}
             {level === 2 && <PlanStepsLevel steps={stepsRows} live={live} />}
             {level === 3 && <PlanProofLevel rows={proofRows} live={live} />}
             <ol className="plan-cards">
-              {view.steps.map((s, i) => <PlanStepCard key={s.key} step={s} index={i} live={live} timeline={timeline} real={real} />)}
+              {view.steps.map((s, i) => <PlanStepCard key={s.key} step={s} index={i} live={live} timeline={timeline} real={real} nowSec={nowSec} />)}
             </ol>
           </div>
         </div>

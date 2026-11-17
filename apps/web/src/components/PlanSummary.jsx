@@ -6,7 +6,7 @@ import { tokenOptions } from '../logic/token-amount.js';
 /**
  * Final summary of a plan: paid to the trades and returned to the homeowner (Real run: in the token of
  * config/token.json), then what the homeowner did after the lock, approvals apart from the other actions
- * ('4 approvals · nothing else to do'). A refund by the Reactive CRON counts 0 action.
+ * (P1: '5 approvals · 1 re-lock · nothing else to do'). A refund by the Reactive CRON counts 0 action.
  * Each value and its detail are two elements: the detail sits on its own line (logic/plan.js summaryLines).
  * Values of the view at the cursor time; the summary is final once every step is closed.
  */

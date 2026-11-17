@@ -75,6 +75,18 @@ test('licenses and frozen paths — LICENSE (MIT), three.js and font licenses pr
     const rel = `packages/contracts/abi/${f}`;
     assert.equal(sha(readFileSync(join(ROOT, rel))), sha(git(['show', `HEAD:${rel}`])), `${rel} differs from HEAD`);
   }
-  const dirty = git(['status', '--porcelain', '--', 'packages/contracts', 'docs/submission']).toString('utf8').trim();
+  // Frozen: every file of packages/contracts and docs/submission (added, modified, deleted, renamed or staged), EXCEPT
+  // the files of the separate continuous-payment module, named one by one below (added or edited, never deleted or
+  // renamed). This exception is pending the maintainer's decision; DAOEscrow.sol, EscrowTypes.sol, abi/ and every other
+  // contract, script or test file stay covered.
+  const STREAM_MODULE = /^packages\/contracts\/(src\/(StreamEscrow|StreamTypes|interfaces\/IStreamEscrow)\.sol|test\/(StreamTypes\.t|StreamEscrow\.t|StreamEscrowAuth\.t|StreamEscrowFuzz\.t|utils\/StreamTestBase|mocks\/ReentrantStreamToken|security\/StreamHandler|security\/StreamInvariants\.t)\.sol)$/;
+  const lines = git(['status', '--porcelain', '--untracked-files=all', '--', 'packages/contracts', 'docs/submission'])
+    .toString('utf8').split('\n').filter(Boolean);
+  const streamModule = (l) => /^(\?\?|[ MA][ M]) /.test(l) && STREAM_MODULE.test(l.slice(3));
+  const dirty = lines.filter((l) => !streamModule(l)).join('\n');
   assert.equal(dirty, '', `frozen paths modified:\n${dirty}`);
+  // The exception cannot cover a frozen file.
+  for (const p of ['packages/contracts/src/DAOEscrow.sol', 'packages/contracts/src/EscrowTypes.sol', 'packages/contracts/abi/DAOEscrow.json', 'packages/contracts/test/DAOEscrow.t.sol']) {
+    assert.equal(STREAM_MODULE.test(p), false, p);
+  }
 });

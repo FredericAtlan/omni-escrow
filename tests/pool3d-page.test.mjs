@@ -8,13 +8,21 @@ import { ROOT } from './abi-utils.mjs';
 
 import { poolRun } from '../apps/web/src/pool3d/run-data.js';
 import { readReplayOptions } from '../apps/web/src/pool3d/replay.js';
+import { renderPlanView } from '../apps/web/src/pool3d/plan-view.js';
+import { EXPLORERS } from '../apps/web/src/logic/explorers.js';
+import { declaredGroups, LIT_CLASS, litGroups, PLAN_LABELS, renderPlanSvg } from '../apps/web/src/pool3d/blueprint.js';
+import { groupsForStep, PLAN_GROUPS } from '../apps/web/src/pool3d/plan-groups.js';
+import { initialRoute, medallionTitle, nextScreen, planViewReachable } from '../apps/web/src/pool3d/opening.js';
+import { p4SceneModel } from '../apps/web/src/pool3d/streams-3d.js';
+import { playToEnd } from '../apps/web/src/pool3d/scenarios-3d.js';
+import { P4 } from '../apps/web/src/logic/stream-scenarios.js';
 
 const WEB = join(ROOT, 'apps', 'web');
 const POOL3D = join(WEB, 'src', 'pool3d');
 const read = (...p) => readFileSync(join(...p), 'utf8');
 const HTML = read(WEB, 'pool-3d.html');
 const INDEX = read(WEB, 'index.html');
-const MODULES = ['run-data.js', 'scene.js', 'phone.js', 'replay.js', 'main.js'];
+const MODULES = ['run-data.js', 'scene.js', 'phone.js', 'replay.js', 'main.js', 'plan-view.js', 'opening.js', 'blueprint.js'];
 const sources = () => readdirSync(POOL3D).map((name) => ({ name, text: read(POOL3D, name) }));
 const cspOf = (html) => /<meta http-equiv="Content-Security-Policy" content="([^"]*)" \/>/.exec(html)?.[1];
 
@@ -49,19 +57,118 @@ test('the CSP meta of the page is the one of index.html', () => {
   assert.equal(csp, "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'");
 });
 
-test('2D view in the DOM; main.js fills its table from run-data.js and handles no WebGL and the 2D toggle', () => {
-  assert.match(HTML, /<main id="flat">/);
-  assert.match(HTML, /<table>[\s\S]*<th scope="col">Stage<\/th>[\s\S]*<th scope="col">Amount<\/th>[\s\S]*<th scope="col">Outcome<\/th>[\s\S]*<th scope="col">Proofs<\/th>[\s\S]*<tbody id="rows"><\/tbody>/);
-  assert.match(HTML, /id="toggle"[^>]*>2D view</);
+test('plan view in the DOM (it replaces the old flat view); main.js fills it from run-data.js and handles no WebGL and the Plan view button', () => {
+  assert.match(HTML, /<main id="planview" aria-label="Plan view" hidden><\/main>/);
+  assert.doesNotMatch(HTML, /2D view/, 'no 2D view button any more');
+  assert.match(HTML, /id="plan-view"[^>]*>Plan view</);
   const main = read(POOL3D, 'main.js');
   assert.match(main, /from '\.\/run-data\.js'/);
-  assert.match(main, /getElementById\('rows'\)\.innerHTML = RUN\.map/);
+  assert.match(main, /planView\.innerHTML = renderPlanView\(scenarioId/);
   assert.match(main, /getContext\('webgl2'\) \|\| probe\.getContext\('webgl'\)/, 'WebGL probe');
-  assert.match(main, /if \(!hasWebGL\(\)\) \{ setFlat\(true\);/, 'no WebGL: 2D view');
-  assert.match(main, /catch\(\(e\) => \{ console\.error\(e\); setFlat\(true\); \}\)/, 'scene failure: 2D view');
-  assert.match(main, /toggle\.onclick = \(\) => setFlat\(/, 'user toggle');
+  assert.match(main, /if \(!hasWebGL\(\)\) \{ webgl = false;/, 'no WebGL: the plan view, 3D button disabled');
+  assert.match(main, /console\.error\(e\); webgl = false; loading\.hidden = true; show\('plan'\);/, 'scene failure: plan view');
+  assert.match(main, /getElementById\('plan-view'\)\.onclick = \(\) => go\('planView'\)/, 'user button Plan view');
   assert.match(main, /import\('\.\/replay\.js'\)/, 'three loaded only with WebGL');
   assert.doesNotMatch(main, /^import .* from 'three/m);
+});
+
+test('plan view of P1: the six rows of the real run with their 17 proof links from logic/explorers.js; fallback without WebGL', () => {
+  const html = renderPlanView('P1', { webgl: true });
+  assert.match(html, /<th scope="col">Stage<\/th>[\s\S]*<th scope="col">Amount<\/th>[\s\S]*<th scope="col">State<\/th>[\s\S]*<th scope="col">Proofs<\/th>[\s\S]*<tbody id="rows">/);
+  const rows = [...html.matchAll(/<tr class="step-row"/g)];
+  assert.equal(rows.length, 6, 'six escrows: five steps and the heating step locked again');
+  assert.equal(poolRun.length, 6);
+  const links = [...html.matchAll(/<a href="([^"]+)" target="_blank" rel="noopener" data-proof-link="(?:lock|approval|callback)">/g)].map((m) => m[1]);
+  assert.equal(links.length, 17, 'lock, approval and callback links');
+  assert.equal([...html.matchAll(/data-proof-link=/g)].length, 17, 'every proof link carries data-proof-link');
+  assert.match(html, /data-plan-svg/);
+  assert.match(html, /data-plan-list/);
+  assert.equal([...html.matchAll(/<tr class="step-row" tabindex="0" data-step="/g)].length, 6, 'one [data-step] row per escrow');
+  const expected = poolRun.flatMap((s) => [s.proofs.lock, s.proofs.approval, s.proofs.callback].filter(Boolean));
+  assert.deepEqual(links, expected);
+  for (const href of links) assert.ok(href.startsWith(`${EXPLORERS.sepolia}/tx/`) || href.startsWith(`${EXPLORERS.lasna}/tx/`), href);
+  assert.equal(links.filter((h) => h.startsWith(EXPLORERS.lasna)).length, 6, 'one Reactive callback per escrow');
+  const flat = renderPlanView('P1', { webgl: false });
+  assert.match(flat, /id="plan-start" disabled/, 'no WebGL: the 3D button is disabled');
+  assert.equal([...flat.matchAll(/<a href=/g)].length, 17, 'no WebGL: the same proofs');
+  assert.match(flat, /<svg /, 'no WebGL: the plan is still drawn');
+});
+
+test('plan view after the choice: [data-plan-svg] declares every group and the labels, [data-plan-list]; hover lights its groups only', () => {
+  const GROUPS = ['excavation', 'shell', 'plumbing', 'electrical', 'liner', 'plant-room', 'heating', 'garden'];
+  for (const id of ['P1', 'P4']) {
+    const html = renderPlanView(id);
+    const svg = /<div class="plan-drawing" id="plan-drawing" data-plan-svg>([\s\S]*?<\/svg>)<\/div>/.exec(html)?.[1];
+    assert.ok(svg, `${id}: plan SVG in [data-plan-svg]`);
+    assert.deepEqual(declaredGroups(svg), GROUPS, `${id}: every group declared`);
+    for (const l of PLAN_LABELS) assert.ok(svg.includes(`>${l}</text>`), `${id}: ${l}`);
+    assert.match(html, /<div class="plan-right" data-plan-list>/);
+    const rows = [...html.matchAll(/<tr class="step-row" tabindex="0" data-step="[^"]+" data-groups="([^"]*)"/g)].map((m) => m[1].split(' '));
+    assert.equal(rows.length, id === 'P1' ? 6 : 8);
+    for (const groups of rows) {
+      // main.js lights a hovered row by redrawing the plan with lit = its groups.
+      const lit = renderPlanSvg({ variant: 'full', lit: groups });
+      const on = new Set([...lit.matchAll(new RegExp(`data-group="([^"]+)"[^>]*class="${LIT_CLASS}"`, 'g'))].map((m) => m[1]));
+      assert.deepEqual(GROUPS.filter((g) => on.has(g)), GROUPS.filter((g) => groups.includes(g)), `${id}: ${groups}`);
+    }
+  }
+  const main = read(POOL3D, 'main.js');
+  assert.match(main, /row\.addEventListener\('mouseenter', \(\) => light\(groups\)\)/);
+  assert.match(main, /row\.addEventListener\('touchstart', \(\) => light\(groups\)/);
+});
+
+test('P4 plan view: Simulated · no proof yet on every step, no proof link; no 2D view anywhere in the page sources', () => {
+  const html = renderPlanView('P4');
+  assert.equal([...html.matchAll(/Simulated · no proof yet/g)].length, 8);
+  assert.doesNotMatch(html, /data-proof-link/);
+  for (const { name, text } of [...sources(), { name: 'pool-3d.html', text: HTML }]) assert.ok(!text.includes('2D view'), `${name}: 2D view left`);
+});
+
+test('journey entry -> plan view -> 3D -> plan view, with the button labels; no WebGL and reduced motion keep the plan view', () => {
+  let s = 'entry';
+  for (const [action, want] of [['choose', 'plan'], ['start', 'scene'], ['planView', 'plan'], ['changeScenario', 'entry']]) {
+    s = nextScreen(s, action); assert.equal(s, want, action);
+  }
+  assert.match(renderPlanView('P4'), />Start the 3D simulation</);
+  assert.match(renderPlanView('P1'), />Replay the real run in 3D</);
+  assert.match(renderPlanView('P1'), />Change scenario</);
+  assert.match(HTML, />Plan view</);
+  assert.match(renderPlanView('P4', { webgl: false }), /id="plan-start" disabled/);
+  assert.equal(nextScreen('plan', 'start', { webgl: false }), 'plan');
+  assert.equal(planViewReachable({ webgl: false }), true);
+  assert.equal(planViewReachable({ webgl: true, reduced: true }), true);
+  assert.deepEqual({ ...initialRoute('?scenario=P1&view=3d', { webgl: false }) }, { screen: 'plan', scenarioId: 'P1' });
+});
+
+test('medallion [data-plan-medallion]: every group declared, title Plan · <step>, only the groups of the step in colour, foldable on phones', () => {
+  assert.match(HTML, /<div id="medallion" data-plan-medallion hidden>/);
+  const groups = groupsForStep('P4', 6);
+  const svg = renderPlanSvg({ variant: 'medallion', lit: groups, title: medallionTitle('Plant room: filtration & heat pump') });
+  assert.deepEqual(declaredGroups(svg), [...PLAN_GROUPS]);
+  assert.deepEqual(litGroups(svg), PLAN_GROUPS.filter((g) => groups.includes(g)));
+  assert.match(svg, /aria-label="Plan · Plant room: filtration &amp; heat pump"/);
+  assert.match(read(POOL3D, 'opening.js'), /setMedal\(!phone\)/);
+  assert.match(HTML, /#medallion\.folded \.medal-view/);
+});
+
+test('P4 scene model without WebGL: coin emitters active while a stream flows and off from the pause, counters, 8 trucks, 7 trades, Simulated', () => {
+  const inc = P4.incident;
+  const m0 = p4SceneModel(0);
+  assert.equal(m0.simulated, 'Simulated');
+  assert.equal(m0.trades.length, 7);
+  assert.equal(m0.trucks.length, 8);
+  assert.ok(m0.emitters.every((e) => !e.active));
+  const flowing = p4SceneModel(4);
+  assert.equal(flowing.emitters.find((e) => e.stepId === 'excavation').active, true);
+  assert.match(flowing.counters.find((c) => c.stepId === 'excavation').text, /^0\.\d{4} \/ 0\.10 test USDC$/);
+  assert.equal(p4SceneModel(inc.pausedAt - 0.5).emitters.find((e) => e.stepId === 'garden').active, true);
+  const paused = p4SceneModel(inc.pausedAt);
+  assert.equal(paused.emitters.find((e) => e.stepId === 'garden').active, false, 'off at the pause');
+  assert.equal(paused.pauseSign, 'Paused by Reactive · no check-in');
+  const end = p4SceneModel(1e6);
+  assert.ok(end.trucks.every((d) => d.delivered));
+  assert.equal(end.finished, true);
+  assert.equal(playToEnd('P1').finished, true, 'P1 still plays to its end');
 });
 
 test('replay.js reads prefers-reduced-motion, ?auto and ?speed=N; Best view and key B', () => {

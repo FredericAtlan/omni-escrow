@@ -1,0 +1,44 @@
+// Entry routing of the 3D page (pool3d/entry-route.js, re-exported by opening.js): ?scenario=P1&view=3d opens the replay
+// of P1 without the choice card nor an intermediate plan view; the other entries keep their behaviour.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ROOT } from './abi-utils.mjs';
+
+import { initialRoute, nextScreen, resolveEntry } from '../apps/web/src/pool3d/opening.js';
+import * as direct from '../apps/web/src/pool3d/entry-route.js';
+
+const MAIN = readFileSync(join(ROOT, 'apps', 'web', 'src', 'pool3d', 'main.js'), 'utf8');
+const ROUTE_SRC = readFileSync(join(ROOT, 'apps', 'web', 'src', 'pool3d', 'entry-route.js'), 'utf8');
+
+test('direct 3D: ?scenario=P1&view=3d gives the 3D replay of P1, no choice screen', () => {
+  assert.deepEqual({ ...resolveEntry('?scenario=P1&view=3d') }, { scenario: 'P1', screen: '3d' });
+  assert.deepEqual({ ...initialRoute('?scenario=P1&view=3d') }, { screen: 'scene', scenarioId: 'P1' });
+  // main.js: a scenario in the URL skips the entry card (choose), and 'scene' starts the replay right away.
+  assert.match(MAIN, /const route = initialRoute\(location\.search, \{ webgl \}\);/);
+  assert.match(MAIN, /if \(route\.scenarioId\) \{ choose\(route\.scenarioId\); if \(route\.screen === 'scene'\) go\('start'\); \}/);
+  // Without WebGL the 3D cannot start: it stays on the plan view of P1 (the fallback), never the choice card.
+  assert.deepEqual({ ...resolveEntry('?scenario=P1&view=3d', { webgl: false }) }, { scenario: 'P1', screen: 'plan' });
+});
+
+test('existing entries keep their behaviour', () => {
+  assert.deepEqual({ ...resolveEntry('') }, { scenario: null, screen: 'choice' });
+  assert.deepEqual({ ...resolveEntry() }, { scenario: null, screen: 'choice' });
+  assert.deepEqual({ ...resolveEntry('?scenario=X9') }, { scenario: null, screen: 'choice' });
+  assert.deepEqual({ ...resolveEntry('?view=3d') }, { scenario: null, screen: 'choice' });
+  assert.deepEqual({ ...resolveEntry('?scenario=P1') }, { scenario: 'P1', screen: 'plan' });
+  assert.deepEqual({ ...resolveEntry('?scenario=P4') }, { scenario: 'P4', screen: 'plan' });
+  assert.deepEqual({ ...resolveEntry('?scenario=P4&view=3d') }, { scenario: 'P4', screen: '3d' });
+  assert.deepEqual({ ...resolveEntry('?scenario=p4&view=3D') }, { scenario: 'P4', screen: '3d' });
+  assert.deepEqual({ ...initialRoute('?scenario=P4') }, { screen: 'plan', scenarioId: 'P4' });
+  assert.equal(nextScreen('entry', 'choose'), 'plan');
+  assert.equal(nextScreen('scene', 'planView'), 'plan', 'Plan view kept');
+});
+
+test('opening.js re-exports the pure routing; the routing module has no DOM nor three', () => {
+  assert.equal(resolveEntry, direct.resolveEntry);
+  assert.equal(initialRoute, direct.initialRoute);
+  assert.doesNotMatch(ROUTE_SRC, /\bimport\b/);
+  assert.doesNotMatch(ROUTE_SRC, /\bdocument\.|\bwindow\.|from ['"][^'"]*three/);
+});

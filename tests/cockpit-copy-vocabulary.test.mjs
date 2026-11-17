@@ -8,6 +8,7 @@ import { COPY } from '../apps/web/src/copy/en.js';
 import { BOARDS } from '../apps/web/src/logic/boards.js';
 import { parseMarkdown } from '../apps/web/src/logic/markdown.js';
 import { EDGES, NODES } from '../apps/web/src/logic/graph-model.js';
+import { HERO_NODES, HERO_ROUTES, heroPlan } from '../apps/web/src/logic/hero-routes.js';
 import { edgeValue, mergeFacts, nodeRows } from '../apps/web/src/logic/node-facts.js';
 
 const DAO = /\bDAO\b/;
@@ -159,6 +160,59 @@ test('no visible "DAO" in the architecture boards shown by the cockpit, rendered
     for (const text of svgTexts(readFileSync(new URL(`rendered/${b.id}.svg`, dir), 'utf8'))) assert.doesNotMatch(text, DAO, `${b.id}.svg: "${text}"`);
   }
   assert.match(readFileSync(new URL('05-resilience.md', dir), 'utf8'), /after the deadline the homeowner can call `refund` itself/);
+});
+
+/**
+ * Displayed texts of the SVG diagrams drawn by the JSX components: in every <svg>…</svg> block, the copy keys read by
+ * t('key') or t(`prefix.${…}`) (expanded to every copy key of that prefix), the literal text children and the
+ * display attributes (aria-label, title); plus the aria-label of the figure that wraps the animated loop.
+ */
+function svgDisplayedTexts(src) {
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+  const keys = [];
+  const literals = [];
+  const blocks = [...code.matchAll(/<svg\b[\s\S]*?<\/svg>/g)].map((m) => m[0]);
+  for (const block of blocks) {
+    for (const m of block.matchAll(/\bt\('([\w.-]+)'/g)) keys.push(m[1]);
+    for (const m of block.matchAll(/\bt\(`([\w.-]+)\$\{/g)) keys.push(...Object.keys(COPY).filter((k) => k.startsWith(m[1])));
+    for (const m of block.matchAll(/<(?:text|title|tspan)\b[^>]*>([^<{]*[A-Za-z][^<{]*)</g)) literals.push(m[1].trim());
+    for (const m of block.matchAll(/\b(aria-label|title)="([^"]*)"/g)) literals.push(m[2]);
+  }
+  for (const m of code.matchAll(/<figure\b[^>]*aria-label=\{t\('([\w.-]+)'/g)) keys.push(m[1]);
+  return { blocks: blocks.length, texts: [...keys.map((k) => [k, COPY[k]]), ...literals.map((l) => ['literal', l])] };
+}
+
+test('no "DAO" rendered in any SVG diagram of the cockpit (text, title, aria-label), "What if…?" loop included', () => {
+  // The scanner sees a DAO in a node label, in a templated key and in a literal title.
+  const probe = svgDisplayedTexts("<svg><text>{t('hero.node.dao')}</text><title>DAO vault</title><text>{t(`hero.node.${id}`)}</text></svg>");
+  assert.ok(probe.texts.some(([, v]) => /DAO/.test(v)));
+  assert.ok(probe.texts.some(([k]) => k === 'hero.node.escrow'), 'templated keys are expanded');
+  const dir = new URL('../apps/web/src/components/', import.meta.url);
+  let blocks = 0;
+  const all = [];
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.jsx'))) {
+    const found = svgDisplayedTexts(readFileSync(new URL(f, dir), 'utf8'));
+    blocks += found.blocks;
+    for (const [k, v] of found.texts) all.push([`${f} ${k}`, v]);
+  }
+  assert.ok(blocks >= 3, 'the SVG diagrams are scanned (loop, vault lock, radar)');
+  // Acts written under the nodes of the loop, for every scenario.
+  for (const id of Object.keys(HERO_ROUTES)) {
+    for (const n of Object.values(heroPlan(id).nodes)) for (const a of n.acts) all.push([`hero ${id}`, a.text]);
+  }
+  assert.ok(all.some(([k]) => k.includes('hero.node.escrow')), 'the escrow node of the loop is checked');
+  for (const [k, v] of all) {
+    assert.equal(typeof v, 'string', `${k}: copy key exists`);
+    assert.doesNotMatch(v, /DAO/, `${k}: "${v}"`);
+  }
+});
+
+test('the escrow node of the "What if…?" loop reads "Escrow"', () => {
+  assert.equal(COPY['hero.node.escrow'], 'Escrow');
+  const loop = readFileSync(new URL('../apps/web/src/components/HeroLoop.jsx', import.meta.url), 'utf8');
+  assert.match(loop, /<text x=\{NODE_W \/ 2\} y="19" className="lp-node-label">\{t\(`hero\.node\.\$\{id\}`\)\}<\/text>/);
+  assert.ok(Object.keys(HERO_NODES).includes('escrow'));
+  assert.match(readFileSync(new URL('../apps/web/src/components/WhatIfSection.jsx', import.meta.url), 'utf8'), /<HeroLoop scenarioId=\{panel\.loop\}/);
 });
 
 test('code identifiers, contract and event names unchanged (DAOEscrow, dao, beneficiary, signer)', () => {

@@ -362,7 +362,7 @@ export function planOwnerActions(input) {
   return Object.freeze({ approvals, otherActions, refundActions });
 }
 
-/** Summary line of the homeowner actions, e.g. '4 approvals · nothing else to do' (copy/en.js). */
+/** Summary line of the homeowner actions, e.g. P1: '5 approvals · 1 re-lock · nothing else to do' (copy/en.js). */
 export function ownerActionsText(approvals, otherActions, relocks = 0) {
   return summary.ownerActions(approvals, otherActions, relocks);
 }
@@ -441,7 +441,7 @@ export function stepHistoryText(step) {
 
 /**
  * The three hero figures (Real run of P1 only): paid to the trades, returned to the homeowner, what the homeowner
- * did after the lock (value: other actions; approvals apart, text: '4 approvals · nothing else to do').
+ * did after the lock (value: other actions; approvals apart, text for P1: '5 approvals · 1 re-lock · nothing else to do').
  * null while the plan has no testnet association (live false) or no view.
  */
 export function heroStats(view, { live = false } = {}) {
@@ -647,6 +647,17 @@ export function realDeadlineLabel(deadline, startedAt) {
 export function minuteOf(real, sec) {
   if (!real || !Number.isFinite(sec)) return 0;
   return Math.max(0, (sec - real.startedAt) / 60);
+}
+
+/**
+ * Time of the replay cursor, shown in the row of the replay controls next to 'Step n of m': 'Minute N' in Real run
+ * (minute of the run), 'Week N' in Simulate (week of the building schedule); '' when the time is unknown.
+ */
+export function replayTimeLabel({ real = null, timeline = null, nowSec = null } = {}) {
+  if (!Number.isFinite(nowSec)) return '';
+  if (real) return t('plan.timeline.nowMinute', { n: Math.floor(minuteOf(real, nowSec)) });
+  if (!timeline || timeline.start === null || timeline.start === undefined) return '';
+  return t('plan.timeline.now', { n: Math.floor(weekOf(timeline, nowSec)) });
 }
 
 /** True when every step of the view is closed (paid or refunded): the final summary is complete. */

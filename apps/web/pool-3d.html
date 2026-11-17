@@ -33,27 +33,79 @@
       #panel a, td a { color:var(--accent); word-break:break-all; }
       .tag { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600; }
       .RELEASED { background:#0b7a5a22; color:var(--accent); } .REFUNDED { background:#b5541b22; color:var(--warn); }
-      #flat { display:none; padding:72px 16px 24px; max-width:860px; margin:0 auto; }
-      body.flat #flat { display:block; } body.flat #stage, body.flat .vault, body.flat .narr, body.flat .chips, body.flat #play, body.flat #best { display:none; }
       table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:6px 4px; border-bottom:1px solid var(--line); vertical-align:top; }
+      /* Plan view: full screen, no 3D; the architect's plan on the left, the complete list on the right. */
+      #planview { position:fixed; inset:0; overflow:auto; padding:64px 16px 24px; background:var(--bg); z-index:3; display:grid; grid-template-columns:minmax(0, 1.15fr) minmax(0, 1fr); gap:20px; align-items:start; }
+      #planview[hidden] { display:none; }
+      #planview .plan-left { position:sticky; top:0; }
+      #planview .plan-drawing svg, #entry-plan svg { display:block; width:100%; height:auto; border:1px solid #c9cdd0; border-radius:6px; background:#f7f6f1; }
+      #planview h2 { margin:0 0 4px; font-size:22px; } #planview h3 { margin:18px 0 6px; font-size:16px; }
+      #planview .lead { margin:0 0 10px; opacity:.85; font-size:14px; }
+      #planview .plan-actions { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 12px; }
+      #planview .step-row { cursor:pointer; } #planview .step-row:hover, #planview .step-row:focus { background:#f2b63222; outline:none; }
+      #planview .n { font-weight:700; width:24px; } #planview .amount { font-variant-numeric:tabular-nums; white-space:nowrap; }
+      #planview .badge { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; border:1px solid var(--line); white-space:nowrap; }
+      #planview .delivered { color:var(--accent); font-weight:600; } #planview .to-order { color:var(--warn); font-weight:600; }
+      #planview .vault-line { font-weight:600; font-variant-numeric:tabular-nums; }
+      #planview .note { font-size:13px; color:var(--warn); }
+      #planview td a { color:var(--accent); word-break:break-all; }
+      #entry-plan { position:fixed; inset:0; display:grid; place-items:center; padding:24px; opacity:.9; }
+      #entry-plan svg { width:min(1100px, 100%); }
+      /* Screens: entry (card over the plan), plan (plan view), scene (3D with the plan in a medallion). */
+      body:not([data-screen="entry"]) #entry-plan { display:none; }
+      body:not([data-screen="scene"]) #stage, body:not([data-screen="scene"]) .dock, body:not([data-screen="scene"]) #medallion,
+      body:not([data-screen="scene"]) #play, body:not([data-screen="scene"]) #best, body:not([data-screen="scene"]) #plan-view,
+      body:not([data-screen="scene"]) #change, body:not([data-screen="scene"]) #sound, body:not([data-screen="scene"]) #panel { display:none !important; }
+      body.no-webgl #loading { display:none; }
       .dock { display:contents; }
       /* Below 1080px the vault no longer fits beside the centred narration: chips (phones), vault and narration stack at the bottom, and the header may wrap to two lines. */
-      @media (max-width:1080px) { .dock { display:flex; flex-direction:column; align-items:center; gap:8px; position:fixed; left:16px; right:16px; bottom:16px; pointer-events:none; } .dock > * { pointer-events:auto; } .chips { top:104px; } .vault, .narr { position:static; transform:none; } .vault { min-width:0; padding:6px 12px; font-size:13px; text-align:center; } .narr { width:min(560px, 100%); } body.flat .dock { display:none; } }
+      @media (max-width:1080px) { .dock { display:flex; flex-direction:column; align-items:center; gap:8px; position:fixed; left:16px; right:16px; bottom:16px; pointer-events:none; } .dock > * { pointer-events:auto; } .chips { top:104px; } .vault, .narr { position:static; transform:none; } .vault { min-width:0; padding:6px 12px; font-size:13px; text-align:center; } .narr { width:min(560px, 100%); } }
+      /* Phones: the plan view stacks the plan then the list and scrolls vertically. */
+      @media (max-width:760px) { #planview { display:block; padding-top:104px; } #planview[hidden] { display:none; } #planview .plan-left { position:static; margin-bottom:14px; } #planview table { font-size:13px; } }
       .sheet { display:contents; } .sheet-toggle { display:none; }
       /* Phones: stages and vault live in a sheet that slides up from above the narration; the scene stays visible. */
       @media (max-width:760px) { .dock { position:fixed; } .sheet { display:flex; flex-direction:column; align-items:center; gap:8px; position:absolute; left:0; right:0; bottom:calc(100% + 8px); background:transparent; transform:translateY(24px); opacity:0; visibility:hidden; transition:transform .25s ease, opacity .25s ease, visibility 0s .25s; }
         .dock.open .sheet { transform:none; opacity:1; visibility:visible; transition:transform .25s ease, opacity .25s ease; }
         .sheet-toggle { display:inline-block; font-size:13px; padding:4px 12px; } .chips { position:static; flex-direction:row; flex-wrap:wrap; justify-content:center; } .chips button { font-size:12px; } .narr { font-size:14px; } table { font-size:13px; } }
       @media (max-width:760px) and (prefers-reduced-motion: reduce) { .sheet, .dock.open .sheet { transition:none; } }
+      /* Opening: the card over the plan seen from above; play and best view wait for a choice. */
+      #opening { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); width:min(440px, calc(100% - 32px)); background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px 18px 14px; z-index:4; box-shadow:0 18px 50px #0003; }
+      #opening h2 { margin:0 0 4px; font-size:22px; } #opening .lead { margin:0 0 12px; opacity:.8; font-size:14px; }
+      #opening .choice { display:block; width:100%; text-align:left; border-radius:14px; padding:12px 14px; margin-top:8px; }
+      #opening .choice b { display:block; font-size:16px; } #opening .choice small { opacity:.75; }
+      #opening .choice:hover, #opening .choice:focus-visible { outline:2px solid var(--accent); }
+      .sim { display:inline-block; padding:0 8px; border-radius:999px; background:#f2b63233; color:var(--warn); font-weight:600; font-size:12px; }
+      body[data-scenario="P4"] .chips, body[data-scenario="P4"] .sheet-toggle { display:none; }
+      /* Medallion: the same SVG plan in the top right corner, titled 'Plan · <step>', foldable (folded by default on phones). */
+      #medallion { position:fixed; right:16px; top:60px; width:min(280px, 38vw); z-index:2; text-align:right; }
+      #medallion .medal-head { display:flex; justify-content:flex-end; align-items:center; gap:6px; margin-bottom:4px; }
+      #medallion .medal-title { font-size:12px; font-weight:600; background:var(--card); border:1px solid var(--line); border-radius:999px; padding:2px 10px; }
+      #medallion .medal-view svg { display:block; width:100%; height:auto; border-radius:6px; border:1px solid #c9cdd0; box-shadow:0 8px 24px #0002; background:#f7f6f1; cursor:pointer; }
+      #medallion.folded .medal-view, #medallion.folded .medal-title { display:none; }
+      #medal-toggle { font-size:12px; padding:2px 10px; }
+      #loading { position:fixed; inset:0; display:grid; place-items:center; background:var(--bg); z-index:9; transition:opacity .35s ease; font-weight:600; letter-spacing:.02em; }
+      #loading.done { opacity:0; pointer-events:none; }
+      @media (max-width:760px) { #medallion { top:104px; width:min(180px, 46vw); } #opening { top:auto; bottom:16px; transform:translateX(-50%); } }
+      @media (prefers-reduced-motion: reduce) { #loading { transition:none; } }
     </style>
   </head>
-  <body>
+  <body data-screen="entry">
     <div id="stage" aria-hidden="true"></div>
+    <div id="loading" role="status" class="done" hidden>Laying out the plan…</div>
+    <div id="entry-plan" aria-hidden="true"></div>
+    <section id="opening" aria-label="How do you build it?"></section>
+    <main id="planview" aria-label="Plan view" hidden></main>
+    <div id="medallion" data-plan-medallion hidden>
+      <div class="medal-head"><span class="medal-title">Plan</span><button type="button" id="medal-toggle" aria-controls="medallion" aria-expanded="true">Plan ▴</button></div>
+      <div class="medal-view"></div>
+    </div>
     <div class="hud">
       <h1>Omni-Escrow · the pool project</h1>
       <button type="button" class="primary" id="play">Replay the real run</button>
       <button type="button" id="best" title="Bring the camera back to the best angle on the current stage">⌖ Best view</button>
-      <button type="button" id="toggle" aria-pressed="false">2D view</button>
+      <button type="button" id="plan-view">Plan view</button>
+      <button type="button" id="change">Change scenario</button>
+      <button type="button" id="sound" aria-pressed="false" title="Sound is off until you switch it on">🔇 Sound off</button>
       <a class="back" href="./index.html#/">Back to the cockpit</a>
     </div>
     <div class="dock">
@@ -66,14 +118,6 @@
     </div>
     <div id="panel" role="dialog" aria-label="Stage proof"></div>
 
-    <main id="flat">
-      <h2>The pool project, step by step</h2>
-      <p>Our real testnet run of 16 Nov 2026: five escrows locked at once; the heating installer never came, so the Reactive cron refunded that stage; the homeowner locked it again for a new heating installer; every other stage was paid when the homeowner approved it.</p>
-      <table>
-        <thead><tr><th scope="col">Stage</th><th scope="col">Trade</th><th scope="col">Amount</th><th scope="col">Outcome</th><th scope="col">Proofs</th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
-    </main>
     <script type="module" src="./src/pool3d/main.js"></script>
   </body>
 </html>

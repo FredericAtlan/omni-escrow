@@ -94,6 +94,7 @@ export default function HelpButton() {
               <p>{t('help.wallet.funds')}</p>
               <FaucetList />
               <p>{t('help.wallet.back')}</p>
+              <p className="help-cron-delay">{t('cron.delay')}</p>
               <p>{t('help.wallet.forged')}</p>
               <p>{t('help.wallet.advanced')}</p>
             </section>

@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.29;
+
+import {StreamTestBase} from "./utils/StreamTestBase.sol";
+import {IStreamEscrow} from "../src/interfaces/IStreamEscrow.sol";
+import {StreamState, StreamTypes} from "../src/StreamTypes.sol";
+
+/// @notice Fuzz on rate, durations, pauses, deposit, cap and retention: bounded, monotone and exact to the wei.
+contract StreamEscrowFuzzTest is StreamTestBase {
+    struct P {
+        uint256 deposit;
+        uint256 rate;
+        uint256 cap;
+        uint16 bps;
+        uint256 ret;
+        uint256 limit;
+    }
+
+    function _params(uint256 deposit, uint256 rate, uint256 cap, uint16 bps) internal pure returns (P memory p) {
+        // Up to 1,000,000 test USDC per stream (payer funds: FUNDS = 10,000,000).
+        p.cap = bound(cap, 1, 1_000_000e6);
+        p.bps = uint16(bound(bps, 0, 2_000));
+        p.ret = StreamTypes.retentionOf(p.cap, p.bps);
+        p.limit = p.cap - p.ret;
+        p.deposit = bound(deposit, 0, p.limit);
+        p.rate = bound(rate, 0, 1e9);
+    }
+
+    function _expected(P memory p, uint256 secs) internal pure returns (uint256) {
+        uint256 raw = p.deposit + p.rate * secs;
+        return raw < p.limit ? raw : p.limit;
+    }
+
+    /// @dev Like _params, but the stream always has room to flow (cap >= 10, deposit < cap - retention), so a pause
+    ///      is always possible right after opening.
+    function _roomyParams(uint256 deposit, uint256 rate, uint256 cap, uint16 bps) internal pure returns (P memory p) {
+        p.cap = bound(cap, 10, 1_000_000e6);
+        p.bps = uint16(bound(bps, 0, 2_000));
+        p.ret = StreamTypes.retentionOf(p.cap, p.bps);
+        p.limit = p.cap - p.ret;
+        p.deposit = bound(deposit, 0, p.limit - 1);
+        p.rate = bound(rate, 0, 1e9);
+    }
+
+    /// @dev Last active second strictly before the cap is reached (bounded at `maxSecs`).
+    function _lastSecondBeforeCap(P memory p, uint256 maxSecs) internal pure returns (uint256) {
+        if (p.rate == 0) return maxSecs;
+        uint256 room = p.limit - p.deposit;
+        uint256 need = room / p.rate + (room % p.rate == 0 ? 0 : 1);
+        return need - 1 < maxSecs ? need - 1 : maxSecs;
+    }
+
+    /// @notice Stream, payer pause (ALWAYS exercised: t1 is bounded before the cap), resume, stream again, withdraw,
+    ///         then stop or settle: paused seconds never paid, exact amounts, no loss.
+    /// forge-config: default.fuzz.runs = 1000
+    function testFuzz_StreamPauseResumeStop_ExactAndConserved(
+        uint256 deposit,
+        uint256 rate,
+        uint256 cap,
+        uint16 bps,
+        uint32 d1,
+        uint32 pauseLen,
+        uint32 d2
+    ) public {
+        P memory p = _roomyParams(deposit, rate, cap, bps);
+        uint256 t1 = bound(d1, 0, _lastSecondBeforeCap(p, 60 days));
+        uint256 tp = bound(pauseLen, 1, 60 days);
+        uint256 t2 = bound(d2, 0, 60 days);
+        uint256 id = _open(p.deposit, p.rate, p.cap, p.bps, WARRANTY, 0);
+        assertEq(usdc.balanceOf(artisan), p.deposit);
+        assertEq(_s(id).retention, p.ret);
+
+        _warp(t1);
+        uint256 o1 = stream.owedNow(id);
+        assertEq(o1, _expected(p, t1));
+        assertEq(o1, StreamTypes.owed(p.deposit, p.rate, t1, p.cap, p.ret));
+        assertLt(o1, p.limit, "still below the cap before the pause");
+        assertEq(_state(id), uint8(StreamState.Active));
+
+        // The pause always happens.
+        _asPayer();
+        stream.pause(id);
+        assertEq(_s(id).state, uint8(StreamState.Paused), "pause really applied");
+        assertEq(_state(id), uint8(StreamState.Paused));
+        _warp(tp);
+        assertEq(stream.owedNow(id), o1, "paused time not paid");
+        _asPayer();
+        stream.resume(id);
+        assertEq(stream.owedNow(id), o1, "resume pays nothing for the pause");
+
+        _warp(t2);
+        uint256 o2 = stream.owedNow(id);
+        assertGe(o2, o1, "monotone");
+        assertEq(o2, _expected(p, t1 + t2));
+        assertLe(o2, p.limit);
+
+        assertEq(_withdraw(id), o2 - p.deposit);
+        assertEq(usdc.balanceOf(artisan), o2);
+        assertEq(_held(id), p.cap - o2);
+        assertEq(usdc.balanceOf(address(stream)), p.cap - o2);
+
+        if (_state(id) == uint8(StreamState.Completed)) {
+            _warp(WARRANTY);
+            _relaySettle(id);
+            assertEq(usdc.balanceOf(artisan), p.cap);
+            assertEq(usdc.balanceOf(payer), FUNDS - p.cap);
+        } else {
+            _asPayer();
+            stream.stop(id);
+            assertEq(usdc.balanceOf(artisan), o2);
+            assertEq(usdc.balanceOf(payer), FUNDS - o2, "cap - owed back to the payer");
+        }
+        assertEq(usdc.balanceOf(address(stream)), 0);
+        assertEq(usdc.balanceOf(artisan) + usdc.balanceOf(payer), FUNDS, "no wei lost");
+    }
+
+    /// @notice Check-in window: seconds past lastCheckIn + window are never paid, whatever the relay does.
+    /// forge-config: default.fuzz.runs = 1000
+    function testFuzz_AbsenceNeverPaysPastDue(
+        uint256 deposit,
+        uint256 rate,
+        uint256 cap,
+        uint16 bps,
+        uint64 window,
+        uint32 d1,
+        uint32 gap,
+        uint32 d2,
+        bool relayPauses
+    ) public {
+        P memory p = _params(deposit, rate, cap, bps);
+        uint64 w = uint64(bound(window, 1, 7 days));
+        uint256 t1 = bound(d1, 0, 30 days);
+        uint256 id = _open(p.deposit, p.rate, p.cap, p.bps, WARRANTY, w);
+        _warp(t1);
+        uint256 paidSecs = t1 < w ? t1 : w;
+        assertEq(stream.owedNow(id), _expected(p, paidSecs));
+        if (_state(id) != uint8(StreamState.Active)) return;
+
+        if (t1 > w) {
+            if (relayPauses) {
+                _relayPause(id);
+                assertEq(_s(id).pauseReason, 2);
+            }
+            _warp(bound(gap, 0, 10 days));
+            assertEq(stream.owedNow(id), _expected(p, paidSecs), "absence time not paid");
+            vm.prank(artisan);
+            stream.checkIn(id);
+            uint256 t2 = bound(d2, 0, w);
+            _warp(t2);
+            assertEq(stream.owedNow(id), _expected(p, paidSecs + t2));
+        } else if (t1 > 0) {
+            uint64 due = _s(id).lastCheckInAt + w;
+            vm.prank(address(proxy));
+            vm.expectRevert(abi.encodeWithSelector(IStreamEscrow.CheckInNotOverdue.selector, due));
+            stream.pauseForAbsence(reactiveContract, id);
+        }
+    }
+
+    /// @notice Early acceptance at any time, then settlement: artisan ends with exactly the cap.
+    /// forge-config: default.fuzz.runs = 1000
+    function testFuzz_AcceptThenSettle_Exact(
+        uint256 deposit,
+        uint256 rate,
+        uint256 cap,
+        uint16 bps,
+        uint32 d1,
+        uint64 warranty,
+        bool withdrawFirst
+    ) public {
+        P memory p = _params(deposit, rate, cap, bps);
+        uint64 wr = uint64(bound(warranty, 0, 365 days));
+        uint256 id = _open(p.deposit, p.rate, p.cap, p.bps, wr, 0);
+        _warp(bound(d1, 0, 30 days));
+        if (withdrawFirst) _withdraw(id);
+        if (_state(id) != uint8(StreamState.Active)) return;
+        uint256 before = usdc.balanceOf(artisan);
+        _asPayer();
+        stream.accept(id);
+        assertEq(usdc.balanceOf(artisan), p.limit);
+        assertEq(usdc.balanceOf(artisan) - before, p.limit - before);
+        assertEq(usdc.balanceOf(address(stream)), p.ret);
+        assertEq(stream.warrantyEndsAt(id), _now() + wr);
+        _warp(wr);
+        _relaySettle(id);
+        assertEq(usdc.balanceOf(artisan), p.cap);
+        assertEq(usdc.balanceOf(address(stream)), 0);
+    }
+
+    /// @notice Extension: new cap and retention exact, payable cap never shrinks, transfer exact.
+    /// forge-config: default.fuzz.runs = 1000
+    function testFuzz_Extend_ExactAndPayableCapGrows(uint256 cap, uint16 bps, uint256 added, uint32 d1) public {
+        P memory p = _params(0, 1, cap, bps);
+        uint256 add = bound(added, 1, 1_000_000e6);
+        uint256 id = _open(0, p.rate, p.cap, p.bps, WARRANTY, 0);
+        _warp(bound(d1, 0, 10));
+        if (_state(id) != uint8(StreamState.Active)) return;
+        uint256 owedBefore = stream.owedNow(id);
+        _asPayer();
+        stream.extend(id, add);
+        IStreamEscrow.Stream memory s = _s(id);
+        assertEq(s.cap, p.cap + add);
+        assertEq(s.retention, StreamTypes.retentionOf(p.cap + add, p.bps));
+        assertGe(s.cap - s.retention, p.limit);
+        assertEq(stream.owedNow(id), owedBefore);
+        assertEq(usdc.balanceOf(address(stream)), p.cap + add);
+    }
+}

@@ -13,7 +13,8 @@ export const TOUR_STEP_TIMEOUT_MS = 15000;
 /** The two chapters of the tour: catalog scenario, chapter title key and timed script of demo-script.js. */
 export const TOUR_CHAPTERS = Object.freeze([
   Object.freeze({ phase: 'success', scenarioId: PHASE_SCENARIO.success, titleKey: 'chapter.tour.success', script: SUCCESS_STEPS }),
-  Object.freeze({ phase: 'refund', scenarioId: PHASE_SCENARIO.refund, titleKey: 'chapter.tour.refund', script: REFUND_STEPS }),
+  // The refund chapter says the honest delay of the cron (copy 'cron.delay'), shown next to the chapter title.
+  Object.freeze({ phase: 'refund', scenarioId: PHASE_SCENARIO.refund, titleKey: 'chapter.tour.refund', noteKey: 'cron.delay', script: REFUND_STEPS }),
 ]);
 
 export const TOUR_SEQUENCE = Object.freeze(TOUR_CHAPTERS.map((c) => c.scenarioId));

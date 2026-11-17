@@ -1,18 +1,22 @@
 // The two scenarios of the 3D page, offered by the card "How do you build it?", ranked by degree of freedom: pure
-// module (no three, no DOM), importable by node --test. P1 is the recorded run of run-data.js, unchanged; P4 comes from
-// config/stream-scenarios.json and is always marked Simulated (no recorded run of it is wired here).
-import { poolRun } from './run-data.js';
+// module (no three, no DOM), importable by node --test. P1 is the recorded run of run-data.js, unchanged; P4 plays the
+// timeline of config/stream-scenarios.json and is marked by its source: 'Real testnet run' once liveScenarios.P4R is
+// recorded (p4Run of run-data.js, its proofs shown by plan-view.js), 'Simulated' otherwise.
+import { p4Run, poolRun } from './run-data.js';
 import { groupsForStep } from './plan-groups.js';
-import { P4, sourceLabel } from '../logic/stream-scenarios.js';
+import { P4 } from '../logic/stream-scenarios.js';
 import { replacementStream, runP4, scenarioEnd, stepStream } from '../logic/stream-sim.js';
 
 export const OPENING_TITLE = 'How do you build it?';
 export const CHANGE_SCENARIO = 'Change scenario';
 export const SIMULATED = 'Simulated';
+export const REAL_RUN = 'Real testnet run';
+/** Source of P4 on this page: the recorded run when there is one, the simulation otherwise. */
+export const P4_SOURCE = p4Run.simulated ? SIMULATED : REAL_RUN;
 
 export const SCENARIOS_3D = Object.freeze({
-  P1: Object.freeze({ id: 'P1', choiceLabel: 'One pool builder does it all', freedomRank: 1, simulated: false, note: 'Our real testnet run' }),
-  P4: Object.freeze({ id: 'P4', choiceLabel: 'I buy the kit and hire the trades', freedomRank: 2, simulated: true, note: SIMULATED }),
+  P1: Object.freeze({ id: 'P1', choiceLabel: 'I pay each trade when its step is done', freedomRank: 1, simulated: false, note: 'Our real testnet run' }),
+  P4: Object.freeze({ id: 'P4', choiceLabel: 'I buy the kit and hire the trades', freedomRank: 2, simulated: p4Run.simulated, note: p4Run.simulated ? SIMULATED : 'Our real testnet run' }),
 });
 
 /** Choices of the opening card, by degree of freedom (rank 1 first). */
@@ -20,11 +24,10 @@ export function choices() {
   return Object.values(SCENARIOS_3D).slice().sort((a, b) => a.freedomRank - b.freedomRank);
 }
 
-/** Source badge of a scenario: 'Simulated' for P4 (as long as no run P4R is recorded), the real run for P1. */
+/** Source badge of a scenario: P4 'Simulated' as long as no run P4R is recorded, the real run otherwise (and for P1). */
 export function sourceBadge(id) {
-  // P4 has no real-run path on this page: it stays Simulated even once a run is recorded (sourceLabel tells which).
-  if (id === 'P4') return SIMULATED;
-  return 'Real testnet run';
+  if (id === 'P4') return P4_SOURCE;
+  return REAL_RUN;
 }
 
 const FINAL = new Set(['RELEASED', 'REFUNDED', 'done']);
@@ -74,7 +77,7 @@ export function playToEnd(id) {
   if (id === 'P4') {
     const end = runP4(P4, scenarioEnd(P4));
     return Object.freeze({
-      id, simulated: true, source: sourceBadge('P4'), finished: end.finished && end.steps.every((s) => FINAL.has(s.state)),
+      id, simulated: p4Run.simulated, source: sourceBadge('P4'), finished: end.finished && end.steps.every((s) => FINAL.has(s.state)),
       steps: end.steps, deliveries: end.deliveries, landscapers: end.landscapers, paid: end.paid, spent: end.spent,
       vaultLeft: end.vaultLeft, budget: end.budget,
     });

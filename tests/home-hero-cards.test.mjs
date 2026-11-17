@@ -1,4 +1,4 @@
-// Home hero, finish of the two cards (17/11): P1 'One pool builder does it all' and P4 'I buy the kit and hire the
+// Home hero, finish of the two cards (17/11): P1 'I pay each trade when its step is done' and P4 'I buy the kit and hire the
 // trades' share one shape (title, optional badge, text, fact line, links), one template, one link class with one
 // font-size; the 3D link of P1 opens the replay of P1 directly; 'Plan it' on P1 only when ?scenario=P1 opens its plan view.
 import test from 'node:test';
@@ -39,7 +39,8 @@ test('cards: two cards P1 then P4 with the same keys (badge optional); the P1 fa
     assert.ok(Array.isArray(c.facts) && c.facts.every((f) => typeof f === 'string'));
     for (const l of c.links) assert.deepEqual(['className', 'href', 'label'].filter((k) => typeof l[k] === 'string'), ['className', 'href', 'label']);
   }
-  assert.equal(cards[1].badge, 'Simulated');
+  // P4 was 'Simulated' until its real run was recorded (run 9 on Sepolia, 17/11): no badge on either card now.
+  assert.equal('badge' in cards[1], false);
   assert.equal('badge' in cards[0], false);
   const p1Facts = cards[0].facts.join(' ');
   assert.doesNotMatch(p1Facts, /See the proofs|See it in 3D|href|<a/);

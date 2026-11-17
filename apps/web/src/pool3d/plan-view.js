@@ -3,13 +3,14 @@
 // 'By the day' / 'By the task', amount or cap, state, proofs), for P4 the materials (delivered / to order) and the
 // vault in test USDC. Hovering or touching a step lights its groups on the plan. It replaces the old flat table view and is the
 // fallback without WebGL. Pure module (strings and models, no DOM, no three): importable by node --test.
-// Proof links of P1 come from the public records through run-data.js and logic/explorers.js; P4 has no proof yet.
-import { fixedAmount, poolRun } from './run-data.js';
+// Proof links of P1 and of P4 (once liveScenarios.P4R is recorded) come from the public records through run-data.js,
+// logic/p4-real-run.js and logic/explorers.js; without a recorded P4R, P4 says 'Simulated · no proof yet'.
+import { fixedAmount, p4Run, poolRun } from './run-data.js';
 import { renderPlanSvg } from './blueprint.js';
 import { groupsForStep, P1_STEPS } from './plan-groups.js';
-import { SCENARIOS_3D, SIMULATED } from './scenarios-3d.js';
+import { P4_SOURCE, SCENARIOS_3D } from './scenarios-3d.js';
 import { P4 } from '../logic/stream-scenarios.js';
-import { runP4 } from '../logic/stream-sim.js';
+import { runP4, scenarioEnd } from '../logic/stream-sim.js';
 import { testAmount, TEST_UNIT, vaultText } from '../logic/token-amount.js';
 
 export const PLAN_VIEW_LABEL = 'Plan view';
@@ -34,8 +35,41 @@ function p1Proofs(s) {
 }
 
 /**
+ * Time at which the plan view of a scenario opens before any 3D: the end of the run once P4 has a recorded run (its
+ * steps paid and materials bought, like P1), the start of the simulation otherwise.
+ */
+export function planOpenTime(scenarioId) {
+  return scenarioId === 'P4' && p4Run.view ? scenarioEnd(P4) : 0;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** '2026-11-17' → '17 Nov 2026'; null otherwise. */
+export function runDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso ?? ''));
+  return m && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : null;
+}
+
+const explorerOf = (url) => (/reactscan/.test(url) ? 'Reactscan' : 'Etherscan');
+const hashIn = (url) => (String(url).match(/0x[0-9a-fA-F]{64}/) || [''])[0];
+const p4Link = (p, prefix = '') => Object.freeze({
+  kind: p.kind, href: p.url, label: `${prefix}${p.label} ${short(hashIn(p.url))}`, explorer: explorerOf(p.url),
+});
+
+/** Proof links of step n of the recorded P4 run: lock, approval and release, or the transactions of its streams. */
+function p4Proofs(n) {
+  const step = p4Run.view?.steps.find((s) => s.n === n);
+  if (!step) return Object.freeze([]);
+  const out = step.proofs.map((p) => p4Link(p));
+  // The trade is named only when the step has two streams (the replaced landscaper and the second one).
+  const many = step.streams.length > 1;
+  for (const s of step.streams) for (const p of s.proofs) out.push(p4Link(p, many && s.label ? `${s.label} · ` : ''));
+  return Object.freeze(out);
+}
+
+/**
  * Rows of the list. P1: the six escrows of the real run (five steps, the heating step locked again), with their proofs.
- * P4: the eight steps of config/stream-scenarios.json at time t of the simulation, with 'Simulated · no proof yet'.
+ * P4: the eight steps of config/stream-scenarios.json at time t of the replay, with the proofs of the recorded run
+ * (liveScenarios.P4R), or 'Simulated · no proof yet' when no run is recorded.
  */
 export function planRows(scenarioId, t = 0) {
   if (scenarioId === 'P1') {
@@ -52,7 +86,8 @@ export function planRows(scenarioId, t = 0) {
   if (scenarioId === 'P4') {
     return Object.freeze(runP4(P4, t).steps.map((s) => Object.freeze({
       n: s.n, id: s.id, title: s.title, artisan: s.trade, trade: s.trade, badge: s.modeLabel, amountLabel: s.amountLabel,
-      state: s.paused ? s.statusLabel : stateText(s), groups: s.groups, proofs: NO_PROOF, counter: s.counter,
+      state: s.paused ? s.statusLabel : stateText(s), groups: s.groups, proofs: p4Run.view ? p4Proofs(s.n) : NO_PROOF,
+      counter: s.counter,
     })));
   }
   throw new Error(`unknown scenario ${scenarioId}`);
@@ -65,12 +100,17 @@ function stateText(s) {
   return { pending: 'Waiting', working: 'At work' }[s.state] ?? s.state;
 }
 
-/** Materials of P4 at time t: label, amount, step, 'delivered' or 'to order'. */
+/** Materials of P4 at time t: label, amount, step, 'delivered' or 'to order', and the purchase proof of the recorded run. */
 export function materialRows(scenarioId = 'P4', t = 0) {
   if (scenarioId !== 'P4') return Object.freeze([]);
-  return Object.freeze(runP4(P4, t).deliveries.map((d) => Object.freeze({
-    id: d.id, label: d.label, amountLabel: testAmount(d.amount), step: d.step, status: d.delivered ? 'delivered' : 'to order',
-  })));
+  const bought = p4Run.view?.materials ?? [];
+  return Object.freeze(runP4(P4, t).deliveries.map((d) => {
+    const rec = bought.find((m) => m.label === d.label && m.proof);
+    return Object.freeze({
+      id: d.id, label: d.label, amountLabel: testAmount(d.amount), step: d.step, status: d.delivered ? 'delivered' : 'to order',
+      proof: rec ? p4Link(rec.proof) : null,
+    });
+  }));
 }
 
 /** 'Vault 0.63 of 1.00 left'. */
@@ -78,9 +118,9 @@ export function vaultLabel(leftMicro, budgetMicro) {
   return vaultText(leftMicro, budgetMicro);
 }
 
-/** Label of the main button: start the 3D simulation (P4) or replay the real run in 3D (P1). */
+/** Label of the main button: replay the real run in 3D (P1, P4 once recorded) or start the 3D simulation (P4). */
 export function primaryLabel(scenarioId) {
-  return scenarioId === 'P4' ? START_3D : REPLAY_3D;
+  return scenarioId === 'P4' && p4Run.simulated ? START_3D : REPLAY_3D;
 }
 
 const proofsHtml = (r) => (Array.isArray(r.proofs)
@@ -99,7 +139,9 @@ export function renderPlanView(scenarioId, { t = 0, webgl = true, lit = [] } = {
   const rows = planRows(scenarioId, t);
   const p4 = scenarioId === 'P4';
   const lead = p4
-    ? `<p class="lead"><span class="sim">${SIMULATED}</span> · You buy the kit and the materials yourself and hire seven trades. Budget ${testAmount(runP4(P4, t).budget)}.</p>`
+    ? (p4Run.view
+      ? `<p class="lead"><span class="real">${esc(P4_SOURCE)}</span> · Our real testnet run${runDate(p4Run.view.date) ? ` of ${runDate(p4Run.view.date)}` : ''}: the homeowner bought the kit and the materials directly and hired seven trades, two paid by the second; the landscaper missed a check-in, so Reactive paused that stream, the homeowner stopped it and a second landscaper finished the garden. Budget ${testAmount(runP4(P4, t).budget)}.</p>`
+      : `<p class="lead"><span class="sim">${esc(P4_SOURCE)}</span> · You buy the kit and the materials yourself and hire seven trades. Budget ${testAmount(runP4(P4, t).budget)}.</p>`)
     : '<p class="lead">Our real testnet run of 16 Nov 2026: five escrows locked at once; the heating installer never came, so the Reactive cron refunded that stage; the homeowner locked it again for a new heating installer; every other stage was paid when the homeowner approved it.</p>';
   const list = rows.map((r) => `<tr class="step-row" tabindex="0" data-step="${esc(r.id)}" data-groups="${esc(r.groups.join(' '))}" data-n="${r.n}">`
     + `<td class="n">${r.n}</td><td><b>${esc(r.title)}</b><br><small>${esc(r.trade)}</small></td>`
@@ -108,8 +150,10 @@ export function renderPlanView(scenarioId, { t = 0, webgl = true, lit = [] } = {
   let extra = '';
   if (p4) {
     const run = runP4(P4, t);
-    extra = `<h3>Materials you buy directly</h3><table class="materials"><thead><tr><th scope="col">Material</th><th scope="col">Step</th><th scope="col">Amount</th><th scope="col">Status</th></tr></thead><tbody>`
-      + materialRows('P4', t).map((m) => `<tr class="material-row" data-groups="${esc(groupsForStep('P4', m.step - 1).join(' '))}"><td>${esc(m.label)}</td><td>${m.step}</td><td class="amount">${esc(m.amountLabel)}</td><td class="status ${m.status === 'delivered' ? 'delivered' : 'to-order'}">${esc(m.status)}</td></tr>`).join('')
+    const proofCol = Boolean(p4Run.view);
+    extra = `<h3>Materials you buy directly</h3><table class="materials"><thead><tr><th scope="col">Material</th><th scope="col">Step</th><th scope="col">Amount</th><th scope="col">Status</th>${proofCol ? '<th scope="col">Proof</th>' : ''}</tr></thead><tbody>`
+      + materialRows('P4', t).map((m) => `<tr class="material-row" data-groups="${esc(groupsForStep('P4', m.step - 1).join(' '))}"><td>${esc(m.label)}</td><td>${m.step}</td><td class="amount">${esc(m.amountLabel)}</td><td class="status ${m.status === 'delivered' ? 'delivered' : 'to-order'}">${esc(m.status)}</td>`
+        + (proofCol ? `<td class="proofs">${m.proof ? proofsHtml({ proofs: [m.proof] }) : '—'}</td>` : '') + '</tr>').join('')
       + `</tbody></table><p class="vault-line" id="plan-vault">${esc(vaultLabel(run.vaultLeft, run.budget))} · ${TEST_UNIT}</p>`;
   }
   const disabled = webgl ? '' : ' disabled aria-describedby="no-webgl"';

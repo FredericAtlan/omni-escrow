@@ -38,11 +38,13 @@ test('no real-run path for P4: no route, no mode, no control in its screen', () 
   assert.equal(t('plan.P4.mode.simulate'), 'Simulate');
 });
 
-test('the badge Simulated is present', () => {
+// Since run 9 on Sepolia (17/11) liveScenarios.P4R is recorded: the simulation keeps its 'Simulated' badge, but its
+// source no longer calls it simulated data (the screen shows the recorded run first, see p4-cockpit.test.mjs).
+test('the badge Simulated is present on the simulation; its source says a recorded run exists', () => {
   const view = streamPlanView(STREAM_PLAN_P4, 0);
   assert.equal(view.badge, 'Simulated');
-  assert.equal(view.simulated, true);
-  assert.equal(view.source, 'Simulated');
+  assert.equal(view.simulated, false);
+  assert.equal(view.source, 'Recorded run available');
   assert.match(read('apps', 'web', 'src', 'components', 'StreamPlanScreen.jsx'), /\{view\.badge\}/);
 });
 

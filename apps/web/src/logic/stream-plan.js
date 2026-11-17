@@ -9,6 +9,9 @@ import { P4, SIMULATED_LABEL, sourceLabel } from './stream-scenarios.js';
 import { runP4, scenarioEnd } from './stream-sim.js';
 import { fromMicro, testAmount, TEST_UNIT } from './token-amount.js';
 
+// Recorded run of P4 (liveScenarios.P4R), re-exported for the screen: read only when the maintainer has recorded it.
+export { p4RealRunView, p4RecordOf, p4Mode } from './p4-real-run.js';
+
 export const STREAM_PLAN_P4 = Object.freeze({
   id: 'P4',
   kind: 'streamPlan',

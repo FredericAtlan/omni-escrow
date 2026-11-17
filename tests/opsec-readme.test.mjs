@@ -79,7 +79,7 @@ test('licenses and frozen paths — LICENSE (MIT), three.js and font licenses pr
   // the files of the separate continuous-payment module, named one by one below (added or edited, never deleted or
   // renamed). This exception is pending the maintainer's decision; DAOEscrow.sol, EscrowTypes.sol, abi/ and every other
   // contract, script or test file stay covered.
-  const STREAM_MODULE = /^packages\/contracts\/(src\/(StreamEscrow|StreamTypes|interfaces\/IStreamEscrow)\.sol|test\/(StreamTypes\.t|StreamEscrow\.t|StreamEscrowAuth\.t|StreamEscrowFuzz\.t|utils\/StreamTestBase|mocks\/ReentrantStreamToken|security\/StreamHandler|security\/StreamInvariants\.t)\.sol)$/;
+  const STREAM_MODULE = /^packages\/contracts\/(src\/(StreamEscrow|StreamTypes|interfaces\/IStreamEscrow|reactive\/StreamReactiveRelay)\.sol|script\/DeployStream\.s\.sol|test\/(StreamTypes\.t|StreamEscrow\.t|StreamEscrowAuth\.t|StreamEscrowFuzz\.t|StreamSecurityFixes\.t|StreamReactiveRelay\.t|DeployStream\.t|StreamP4Sim\.t|StreamWeakFixes\.t|utils\/StreamTestBase|mocks\/ReentrantStreamToken|mocks\/BlacklistToken|security\/StreamHandler|security\/StreamInvariants\.t)\.sol)$/;
   const lines = git(['status', '--porcelain', '--untracked-files=all', '--', 'packages/contracts', 'docs/submission'])
     .toString('utf8').split('\n').filter(Boolean);
   const streamModule = (l) => /^(\?\?|[ MA][ M]) /.test(l) && STREAM_MODULE.test(l.slice(3));

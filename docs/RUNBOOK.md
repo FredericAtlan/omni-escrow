@@ -602,3 +602,40 @@ The script queries `SUBGRAPH_URL`, builds one notification per indexed event (re
 ### Push 4. Back to simulated mode
 
 Clear `PUSH_LIVE_ENABLED` (or `PUSH_CHANNEL_PRIVATE_KEY`) in `.env`: the script then refuses live mode, and the cockpit keeps showing simulated toasts. No other action is needed.
+
+## Continuous payment on testnet and the real run of P4
+
+Run by the maintainer only: nothing in the repository deploys, signs or sends a transaction on its own. The local simulation of the whole run is `packages/contracts/test/StreamP4Sim.t.sol` (run by `forge test`); the record format is checked by `scripts/p4r-validate.mjs`.
+
+### Stream 1. Prerequisites
+
+- The milestone escrow is deployed and recorded in `deployments/testnet.json` (`usdc`, `daoEscrow`, `proofVerifier`, `callbackProxy`).
+- A key file outside the repository, named by `OMNI_ESCROW_ENV_FILE`, holds `DEPLOYER_PRIVATE_KEY` (homeowner: payer and signer), `TRADE_PRIVATE_KEY` (trades paid by the day, who check in) and optionally `TRADE2_PRIVATE_KEY` (second Landscaper; defaults to `TRADE_PRIVATE_KEY`). Their values are never printed.
+- `SEPOLIA_RPC_URL` and `LASNA_RPC_URL` point to Ethereum Sepolia and Reactive Lasna.
+- The homeowner account holds about 1.00 test USDC plus Sepolia ETH for gas; the trade accounts hold a little Sepolia ETH for their check-ins.
+
+### Stream 2. Deploy StreamEscrow and StreamReactiveRelay
+
+```bash
+scripts/stream-deploy-testnet.sh --dry   # plan only, no network, no key
+scripts/stream-deploy-testnet.sh         # asks before each broadcast
+```
+
+Optional variables: `USDC_ADDRESS` and `CALLBACK_PROXY_ADDR` (default: the record), `STREAM_RETENTION_FALLBACK_DELAY` (60 to 2592000 s), `REACTIVE_CRON` (1, 10, 100, 1000 or 10000 blocks), `REACTIVE_MAX_PER_TICK`, `CALLBACK_GAS_LIMIT`, `REACTIVE_FUNDING_WEI`. The script predicts the relay address from the deployer nonce on Lasna, deploys StreamEscrow on Sepolia trusting that address, then deploys the relay on Lasna, and writes addresses and hashes under `streams` in `deployments/testnet.json`.
+
+Checks: `cast codesize` of both contracts is not 0; `cast call <streamEscrow> "reactiveRvmId()(address)"` returns the relay; the relay reserve is funded (`scripts/reactive-topup.sh`).
+
+Resume after a partial failure: rerun the same command. A contract already recorded with code on-chain is kept and never redeployed; only the missing steps run. If the relay address differs from the prediction (another Lasna transaction went out in between), StreamEscrow must be redeployed: remove `streams` from the record first.
+
+### Stream 3. Real run of P4
+
+```bash
+scripts/live-p4.sh --dry   # table, incident and totals, no network, no key
+scripts/live-p4.sh         # about 30 minutes, 1 day = 1 minute
+```
+
+Optional variables: `SUPPLIER_ADDRESS` (receiver of the 8 direct purchases), `P4_DAY_S` (default 60), `P4_WARRANTY_S` (default 120), `P4_TASK_DEADLINE_S` (default 1800), `P4_WAIT_S` (longest wait for a Reactive callback, default 900). Transactions go out strictly one at a time; the script retries only on `nonce too low`, `in-flight`, `replacement transaction underpriced` and `gapped-nonce`.
+
+Checks: the Landscaper stream reaches state 1 (paused) without any homeowner action, with a `StreamPaused` log of reason 2; after `stop`, it is state 2; the second Landscaper and the Excavation crew end in state 4 (settled). At the end the script validates the record with `validateP4R` and writes it under `liveScenarios.P4R`.
+
+Resume after a partial failure: do not restart from scratch. Read the state on-chain (`state(uint256)` of each stream, `getEscrow(uint256)` of each task escrow) and finish the remaining steps by hand with the same calls; nothing already paid is lost.

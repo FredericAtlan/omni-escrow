@@ -1,6 +1,6 @@
 // Technical plan of the pool, seen from above: pure declaration (no three, no DOM), importable by node --test. Every
 // element of the plan belongs to one of eight groups; the step in progress lights its groups in colour. Who does each
-// group and how it is paid depends on the scenario: P1 'One pool builder does it all', P4 'I buy the kit and hire the
+// group and how it is paid depends on the scenario: P1 'I pay each trade when its step is done', P4 'I buy the kit and hire the
 // trades'. Element positions live in blueprint.js; this module only says what each element is.
 import { P4 } from '../logic/stream-scenarios.js';
 import { modeLabel } from '../logic/stream-sim.js';

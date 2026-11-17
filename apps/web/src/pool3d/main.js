@@ -5,7 +5,7 @@
 // (dynamic import of replay.js); without WebGL, or if the scene fails to start, the page stays on the plan view.
 import { fixedAmount, idRange, poolBudgetRaw, poolRun } from './run-data.js';
 import { entryCardHtml, initialRoute, nextScreen, startEnabled } from './opening.js';
-import { renderPlanView } from './plan-view.js';
+import { planOpenTime, renderPlanView } from './plan-view.js';
 import { renderPlanSvg } from './blueprint.js';
 
 const usdc = (raw) => fixedAmount(Math.round(Number(raw))) ?? '—';
@@ -70,7 +70,7 @@ const light = (groups) => {
 };
 
 function renderPlan() {
-  const t = scenarioId === 'P4' && scene3d ? scene3d.p4Time() : 0;
+  const t = scenarioId === 'P4' && scene3d ? scene3d.p4Time() : planOpenTime(scenarioId);
   planView.innerHTML = renderPlanView(scenarioId, { t, webgl: startEnabled({ webgl }) });
   for (const row of planView.querySelectorAll('[data-groups]')) {
     const groups = row.dataset.groups.split(' ').filter(Boolean);

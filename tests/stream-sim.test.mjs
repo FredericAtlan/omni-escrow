@@ -121,11 +121,14 @@ test('the loader rejects a file not marked simulated, a 0x value, a wrong step c
   assert.throws(() => loadStreamScenarios(e), /before its step/);
 });
 
-test('P4 is Simulated: no recorded run P4R, no real run', () => {
-  assert.ok(!recordedRuns().includes('P4R'));
-  assert.equal(sourceLabel('P4', recordedRuns()), 'Simulated');
+// Run 9 on Sepolia (17/11) recorded liveScenarios.P4R: P4 has a real run; without P4R it is Simulated again.
+test('P4 has its recorded run P4R; without it, P4 is Simulated', () => {
+  assert.ok(recordedRuns().includes('P4R'));
+  assert.equal(sourceLabel('P4', recordedRuns()), 'Recorded run available');
+  assert.equal(hasRealRun('P4'), true);
   assert.equal(sourceLabel('P4', []), 'Simulated');
-  assert.equal(hasRealRun('P4'), false);
+  assert.equal(hasRealRun('P4', []), false);
+  assert.equal(hasRealRun('P4', { P4R: {} }), true);
 });
 
 test('runP4 plays to the end: every step done, every material delivered, the whole budget spent', () => {

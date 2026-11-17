@@ -1,0 +1,63 @@
+{
+  "fixture": true,
+  "note": "Synthetic record for tests only: fake transaction labels, no address, never a real run.",
+  "date": "fixture",
+  "budget": "1000000",
+  "stages": [
+    { "step": 1, "stage": "Setting out & excavation", "trade": "Excavation crew", "mode": "stream", "amount": "100000", "outcome": "SETTLED" },
+    { "step": 2, "stage": "Floor slab & walls", "trade": "Mason", "mode": "task", "amount": "70000", "outcome": "RELEASED", "lockTx": "fixture-sepolia-lock-2", "submitProofTx": "fixture-sepolia-proof-2", "reactiveTx": "fixture-lasna-release-2" },
+    { "step": 3, "stage": "Plumbing & pressure test", "trade": "Plumber", "mode": "task", "amount": "70000", "outcome": "RELEASED", "lockTx": "fixture-sepolia-lock-3", "submitProofTx": "fixture-sepolia-proof-3", "reactiveTx": "fixture-lasna-release-3" },
+    { "step": 4, "stage": "Backfill & coping beam", "trade": "Mason", "mode": "task", "amount": "50000", "outcome": "RELEASED", "lockTx": "fixture-sepolia-lock-4", "submitProofTx": "fixture-sepolia-proof-4", "reactiveTx": "fixture-lasna-release-4" },
+    { "step": 5, "stage": "Electrical", "trade": "Electrician", "mode": "task", "amount": "60000", "outcome": "RELEASED", "lockTx": "fixture-sepolia-lock-5", "submitProofTx": "fixture-sepolia-proof-5", "reactiveTx": "fixture-lasna-release-5" },
+    { "step": 6, "stage": "Liner & filling", "trade": "Liner fitter", "mode": "task", "amount": "50000", "outcome": "RELEASED", "lockTx": "fixture-sepolia-lock-6", "submitProofTx": "fixture-sepolia-proof-6", "reactiveTx": "fixture-lasna-release-6" },
+    { "step": 7, "stage": "Plant room: filtration & heat pump", "trade": "Installer", "mode": "task", "amount": "50000", "outcome": "RELEASED", "lockTx": "fixture-sepolia-lock-7", "submitProofTx": "fixture-sepolia-proof-7", "reactiveTx": "fixture-lasna-release-7" },
+    { "step": 8, "stage": "Coping, paving & garden", "trade": "Landscaper", "mode": "stream", "amount": "100000", "outcome": "SETTLED" }
+  ],
+  "streams": [
+    {
+      "role": "Excavation crew", "beneficiaryLabel": "Excavation crew", "step": 1,
+      "ratePerDay": "50000", "cap": "100000", "retention": "0",
+      "paidToArtisan": "100000", "refundedToPayer": "0",
+      "events": [
+        { "kind": "opened", "tx": "fixture-sepolia-open-1" },
+        { "kind": "checked-in", "tx": "fixture-sepolia-checkin-1" },
+        { "kind": "accepted", "tx": "fixture-sepolia-accept-1" }
+      ],
+      "callbacks": [{ "kind": "settleRetention", "tx": "fixture-lasna-settle-1" }]
+    },
+    {
+      "role": "Landscaper", "beneficiaryLabel": "Landscaper", "step": 8,
+      "ratePerDay": "33000", "cap": "100000", "retention": "0",
+      "paidToArtisan": "65450", "refundedToPayer": "34550",
+      "events": [
+        { "kind": "opened", "tx": "fixture-sepolia-open-8a" },
+        { "kind": "checked-in", "tx": "fixture-sepolia-checkin-8a" },
+        { "kind": "paused", "tx": "fixture-lasna-pause-8a" },
+        { "kind": "stopped", "tx": "fixture-sepolia-stop-8a" }
+      ],
+      "paused": { "by": "reactive", "reason": "no-check-in" },
+      "stoppedTx": "fixture-sepolia-stop-8a",
+      "callbacks": [{ "kind": "pauseForAbsence", "tx": "fixture-lasna-pause-8a" }]
+    },
+    {
+      "role": "Landscaper", "beneficiaryLabel": "Second landscaper", "step": 8,
+      "ratePerDay": "33000", "cap": "34550", "retention": "0", "relocked": "34550",
+      "paidToArtisan": "34550", "refundedToPayer": "0",
+      "events": [
+        { "kind": "opened", "tx": "fixture-sepolia-open-8b" },
+        { "kind": "accepted", "tx": "fixture-sepolia-accept-8b" }
+      ],
+      "callbacks": [{ "kind": "settleRetention", "tx": "fixture-lasna-settle-8b" }]
+    }
+  ],
+  "purchases": [
+    { "label": "Pool kit (panels) & fittings to seal", "amount": "120000", "beforeStep": 2, "tx": "fixture-sepolia-buy-1" },
+    { "label": "Concrete, rebar, drainage gravel", "amount": "50000", "beforeStep": 2, "tx": "fixture-sepolia-buy-2" },
+    { "label": "PVC pressure pipes & fittings", "amount": "30000", "beforeStep": 3, "tx": "fixture-sepolia-buy-3" },
+    { "label": "Buried cable, switch box, 2 lights", "amount": "30000", "beforeStep": 5, "tx": "fixture-sepolia-buy-4" },
+    { "label": "Liner", "amount": "50000", "beforeStep": 6, "tx": "fixture-sepolia-buy-5" },
+    { "label": "Pump & sand filter", "amount": "50000", "beforeStep": 7, "tx": "fixture-sepolia-buy-6" },
+    { "label": "Heat pump", "amount": "70000", "beforeStep": 7, "tx": "fixture-sepolia-buy-7" },
+    { "label": "Coping, paving, plants", "amount": "50000", "beforeStep": 8, "tx": "fixture-sepolia-buy-8" }
+  ]
+}

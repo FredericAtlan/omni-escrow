@@ -1,4 +1,4 @@
-// Home hero: the home hero shows the two ways to build the pool side by side: 'One pool builder does it all' (proof line of
+// Home hero: the home hero shows the two ways to build the pool side by side: 'I pay each trade when its step is done' (proof line of
 // the real run, 'See the proofs', 'See it in 3D') and 'I buy the kit and hire the trades' (8 steps, 7 trades, 2 paid
 // by the day, materials bought directly, 'Simulated', 'Plan it' and 'See it in 3D' to pool-3d.html?scenario=P4).
 // The title no longer speaks of one mode; pool-3d.html?scenario=P4 opens scenario 2 without the entry card.
@@ -27,9 +27,9 @@ test('the title speaks of both ways to pay', () => {
 test('two cards, side by side, with the labels of the 3D entry card', () => {
   const [p1, p4] = heroCards(CONFIG);
   assert.deepEqual([p1.id, p4.id], ['P1', 'P4'], 'P1 first, then P4');
-  assert.equal(t(p1.titleKey), 'One pool builder does it all');
+  assert.equal(t(p1.titleKey), 'I pay each trade when its step is done');
   assert.equal(t(p4.titleKey), 'I buy the kit and hire the trades');
-  assert.equal(p1.title, 'One pool builder does it all');
+  assert.equal(p1.title, 'I pay each trade when its step is done');
   assert.equal(p4.title, 'I buy the kit and hire the trades');
   assert.match(t(p1.modeKey), /Pay by milestone/);
   // One template renders both cards (one <article className="home-hero-card …"> inside cards.map).
@@ -54,14 +54,15 @@ test('P1 card: fact line of the real run, See the proofs and See it in 3D as car
   assert.match(CODE, /<a className=\{l\.className\} href=\{l\.href\}>\{l\.label\}<\/a>/);
 });
 
-test('P4 card: 8 steps, 7 trades, 2 paid by the day, materials bought directly, Simulated, Plan it and See it in 3D', () => {
+test('P4 card: 8 steps, 7 trades, 2 paid by the day, materials bought directly, no badge once run, Plan it and See it in 3D', () => {
   const p4 = heroCards(CONFIG)[1];
   assert.deepEqual({ ...heroCardCounts() }, { steps: 8, trades: 7, byDay: 2 });
   assert.equal(t('home.hero.p4.facts', heroCardCounts()), '8 steps, 7 trades, 2 paid by the day (money flows every second), materials bought directly.');
   assert.deepEqual([...p4.facts], ['8 steps, 7 trades, 2 paid by the day (money flows every second), materials bought directly.']);
-  assert.equal(p4.simulated, true);
+  // Recorded run P4R (run 9 on Sepolia, 17/11): the 'Simulated' badge is gone; it comes back only without P4R.
+  assert.equal(p4.simulated, false);
   assert.equal(t('home.hero.p4.badge'), 'Simulated');
-  assert.equal(p4.badge, 'Simulated');
+  assert.equal('badge' in p4, false);
   assert.deepEqual(p4.links.map((l) => [t(l.labelKey), l.href]), [
     ['Plan it', './pool-3d.html?scenario=P4'],
     ['See it in 3D', './pool-3d.html?scenario=P4&view=3d'],

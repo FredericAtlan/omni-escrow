@@ -10,7 +10,7 @@ import { ROOT } from './abi-utils.mjs';
 import { medallionTitle, nextScreen, planViewReachable, startEnabled } from '../apps/web/src/pool3d/opening.js';
 import { declaredGroups, litGroups, PLAN_LABELS, renderPlanSvg } from '../apps/web/src/pool3d/blueprint.js';
 import { groupsForStep, P1_STEPS, PLAN_GROUPS } from '../apps/web/src/pool3d/plan-groups.js';
-import { materialRows, planRows, primaryLabel, renderPlanView } from '../apps/web/src/pool3d/plan-view.js';
+import { materialRows, NO_PROOF, planRows, primaryLabel, renderPlanView, runDate } from '../apps/web/src/pool3d/plan-view.js';
 import { artisanCounter, trickleActive } from '../apps/web/src/pool3d/streams-3d.js';
 import { P4 } from '../apps/web/src/logic/stream-scenarios.js';
 import { runP4 } from '../apps/web/src/logic/stream-sim.js';
@@ -57,12 +57,12 @@ test('the plan view after the choice: SVG plan with its labels and the complete 
     assert.match(html, /data-action="changeScenario">Change scenario</);
     assert.ok(html.includes(`data-action="start" id="plan-start">${primaryLabel(id)}<`));
   }
-  assert.equal(primaryLabel('P4'), 'Start the 3D simulation');
+  assert.equal(primaryLabel('P4'), 'Replay the real run in 3D', 'liveScenarios.P4R recorded (run 9, 17/11)');
   assert.equal(primaryLabel('P1'), 'Replay the real run in 3D');
   assert.deepEqual([...PLAN_LABELS], LABELS);
 });
 
-test('P4 plan view: 8 materials to order at the opening, delivered later, the vault, no proof yet', () => {
+test('P4 plan view: 8 materials to order at the opening, delivered later, the vault, the proofs of the recorded run', () => {
   const open = materialRows('P4', 0);
   assert.equal(open.length, 8);
   assert.ok(open.every((m) => m.status === 'to order'));
@@ -70,8 +70,26 @@ test('P4 plan view: 8 materials to order at the opening, delivered later, the va
   const html = renderPlanView('P4');
   assert.equal([...html.matchAll(/<tr class="material-row"/g)].length, 8);
   assert.match(html, /Vault 1\.00 of 1\.00 left/);
-  for (const r of planRows('P4')) assert.equal(r.proofs, 'Simulated · no proof yet');
-  assert.equal([...html.matchAll(/Simulated · no proof yet/g)].length, 8);
+  // Each step of the recorded run: lock, approval and Reactive release (by the task) or the stream transactions (by the
+  // day), each a link to a distinct transaction on the explorer; each material its purchase.
+  const hrefs = [];
+  for (const r of planRows('P4')) {
+    assert.ok(Array.isArray(r.proofs) && r.proofs.length >= 2, `${r.title}: proofs`);
+    for (const p of r.proofs) {
+      assert.match(p.href, /^https:\/\/sepolia\.etherscan\.io\/tx\/0x[0-9a-f]{64}$/i, `${r.title}: ${p.label}`);
+      assert.match(p.label, / 0x[0-9a-fA-F]{8}…$/);
+      hrefs.push(p.href);
+    }
+  }
+  assert.ok(planRows('P4').filter((r) => r.badge === 'By the task').every((r) => r.proofs.some((p) => p.kind === 'release')));
+  assert.ok(planRows('P4').find((r) => r.n === 8).proofs.some((p) => p.kind === 'pauseForAbsence'), 'the Reactive pause');
+  assert.ok(open.every((m) => m.proof && /etherscan/.test(m.proof.href)), 'every material: its purchase');
+  assert.equal(new Set(open.map((m) => m.proof.href)).size, 8, 'eight distinct purchases');
+  assert.match(html, /Our real testnet run of 17 Nov 2026/);
+  assert.doesNotMatch(html, /Simulated/);
+  assert.equal(runDate('2026-11-17'), '17 Nov 2026');
+  assert.equal(runDate('2026-13-01'), null);
+  assert.equal(NO_PROOF, 'Simulated · no proof yet', 'kept for a deployment without P4R');
   const mid = renderPlanView('P4', { t: 30 });
   assert.match(mid, /delivered/);
   assert.match(mid, /Vault 0\.\d{2} of 1\.00 left/);

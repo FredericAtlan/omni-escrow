@@ -13,9 +13,20 @@ contract ReentrantStreamToken {
     bool public attempted;
     bool public reentered;
     bytes public revertData;
+    /// @notice Recipients whose incoming transfers revert (used to create a credit, then attempt a reentrant
+    ///         withdrawCredit once unblocked).
+    mapping(address => bool) public blocked;
 
     function mint(address to, uint256 amount) external {
         balanceOf[to] += amount;
+    }
+
+    function blockAddress(address account) external {
+        blocked[account] = true;
+    }
+
+    function unblockAddress(address account) external {
+        blocked[account] = false;
     }
 
     function approve(address spender, uint256 amount) external returns (bool) {
@@ -30,6 +41,7 @@ contract ReentrantStreamToken {
     }
 
     function transfer(address to, uint256 amount) external returns (bool) {
+        require(!blocked[to], "recipient blocked");
         if (armed) {
             armed = false;
             attempted = true;

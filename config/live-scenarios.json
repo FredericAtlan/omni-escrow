@@ -92,5 +92,9 @@
       185,
       184
     ]
+  },
+  "P4": {
+    "title": "I buy the kit and hire the trades",
+    "run": "P4R"
   }
 }

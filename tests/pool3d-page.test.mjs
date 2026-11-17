@@ -117,10 +117,12 @@ test('plan view after the choice: [data-plan-svg] declares every group and the l
   assert.match(main, /row\.addEventListener\('touchstart', \(\) => light\(groups\)/);
 });
 
-test('P4 plan view: Simulated · no proof yet on every step, no proof link; no 2D view anywhere in the page sources', () => {
+// Run 9 on Sepolia (17/11) recorded liveScenarios.P4R: the P4 plan view shows its proofs, never 'Simulated'.
+test('P4 plan view: proof links of the recorded run on every step and material, no Simulated; no 2D view in the sources', () => {
   const html = renderPlanView('P4');
-  assert.equal([...html.matchAll(/Simulated · no proof yet/g)].length, 8);
-  assert.doesNotMatch(html, /data-proof-link/);
+  assert.doesNotMatch(html, /Simulated/);
+  assert.ok([...html.matchAll(/data-proof-link=/g)].length >= 8 + 8, 'every step and every material has a proof link');
+  assert.doesNotMatch(html.replace(/https:\/\/[^"]+/g, ''), /0x[0-9a-fA-F]{40}/, 'no address shown');
   for (const { name, text } of [...sources(), { name: 'pool-3d.html', text: HTML }]) assert.ok(!text.includes('2D view'), `${name}: 2D view left`);
 });
 
@@ -129,7 +131,7 @@ test('journey entry -> plan view -> 3D -> plan view, with the button labels; no 
   for (const [action, want] of [['choose', 'plan'], ['start', 'scene'], ['planView', 'plan'], ['changeScenario', 'entry']]) {
     s = nextScreen(s, action); assert.equal(s, want, action);
   }
-  assert.match(renderPlanView('P4'), />Start the 3D simulation</);
+  assert.match(renderPlanView('P4'), />Replay the real run in 3D</, 'P4 replays its recorded run');
   assert.match(renderPlanView('P1'), />Replay the real run in 3D</);
   assert.match(renderPlanView('P1'), />Change scenario</);
   assert.match(HTML, />Plan view</);
@@ -151,10 +153,10 @@ test('medallion [data-plan-medallion]: every group declared, title Plan · <step
   assert.match(HTML, /#medallion\.folded \.medal-view/);
 });
 
-test('P4 scene model without WebGL: coin emitters active while a stream flows and off from the pause, counters, 8 trucks, 7 trades, Simulated', () => {
+test('P4 scene model without WebGL: coin emitters active while a stream flows and off from the pause, counters, 8 trucks, 7 trades, Real run', () => {
   const inc = P4.incident;
   const m0 = p4SceneModel(0);
-  assert.equal(m0.simulated, 'Simulated');
+  assert.equal(m0.simulated, 'Real run', 'liveScenarios.P4R recorded (run 9 on Sepolia, 17/11)');
   assert.equal(m0.trades.length, 7);
   assert.equal(m0.trucks.length, 8);
   assert.ok(m0.emitters.every((e) => !e.active));
@@ -233,4 +235,13 @@ test('imposed labels: the five stages and the trades', () => {
     assert.ok(replay.includes(`'${trade}'`), `trade ${trade} in the replay`);
     assert.ok(poolRun.some((s) => s.trade === trade), `trade ${trade} in the run`);
   }
+});
+
+// B11 brief (17/11): before its stream starts, step 1 (excavation, by the day) was announced as paid by the task.
+test('P4 narration: the next step says its own payment mode (by the day for a stream, by the task otherwise)', () => {
+  const src = read(POOL3D, 'streams-3d.js');
+  const narrate = src.slice(src.indexOf('function narrate('), src.indexOf('function update('));
+  assert.match(narrate, /next\.mode === 'by-the-day'/);
+  assert.match(narrate, /is paid by the day \(\$\{next\.amountLabel\}\)/);
+  assert.match(narrate, /is paid by the task \(\$\{next\.amountLabel\}\), once it is approved/);
 });

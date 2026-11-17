@@ -12,7 +12,11 @@ const SPEC = join('docs', 'STREAM-SPEC.md');
 const ADR = join('docs', 'adr', '0001-continuous-payment-alongside-milestone-escrow.md');
 const SRC = join('packages', 'contracts', 'src');
 
-const STATES = ['Active', 'Paused', 'Stopped', 'Completed', 'Settled'];
+// B10: CapReached appended last (cap reached by time is not a reception).
+const STATES = ['Active', 'Paused', 'Stopped', 'Completed', 'Settled', 'CapReached'];
+// B10: RetentionClaimed and RetentionFallbackDelaySet added to the 9 events of B9;
+// B10 weak fixes (1C): PaymentCredited and CreditWithdrawn.
+const EVENT_COUNT = 13;
 
 /** Allowed transitions read from StreamTypes.canTransition: [[from, to], ...]. */
 function transitionsFromCode() {
@@ -50,21 +54,68 @@ test('STREAM-SPEC: exact formulas with payer-side rounding', () => {
 test('STREAM-SPEC: state table matches StreamTypes.canTransition exactly', () => {
   const md = read(SPEC);
   const code = transitionsFromCode();
-  assert.equal(code.length, 7, `7 allowed transitions expected in the code, got ${code.length}`);
+  assert.equal(code.length, 11, `11 allowed transitions expected in the code, got ${code.length}`);
+  // B10 security fix: CapReached is left only by accept (Completed), stop or extend (Active); never Settled.
+  const key0 = (p) => p.join('->');
+  for (const t of ['Active->CapReached', 'CapReached->Completed', 'CapReached->Stopped', 'CapReached->Active']) {
+    assert.ok(code.map(key0).includes(t), `transition missing: ${t}`);
+  }
+  assert.ok(!code.map(key0).includes('CapReached->Settled'));
   const rows = [...md.matchAll(/^\|\s*(\w+)\s*\|\s*(\w+)\s*\|\s*`/gm)].map((m) => [m[1], m[2]]).filter(([f, t]) => STATES.includes(f) && STATES.includes(t));
   const key = (p) => p.join('->');
   assert.deepEqual(rows.map(key).sort(), code.map(key).sort());
   // Enum order documented as in the code.
   const enumBody = read(SRC, 'StreamTypes.sol').match(/enum StreamState\s*\{([^}]*)\}/)[1];
   assert.deepEqual(enumBody.split(',').map((s) => s.trim()).filter(Boolean), STATES);
-  assert.match(md, /0 Active, 1 Paused, 2 Stopped, 3 Completed, 4 Settled/);
+  assert.match(md, /0 Active, 1 Paused, 2 Stopped, 3 Completed, 4 Settled, 5 CapReached/);
+});
+
+test('STREAM-SPEC: B10 fixes documented — cap reached, retention recourse, amendment after the cap, pause and check-in, relay', () => {
+  const md = read(SPEC);
+  assert.match(md, /\*\*Cap reached is not a reception/);
+  assert.match(md, /Only `accept\(\)` by the payer moves the stream to Completed and starts the warranty/);
+  assert.match(md, /\*\*Recourse on the retention\.\*\*[^\n]*`claimRetention\(streamId\)`/);
+  assert.match(md, /retentionFallbackDelay/);
+  assert.match(md, /whichever of `settleRetention` and `claimRetention` comes second reverts/);
+  assert.match(md, /\*\*Amendment after the cap\.\*\*[^\n]*`extend\(\)` is allowed in Active, Paused and CapReached/);
+  assert.match(md, /\*\*Pause and check-in\.\*\*[^\n]*`checkIn` is refused while the payer paused the stream \(`PausedByPayer/);
+  assert.ok(md.includes('## 9. Reactive relay (StreamReactiveRelay)'), 'relay section missing');
+  for (const w of ['StreamOpened', 'CheckedIn', 'StreamStopped', 'CRON', 'pauseForAbsence(rvmId, streamId)', 'settleRetention(rvmId, streamId)', 'MAX_ATTEMPTS', 'Deduplication']) {
+    assert.ok(md.slice(md.indexOf('## 9.')).includes(w), `relay section lacks ${w}`);
+  }
+});
+
+test('STREAM-SPEC and IStreamEscrow: B10 weak fixes documented — 1C push-or-credit, 2B frozen delay, 3B minimum extend', () => {
+  const md = read(SPEC);
+  const iface = read(SRC, 'interfaces', 'IStreamEscrow.sol');
+  assert.match(md, /\*\*Push first, credit as fallback \(1C\)\.\*\*/);
+  assert.match(md, /\*\*Retention delay frozen at open \(2B\)\.\*\*[^\n]*`retentionDelayOf\(streamId\)`/);
+  assert.match(md, /\*\*Minimum amendment \(3B\)\.\*\*[^\n]*`MIN_EXTEND_SECONDS`[^\n]*`ExtendTooSmall\(minimum\)`/);
+  for (const w of ['withdrawCredit', 'NoCredit', 'Σ credits']) assert.ok(md.includes(w), `STREAM-SPEC lacks ${w}`);
+  for (const sig of [
+    /event PaymentCredited\(uint256 indexed streamId, address indexed to, uint256 amount\);/,
+    /event CreditWithdrawn\(address indexed to, uint256 amount\);/,
+    /error ExtendTooSmall\(uint256 minimum\);/,
+    /function credits\(address account\) external view returns \(uint256\);/,
+    /function withdrawCredit\(\) external;/,
+    /function retentionDelayOf\(uint256 streamId\) external view returns \(uint64\);/,
+    /function MIN_EXTEND_SECONDS\(\) external view returns \(uint64\);/,
+  ]) assert.match(iface, sig);
+  const src = read(SRC, 'StreamEscrow.sol');
+  assert.match(src, /uint64 public constant MIN_EXTEND_SECONDS = 60;/);
+  assert.match(src, /function _pushOrCredit\(uint256 streamId, address to, uint256 amount\) internal returns \(bool sent\)/);
+  assert.match(src, /function withdrawCredit\(\) external nonReentrant/);
+  // Every outgoing payment goes through _pushOrCredit: the strict _push is used by withdrawCredit only.
+  assert.equal([...src.matchAll(/\b_push\(/g)].length, 2, 'one definition of _push + its call in withdrawCredit');
+  const t = read('packages', 'contracts', 'test', 'StreamWeakFixes.t.sol');
+  for (const c of ['test_C1_', 'test_C2_', 'test_C4_', 'test_C5_', 'test_C6_']) assert.ok(t.includes(c), `forge test lacks ${c}`);
 });
 
 test('STREAM-SPEC: every event of IStreamEscrow is documented', () => {
   const md = read(SPEC);
   const iface = read(SRC, 'interfaces', 'IStreamEscrow.sol');
   const events = [...iface.matchAll(/^\s*event (\w+)\(/gm)].map((m) => m[1]);
-  assert.equal(events.length, 9);
+  assert.equal(events.length, EVENT_COUNT);
   for (const e of events) assert.ok(md.includes(`\`${e}(`), `event ${e} not documented`);
 });
 
@@ -101,8 +152,9 @@ function streamNames() {
 
 test('separation: DAOEscrow.sol, EscrowTypes.sol and the frozen ABI never import nor name the stream module', () => {
   const { events, functions, types } = streamNames();
-  assert.equal(events.length, 9);
+  assert.equal(events.length, EVENT_COUNT);
   assert.ok(functions.includes('pauseForAbsence') && functions.includes('settleRetention'));
+  assert.ok(functions.includes('claimRetention'));
   for (const f of ['DAOEscrow.sol', 'EscrowTypes.sol']) {
     const src = read(SRC, f);
     for (const m of src.matchAll(/^\s*import\b[^;]*;/gm)) assert.doesNotMatch(m[0], /Stream/, `${f} imports the stream module: ${m[0]}`);

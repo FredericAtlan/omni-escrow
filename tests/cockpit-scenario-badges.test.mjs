@@ -13,7 +13,13 @@ const CONFIG = JSON.parse(read('config', 'live-scenarios.json'));
 const rowsOf = (model) => model.groups.flatMap((g) => g.rows);
 
 test('hasLiveRun: true for every association of config/live-scenarios.json, false otherwise', () => {
-  for (const id of Object.keys(CONFIG)) assert.equal(hasLiveRun(id, CONFIG), true, id);
+  // Escrow associations: always a live run. The stream plan P4 ({ title, run: 'P4R' }) is not an escrow association:
+  // its Real run is read from liveScenarios.P4R (logic/p4-real-run.js, tests/p4-cockpit.test.mjs).
+  for (const id of Object.keys(CONFIG)) {
+    if (id === 'P4') assert.deepEqual(Object.keys(CONFIG[id]).sort(), ['run', 'title']);
+    else assert.equal(hasLiveRun(id, CONFIG), true, id);
+  }
+  assert.equal(hasLiveRun('P4', CONFIG), false, 'no escrow association for the stream plan');
   assert.equal(hasLiveRun('P1', CONFIG), true, 'the pool plan (escrowIds form)');
   assert.equal(hasLiveRun('S1', {}), false);
   assert.equal(hasLiveRun('P1', { P1: { escrowIds: [] } }), false, 'empty list = no association');

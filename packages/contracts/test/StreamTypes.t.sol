@@ -12,35 +12,52 @@ contract StreamTypesTest is Test {
         assertEq(uint8(StreamState.Stopped), 2);
         assertEq(uint8(StreamState.Completed), 3);
         assertEq(uint8(StreamState.Settled), 4);
+        assertEq(uint8(StreamState.CapReached), 5, "CapReached appended last, existing codes unchanged");
         assertEq(uint8(PauseReason.None), 0);
         assertEq(uint8(PauseReason.ByPayer), 1);
         assertEq(uint8(PauseReason.ForAbsence), 2);
     }
 
     function _allowed(uint8 f, uint8 t) internal pure returns (bool) {
-        // Active <-> Paused, Active|Paused -> Stopped, Active|Paused -> Completed, Completed -> Settled.
-        if (f == 0) return t == 1 || t == 2 || t == 3;
+        // Active <-> Paused, Active|Paused -> Stopped, Active|Paused -> Completed, Active -> CapReached,
+        // CapReached -> Completed|Stopped|Active, Completed -> Settled.
+        if (f == 0) return t == 1 || t == 2 || t == 3 || t == 5;
         if (f == 1) return t == 0 || t == 2 || t == 3;
         if (f == 3) return t == 4;
+        if (f == 5) return t == 3 || t == 2 || t == 0;
         return false;
     }
 
-    /// @notice All 25 pairs: exactly the 7 allowed transitions, everything else (any exit from Stopped or Settled,
-    ///         self-loops, Completed -> Stopped) refused.
+    /// @notice All 36 pairs: exactly the 11 allowed transitions, everything else (any exit from Stopped or Settled,
+    ///         self-loops, Completed -> Stopped, Paused -> CapReached, CapReached -> Settled|Paused) refused.
     function test_TransitionTable_IsExact() public pure {
         uint256 allowedCount;
-        for (uint8 f; f < 5; ++f) {
-            for (uint8 t; t < 5; ++t) {
+        for (uint8 f; f < 6; ++f) {
+            for (uint8 t; t < 6; ++t) {
                 bool got = StreamTypes.canTransition(StreamState(f), StreamState(t));
                 assertEq(got, _allowed(f, t));
                 if (got) ++allowedCount;
             }
         }
-        assertEq(allowedCount, 7);
+        assertEq(allowedCount, 11);
+    }
+
+    /// @notice B10 security fix: the cap reached by time is not a reception.
+    function test_Transitions_CapReached() public pure {
+        assertTrue(StreamTypes.canTransition(StreamState.Active, StreamState.CapReached));
+        assertTrue(StreamTypes.canTransition(StreamState.CapReached, StreamState.Completed), "accept");
+        assertTrue(StreamTypes.canTransition(StreamState.CapReached, StreamState.Stopped), "stop before accept");
+        assertTrue(StreamTypes.canTransition(StreamState.CapReached, StreamState.Active), "extend");
+        assertFalse(StreamTypes.canTransition(StreamState.CapReached, StreamState.Settled), "no settlement before accept");
+        assertFalse(StreamTypes.canTransition(StreamState.CapReached, StreamState.Paused));
+        assertFalse(StreamTypes.canTransition(StreamState.CapReached, StreamState.CapReached));
+        assertFalse(StreamTypes.canTransition(StreamState.Paused, StreamState.CapReached), "nothing flows while paused");
+        assertFalse(StreamTypes.canTransition(StreamState.Completed, StreamState.CapReached));
+        assertFalse(StreamTypes.isTerminal(StreamState.CapReached));
     }
 
     function test_Transitions_TerminalStatesHaveNoExit() public pure {
-        for (uint8 t; t < 5; ++t) {
+        for (uint8 t; t < 6; ++t) {
             assertFalse(StreamTypes.canTransition(StreamState.Stopped, StreamState(t)));
             assertFalse(StreamTypes.canTransition(StreamState.Settled, StreamState(t)));
         }

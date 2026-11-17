@@ -17,6 +17,8 @@
 #   SEPOLIA_RPC_URL       default https://ethereum-sepolia-rpc.publicnode.com
 #   LASNA_RPC_URL         default https://lasna-rpc.rnk.dev/
 #   DEPOSIT_LREACT        lREACT deposited for the reactive contract, default 20
+#   TOPUP_TARGET          record key of the reactive contract to fund: reactiveContract (milestone relay, default)
+#                         or streams.streamReactiveRelay (relay of the continuous payment module)
 #   TESTBED_PROTOCOL=1    confirmations through "::confirm::" lines (interactive runner) instead of a terminal prompt
 #
 # Output: entry appended to "reactiveTopUps" in deployments/testnet.json.
@@ -79,8 +81,10 @@ csend() {
 command -v cast >/dev/null && command -v node >/dev/null || fail "cast (Foundry) and node are required."
 [[ -f "$OUT_FILE" ]] || fail "$OUT_FILE missing: deploy first (scripts/deploy-testnet.sh)."
 dep() { json_get "$1" < "$OUT_FILE"; }
-REACTIVE=$(dep reactiveContract)
-[[ "$REACTIVE" =~ ^0x[0-9a-fA-F]{40}$ ]] || fail "reactiveContract missing in $OUT_FILE."
+TOPUP_TARGET="${TOPUP_TARGET:-reactiveContract}"
+case "$TOPUP_TARGET" in reactiveContract|streams.streamReactiveRelay) ;; *) fail "TOPUP_TARGET must be reactiveContract or streams.streamReactiveRelay." ;; esac
+REACTIVE=$(dep "$TOPUP_TARGET")
+[[ "$REACTIVE" =~ ^0x[0-9a-fA-F]{40}$ ]] || fail "$TOPUP_TARGET missing in $OUT_FILE."
 
 step "1. Accounts"
 if [[ $DRY -eq 1 ]]; then
@@ -171,10 +175,10 @@ node -e '
   const [out, date, faucetTx, faucetWei, receivedWei, depositTx, deposit] = process.argv.slice(1);
   const j = JSON.parse(fs.readFileSync(out, "utf8"));
   const eth = (w) => (Number(BigInt(w)) / 1e18).toString();
-  const e = { date, depositToTx: depositTx, depositedLreact: deposit };
+  const e = { date, target: process.argv[8], depositToTx: depositTx, depositedLreact: deposit };
   if (faucetTx) Object.assign(e, { faucetTx, faucetEth: eth(faucetWei), lreactReceived: eth(receivedWei) });
   j.reactiveTopUps = [...(j.reactiveTopUps || []), e];
   fs.writeFileSync(out, JSON.stringify(j, null, 2) + "\n");' \
-  "$OUT_FILE" "$(date -u +%Y-%m-%d)" "$FAUCET_TX" "$FAUCET_WEI" "$RECEIVED_WEI" "$DEPOSIT_TX" "$DEPOSIT_LREACT"
+  "$OUT_FILE" "$(date -u +%Y-%m-%d)" "$FAUCET_TX" "$FAUCET_WEI" "$RECEIVED_WEI" "$DEPOSIT_TX" "$DEPOSIT_LREACT" "$TOPUP_TARGET"
 echo "Written: $OUT_FILE (reactiveTopUps)"
 echo "  https://lasna.reactscan.net/tx/$DEPOSIT_TX"

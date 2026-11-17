@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './abi-utils.mjs';
 
-import { choices, p4Timeline, playToEnd, SCENARIOS_3D, sourceBadge } from '../apps/web/src/pool3d/scenarios-3d.js';
+import { choices, P4_SOURCE, p4Timeline, playToEnd, SCENARIOS_3D, sourceBadge } from '../apps/web/src/pool3d/scenarios-3d.js';
 import { createQualityGovernor, damp, LEVEL_SETTINGS } from '../apps/web/src/pool3d/quality.js';
 import { createSound } from '../apps/web/src/pool3d/sound.js';
 
@@ -28,11 +28,11 @@ test('playToEnd P1: every stage final, the heating stage refunded by the cron as
   for (const s of run.steps) assert.ok(s.groups.length > 0);
 });
 
-test('playToEnd P4: every step final, the whole budget paid, a second landscaper after the incident, Simulated', () => {
+test('playToEnd P4: every step final, the whole budget paid, a second landscaper after the incident, Real testnet run', () => {
   const run = playToEnd('P4');
   assert.equal(run.finished, true);
-  assert.equal(run.simulated, true);
-  assert.equal(run.source, 'Simulated');
+  assert.equal(run.simulated, false, 'liveScenarios.P4R recorded (run 9, 17/11)');
+  assert.equal(run.source, 'Real testnet run');
   assert.equal(run.steps.length, 8);
   assert.ok(run.steps.every((s) => s.state === 'done'));
   assert.equal(run.landscapers, 2);
@@ -49,12 +49,13 @@ test('the P4 timeline is ordered and holds 8 deliveries, the pause, the stop and
   for (const k of ['paused', 'stopped', 'replacement']) assert.equal(tl.filter((e) => e.kind === k).length, 1, k);
 });
 
-test('choices ranked by freedom with their exact labels; P4 marked Simulated', () => {
+test('choices ranked by freedom with their exact labels; P4 marked by its recorded run', () => {
   const list = choices();
-  assert.deepEqual(list.map((c) => c.choiceLabel), ['One pool builder does it all', 'I buy the kit and hire the trades']);
+  assert.deepEqual(list.map((c) => c.choiceLabel), ['I pay each trade when its step is done', 'I buy the kit and hire the trades']);
   assert.deepEqual(list.map((c) => c.freedomRank), [1, 2]);
-  assert.equal(SCENARIOS_3D.P4.simulated, true);
-  assert.equal(sourceBadge('P4'), 'Simulated');
+  assert.equal(SCENARIOS_3D.P4.simulated, false);
+  assert.equal(sourceBadge('P4'), 'Real testnet run');
+  assert.equal(P4_SOURCE, 'Real testnet run');
 });
 
 test('quality governor: steps below high under 40 fps, stays high at 60 fps, never goes back up', () => {

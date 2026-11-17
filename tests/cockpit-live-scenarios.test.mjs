@@ -11,6 +11,7 @@ import { getLiveAvailability, NOT_RUN_ON_TESTNET, scenarioLiveAvailability } fro
 import { filterEventsByEscrow, normalizeEscrowId, resolveLiveEscrow } from '../apps/web/src/logic/live-scenarios.js';
 import { cockpitQuery } from '../apps/web/src/logic/queries.js';
 import { PLAN_IDS, SCENARIO_IDS, scenarioById } from '../apps/web/src/logic/scenarios.js';
+import { STREAM_PLAN_P4 as STREAM_PLAN } from '../apps/web/src/logic/stream-plan.js';
 import { createLiveSource, normalizeResponse } from '../apps/web/src/logic/sources/live-source.js';
 import { makeEvent } from '../apps/web/src/logic/sources/event.js';
 import { countingFetch, MAPPING, proofEntries, read, RESPONSE, runLive, S1_ID, S2_ID, TEST_URL } from './cockpit-live-helpers.mjs';
@@ -20,6 +21,11 @@ test('config/live-scenarios.json: S1 → 1 and S2 → 2 (proof run), the others 
   assert.equal(String(MAPPING.S2), S2_ID);
   for (const [id, v] of Object.entries(MAPPING)) {
     if (id === 'S1' || id === 'S2') continue;
+    // The stream plan P4 points to its recorded run ({ title, run: 'P4R' }): tests/p4-cockpit.test.mjs.
+    if (id === 'P4') {
+      assert.deepEqual(v, { title: 'I buy the kit and hire the trades', run: 'P4R' });
+      continue;
+    }
     // Plans (kind 'plan', P1) use { escrowIds: [...] }: checked in tests/cockpit-live-plan.test.mjs.
     if (PLAN_IDS.includes(id)) {
       assert.deepEqual(Object.keys(v), ['escrowIds'], `${id}: plan entry { escrowIds }`);
@@ -53,6 +59,7 @@ test('each declared escrow appears in deployments/testnet.json (proofs or liveSc
     }
   }
   for (const [id, v] of Object.entries(MAPPING)) {
+    if (id === 'P4') continue; // stream plan: no escrow list, its run is liveScenarios.P4R
     const stack = typeof v === 'object' ? v.stack : undefined;
     if (stack) assert.ok(byStack[stack], `${id}: stack ${stack} missing from subgraph.stacks`);
     const pool = stack ? byStack[stack] : declared;
@@ -65,7 +72,7 @@ test('each declared escrow appears in deployments/testnet.json (proofs or liveSc
 });
 
 test('each key is a scenario id or a plan id exported by scenarios.js', () => {
-  for (const id of Object.keys(MAPPING)) assert.ok(SCENARIO_IDS.includes(id) || PLAN_IDS.includes(id), `${id} is not a catalog scenario or plan`);
+  for (const id of Object.keys(MAPPING)) assert.ok(SCENARIO_IDS.includes(id) || PLAN_IDS.includes(id) || id === STREAM_PLAN.id, `${id} is not a catalog scenario or plan`);
 });
 
 test('the configuration contains no URL, hash or key', () => {

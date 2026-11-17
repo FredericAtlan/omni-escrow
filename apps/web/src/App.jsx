@@ -7,6 +7,7 @@ import PlanScreen from './components/PlanScreen.jsx';
 import ScenarioScreen from './components/ScenarioScreen.jsx';
 import StreamPlanScreen from './components/StreamPlanScreen.jsx';
 import { streamPlanById } from './logic/stream-plan.js';
+import { SIMULATED_LABEL, sourceLabel } from './logic/stream-scenarios.js';
 import './stream-plan.css';
 import WhatIfSection from './components/WhatIfSection.jsx';
 import TopBar from './components/TopBar.jsx';
@@ -188,7 +189,7 @@ function Cockpit() {
           <button type="button" onClick={() => go(streamPlanRoute('P4'))}>
             <strong>{t('plan.P4.open')}</strong>
             <br />
-            <small>{t('plan.P4.openNote')}</small>
+            <small>{t(sourceLabel('P4') === SIMULATED_LABEL ? 'plan.P4.openNote' : 'plan.P4.openNoteReal')}</small>
           </button>
         </section>
         <div className="lp-inner">

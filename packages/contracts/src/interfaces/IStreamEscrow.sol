@@ -7,7 +7,8 @@ pragma solidity ^0.8.29;
 interface IStreamEscrow {
     /// @notice Stored stream. `accruedActive` is the streamed amount (deposit excluded) up to `lastAccrualAt`,
     ///         capped at cap - retention - deposit. `state` / `pauseReason` hold StreamState / PauseReason codes.
-    ///         `state` is the stored state: state(streamId) may already report Completed before it is written.
+    ///         `state` is the stored state: state(streamId) may already report CapReached before it is written.
+    ///         `completedAt` is set by accept() only (start of the warranty); 0 before.
     struct Stream {
         address payer;
         address artisan;
@@ -48,6 +49,14 @@ interface IStreamEscrow {
     event StreamAccepted(uint256 indexed streamId, uint256 paidToArtisan, uint64 warrantyEndsAt);
     event StreamExtended(uint256 indexed streamId, uint256 oldCap, uint256 newCap);
     event RetentionSettled(uint256 indexed streamId, address indexed to, uint256 amount);
+    /// @notice The artisan claimed the retention itself (relay silent after warranty end + fallback delay).
+    event RetentionClaimed(uint256 indexed streamId, address indexed artisan, uint256 amount);
+    /// @notice The owner changed the retention fallback delay.
+    event RetentionFallbackDelaySet(uint64 oldDelay, uint64 newDelay);
+    /// @notice An outgoing payment of a stream could not be pushed: `amount` is credited to `to` (withdrawCredit).
+    event PaymentCredited(uint256 indexed streamId, address indexed to, uint256 amount);
+    /// @notice `to` withdrew its whole credit.
+    event CreditWithdrawn(address indexed to, uint256 amount);
 
     error NotPayer();
     error NotArtisan();
@@ -61,6 +70,16 @@ interface IStreamEscrow {
     error WarrantyNotElapsed(uint64 endsAt);
     error TokenTransferFailed();
     error Reentrancy();
+    /// @notice checkIn refused while the payer paused the stream.
+    error PausedByPayer(uint256 streamId);
+    /// @notice claimRetention before warranty end + fallback delay.
+    error RetentionFallbackNotElapsed(uint64 claimableAt);
+    error RetentionFallbackDelayOutOfRange(uint64 delay);
+    error NotOwner();
+    /// @notice extend with addedCap < ratePerSecond * MIN_EXTEND_SECONDS (the minimum is carried).
+    error ExtendTooSmall(uint256 minimum);
+    /// @notice withdrawCredit with no credit.
+    error NoCredit();
 
     function token() external view returns (address);
 
@@ -93,6 +112,29 @@ interface IStreamEscrow {
     function pauseForAbsence(address rvmId, uint256 streamId) external;
 
     function settleRetention(address rvmId, uint256 streamId) external;
+
+    /// @notice Artisan fallback when the relay did not settle: Completed -> Settled after warranty end + delay.
+    function claimRetention(uint256 streamId) external;
+
+    /// @notice First second at which claimRetention succeeds (0 while the stream is not Completed).
+    function retentionClaimableAt(uint256 streamId) external view returns (uint64);
+
+    function retentionFallbackDelay() external view returns (uint64);
+
+    /// @notice Retention fallback delay frozen in the stream at open; setRetentionFallbackDelay only affects streams
+    ///         opened afterwards.
+    function retentionDelayOf(uint256 streamId) external view returns (uint64);
+
+    /// @notice Minimum flowing time (seconds) an extend must fund: addedCap >= ratePerSecond * MIN_EXTEND_SECONDS.
+    function MIN_EXTEND_SECONDS() external view returns (uint64);
+
+    /// @notice Pending credit of `account` (payments the token refused to push), all streams together.
+    function credits(address account) external view returns (uint256);
+
+    /// @notice Withdraws the caller's whole credit; reverts with NoCredit when none, or if the transfer still fails.
+    function withdrawCredit() external;
+
+    function setRetentionFallbackDelay(uint64 newDelay) external;
 
     function streamOf(uint256 streamId) external view returns (Stream memory);
 

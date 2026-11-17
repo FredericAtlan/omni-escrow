@@ -59,7 +59,7 @@ const link = (key, labelKey, href) => Object.freeze({ key, labelKey, label: t(la
 
 /**
  * The two cards of the hero, at the same level and in the same shape — {id, title, badge?, text, facts, links} —
- * rendered by one template in HomeHero.jsx: 'One pool builder does it all' (P1, pay by milestone; its fact line is the
+ * rendered by one template in HomeHero.jsx: 'I pay each trade when its step is done' (P1, pay by milestone; its fact line is the
  * proof line of the real run, shown only when P1 ran on testnet) and 'I buy the kit and hire the trades' (P4, figures
  * counted from config/stream-scenarios.json, badge 'Simulated' while no run P4R is recorded). No amount here.
  * Links, same class for both: P1 'Plan it' (when ?scenario=P1 opens its plan view), 'See it in 3D' (the replay of P1,

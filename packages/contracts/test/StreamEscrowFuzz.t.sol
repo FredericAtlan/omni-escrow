@@ -99,7 +99,9 @@ contract StreamEscrowFuzzTest is StreamTestBase {
         assertEq(_held(id), p.cap - o2);
         assertEq(usdc.balanceOf(address(stream)), p.cap - o2);
 
-        if (_state(id) == uint8(StreamState.Completed)) {
+        if (_state(id) == uint8(StreamState.CapReached)) {
+            _asPayer();
+            stream.accept(id);
             _warp(WARRANTY);
             _relaySettle(id);
             assertEq(usdc.balanceOf(artisan), p.cap);
@@ -190,7 +192,8 @@ contract StreamEscrowFuzzTest is StreamTestBase {
     /// forge-config: default.fuzz.runs = 1000
     function testFuzz_Extend_ExactAndPayableCapGrows(uint256 cap, uint16 bps, uint256 added, uint32 d1) public {
         P memory p = _params(0, 1, cap, bps);
-        uint256 add = bound(added, 1, 1_000_000e6);
+        uint256 minAdd = p.rate * stream.MIN_EXTEND_SECONDS();
+        uint256 add = bound(added, minAdd == 0 ? 1 : minAdd, 1_000_000e6 + minAdd);
         uint256 id = _open(0, p.rate, p.cap, p.bps, WARRANTY, 0);
         _warp(bound(d1, 0, 10));
         if (_state(id) != uint8(StreamState.Active)) return;

@@ -2,18 +2,21 @@
 pragma solidity ^0.8.29;
 
 /// @notice States of a continuous payment stream.
-/// @dev Numeric values (0..4) are meant to be indexed: append only, never reorder.
-///      Active    : time flows and is paid to the artisan.
-///      Paused    : time does not count (see PauseReason).
-///      Stopped   : terminal; the payer stopped the stream, the unearned part (retention included) went back to the payer.
-///      Completed : everything except the retention is due (cap reached by time, or early acceptance); warranty runs.
-///      Settled   : terminal; the retention and any leftover were paid to the artisan after the warranty.
+/// @dev Numeric values (0..5) are meant to be indexed: append only, never reorder.
+///      Active     : time flows and is paid to the artisan.
+///      Paused     : time does not count (see PauseReason).
+///      Stopped    : terminal; the payer stopped the stream, the unearned part (retention included) went back to the payer.
+///      Completed  : the payer accepted the work (accept); everything except the retention is paid; warranty runs.
+///      Settled    : terminal; the retention and any leftover were paid to the artisan after the warranty.
+///      CapReached : time alone reached cap - retention; nothing flows any more, the warranty has NOT started.
+///                   Only accept (Completed), stop (Stopped) or extend (back to Active) leave it.
 enum StreamState {
     Active,
     Paused,
     Stopped,
     Completed,
-    Settled
+    Settled,
+    CapReached
 }
 
 /// @notice Why a stream is paused. None while not paused.
@@ -31,14 +34,19 @@ library StreamTypes {
     /// @notice Highest retention allowed: 20 % of the cap.
     uint16 internal constant MAX_RETENTION_BPS = 2_000;
 
-    /// @notice Allowed transitions: Active <-> Paused, Active|Paused -> Stopped, Active|Paused -> Completed,
-    ///         Completed -> Settled. Stopped and Settled are terminal.
+    /// @notice Allowed transitions: Active <-> Paused, Active|Paused -> Stopped, Active|Paused -> Completed (accept),
+    ///         Active -> CapReached (time alone), CapReached -> Completed (accept), CapReached -> Stopped (stop),
+    ///         CapReached -> Active (extend), Completed -> Settled. Stopped and Settled are terminal.
     function canTransition(StreamState from, StreamState to) internal pure returns (bool) {
         if (from == StreamState.Active) {
-            return to == StreamState.Paused || to == StreamState.Stopped || to == StreamState.Completed;
+            return to == StreamState.Paused || to == StreamState.Stopped || to == StreamState.Completed
+                || to == StreamState.CapReached;
         }
         if (from == StreamState.Paused) {
             return to == StreamState.Active || to == StreamState.Stopped || to == StreamState.Completed;
+        }
+        if (from == StreamState.CapReached) {
+            return to == StreamState.Completed || to == StreamState.Stopped || to == StreamState.Active;
         }
         if (from == StreamState.Completed) return to == StreamState.Settled;
         return false;

@@ -9,6 +9,10 @@ import { P4 } from '../logic/stream-scenarios.js';
 import { counterText, pauseLabel, runP4, scenarioEnd } from '../logic/stream-sim.js';
 import { fromMicro, TEST_UNIT } from '../logic/token-amount.js';
 import { SIMULATED } from './scenarios-3d.js';
+import { p4Run } from './run-data.js';
+
+/** 'Simulated' while P4R is not recorded; the 'Real run' badge of the recorded run otherwise (run-data.js). */
+export const P4_MARK = p4Run.simulated ? SIMULATED : p4Run.view.badge;
 
 /** True only while the stream of a step paid by the day flows: false at the pause, at the stop and for a task. */
 export function trickleActive(stream) {
@@ -35,7 +39,7 @@ export function p4SceneModel(t = 0, scenario = P4) {
   }));
   const trucks = run.deliveries.map((d) => Object.freeze({ id: d.id, label: d.label, step: d.step, at: d.at, delivered: d.delivered }));
   return Object.freeze({
-    simulated: SIMULATED,
+    simulated: P4_MARK,
     trades: Object.freeze([...new Set(scenario.steps.map((s) => s.artisan))]),
     emitters: Object.freeze(emitters),
     counters: Object.freeze(counters),
@@ -136,7 +140,7 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
   }
   const pauseSign = label(pauseLabel(), '#b5541b');
   pauseSign.scale.set(4.2, 1.05, 1); pauseSign.visible = false; root.add(pauseSign);
-  const simBadge = label(`${SIMULATED} · ${P4.title}`, '#37474f');
+  const simBadge = label(`${P4_MARK} · ${P4.title}`, '#37474f');
   simBadge.scale.set(5.2, 1.3, 1); simBadge.position.set(9.5, 4.4, 7.5); root.add(simBadge);
 
   let t = 0;
@@ -258,13 +262,16 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
     const flowing = state.steps.find((s) => s.flowing);
     const delivering = state.deliveries.find((d) => state.t >= d.at && state.t < d.at + 1.5);
     let text;
-    if (state.finished) text = `${SIMULATED}. Eight steps, seven trades: ${fromMicro(state.spent)} of materials and ${fromMicro(state.paid)} of labour, ${fromMicro(state.budget)} ${TEST_UNIT} in all. The landscaper who stopped checking in was paused by Reactive, and a second landscaper finished the garden.`;
-    else if (paused) text = `${SIMULATED} · Step ${paused.n} · ${paused.title}. ${pauseLabel()}: the coins stop, the landscaper keeps the ${fromMicro(paused.paid, 4)} ${TEST_UNIT} that flowed.`;
-    else if (delivering) text = `${SIMULATED} · Delivery: ${delivering.label}. You bought it directly: ${fromMicro(delivering.amount)} ${TEST_UNIT} leave the vault.`;
-    else if (flowing) text = `${SIMULATED} · Step ${flowing.n} · ${flowing.title}. The ${flowing.trade.toLowerCase()} is paid by the day: coins flow while the work goes on (${flowing.counter}).`;
+    if (state.finished) text = `${P4_MARK}. Eight steps, seven trades: ${fromMicro(state.spent)} of materials and ${fromMicro(state.paid)} of labour, ${fromMicro(state.budget)} ${TEST_UNIT} in all. The landscaper who stopped checking in was paused by Reactive, and a second landscaper finished the garden.`;
+    else if (paused) text = `${P4_MARK} · Step ${paused.n} · ${paused.title}. ${pauseLabel()}: the coins stop, the landscaper keeps the ${fromMicro(paused.paid, 4)} ${TEST_UNIT} that flowed.`;
+    else if (delivering) text = `${P4_MARK} · Delivery: ${delivering.label}. You bought it directly: ${fromMicro(delivering.amount)} ${TEST_UNIT} leave the vault.`;
+    else if (flowing) text = `${P4_MARK} · Step ${flowing.n} · ${flowing.title}. The ${flowing.trade.toLowerCase()} is paid by the day: coins flow while the work goes on (${flowing.counter}).`;
     else {
       const next = state.steps.find((s) => s.state !== 'done');
-      text = next ? `${SIMULATED} · Step ${next.n} · ${next.title}. The ${next.trade.toLowerCase()} is paid by the task (${next.amountLabel}), once it is approved.` : SIMULATED;
+      // The next step says its own payment mode: by the day (a stream, coins flow while the work goes on) or by the task.
+      text = !next ? P4_MARK : next.mode === 'by-the-day'
+        ? `${P4_MARK} · Step ${next.n} · ${next.title}. The ${next.trade.toLowerCase()} is paid by the day (${next.amountLabel}): coins flow while the work goes on.`
+        : `${P4_MARK} · Step ${next.n} · ${next.title}. The ${next.trade.toLowerCase()} is paid by the task (${next.amountLabel}), once it is approved.`;
     }
     if (text !== lastText) { narr.textContent = text; lastText = text; }
   }

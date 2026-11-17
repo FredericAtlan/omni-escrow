@@ -130,18 +130,19 @@ export function recordedRuns(deployments = TESTNET_DEPLOYMENT) {
 const runKey = (scenarioId) => `${String(scenarioId)}R`;
 
 /**
- * Source label of a scenario: 'Simulated' while no run '<id>R' is recorded. The real-run path of P4 belongs to a later
- * step: even with a recorded run, this module does not switch P4 to a real run; it only stops calling it simulated
- * data, and the cockpit still offers Simulate only.
+ * Source label of a scenario: 'Simulated' while no run '<id>R' is recorded, 'Recorded run available' otherwise. The
+ * recorded run itself is shown by the cockpit (StreamPlanRecorded) and the 3D page (logic/p4-real-run.js); the cockpit
+ * simulation keeps its 'Simulated' badge.
  */
 export function sourceLabel(scenarioId, runs = recordedRuns()) {
   const list = Array.isArray(runs) ? runs : Object.keys(runs ?? {});
   return list.includes(runKey(scenarioId)) ? 'Recorded run available' : SIMULATED_LABEL;
 }
 
-/** True when a real run of the scenario is wired in the cockpit or the 3D page: never for P4 for now. */
-export function hasRealRun(scenarioId) {
-  return scenarioId !== 'P4' && recordedRuns().includes(runKey(scenarioId));
+/** True when a real run of the scenario is recorded (and so shown by the cockpit and the 3D page). */
+export function hasRealRun(scenarioId, runs = recordedRuns()) {
+  const list = Array.isArray(runs) ? runs : Object.keys(runs ?? {});
+  return list.includes(runKey(scenarioId));
 }
 
 /** The validated scenarios of config/stream-scenarios.json. */

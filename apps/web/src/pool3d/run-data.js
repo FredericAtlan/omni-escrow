@@ -8,6 +8,8 @@ import LIVE_SCENARIOS from '../../../../config/live-scenarios.json' with { type:
 import { isTxHash, txUrl } from '../logic/explorers.js';
 import { escrowIdsFor, tryNormalizeEscrowId } from '../logic/live-scenarios.js';
 import { formatTokenAmount, readToken } from '../logic/token-amount.js';
+import { p4RealRunView, p4RecordOf } from '../logic/p4-real-run.js';
+import { SIMULATED_LABEL } from '../logic/stream-scenarios.js';
 
 /** Plan of the 3D page and the recorded run that holds its escrows. */
 export const POOL_PLAN_ID = 'P1';
@@ -128,6 +130,22 @@ export function idRange(steps, separator = '–') {
   const hi = Math.max(...ids);
   return lo === hi ? `#${lo}` : `#${lo}${separator}#${hi}`;
 }
+
+/**
+ * Data of scenario P4 for the 3D page: the recorded run (liveScenarios.P4R, declared by config/live-scenarios.json)
+ * when it exists — then `simulated` is false and `marker` is null, so the 'Simulated' mention is removed — otherwise
+ * the simulated data stay in use (`simulated: true`, `view: null`). Proof links come from logic/explorers.js.
+ * @returns {{ simulated: boolean, marker: string|null, view: object|null }}
+ */
+export function buildP4Run({ deployments = TESTNET_DEPLOYMENT, scenarios = LIVE_SCENARIOS, token = readToken() } = {}) {
+  const view = p4RealRunView(p4RecordOf(deployments, scenarios), token);
+  return Object.freeze(view
+    ? { simulated: false, marker: null, view }
+    : { simulated: true, marker: SIMULATED_LABEL, view: null });
+}
+
+/** P4 as the 3D page reads it from the public records. */
+export const p4Run = buildP4Run();
 
 /** The run of the 3D page, read from the public records. */
 export const poolRun = buildPoolRun();

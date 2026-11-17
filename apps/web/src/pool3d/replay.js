@@ -41,9 +41,14 @@ export async function startReplay(ui) {
   } = world;
   const { Vector3 } = THREE;
   const { phone, drawPhone } = createPhone(world, usdc);
-  const [{ createBlueprint }, { createSceneChrome }, { createStreams3D }, { createFx }, { createQualityGovernor }, { groupsForStep, elementInfo, PLAN_ELEMENTS }, { SCENARIOS_3D, SIMULATED }] = await Promise.all([
+  const [{ createBlueprint }, { createSceneChrome }, { createStreams3D }, { createFx }, { createQualityGovernor }, { groupsForStep, elementInfo, PLAN_ELEMENTS }, { SIMULATED, P4_SOURCE }] = await Promise.all([
     import('./blueprint.js'), import('./opening.js'), import('./streams-3d.js'), import('./fx.js'), import('./quality.js'), import('./plan-groups.js'), import('./scenarios-3d.js'),
   ]);
+  // P4 replays its recorded run once liveScenarios.P4R exists (P4_SOURCE), otherwise it plays the simulation.
+  const p4Real = P4_SOURCE !== SIMULATED;
+  const P4_PLAY = p4Real ? 'Play the replay' : 'Play the simulation';
+  const P4_PAUSE = p4Real ? 'Pause the replay' : 'Pause the simulation';
+  const P4_TAG = `<span class="${p4Real ? 'real' : 'sim'}">${P4_SOURCE}</span>`;
   let site = null;
   let scenarioId = null;
   const buildSite = () => {
@@ -82,10 +87,10 @@ export async function startReplay(ui) {
     blueprint.setLit([]);
     chrome.descend({ ownFlight: id === 'P4' || busy });
     if (id === 'P4') {
-      vaultBox.innerHTML = `<b id="p4vault">${streams.vaultText()}</b> · test USDC · <span class="sim">${SIMULATED}</span><br><small>${SCENARIOS_3D.P4.choiceLabel} · no recorded run</small>`;
+      vaultBox.innerHTML = `<b id="p4vault">${streams.vaultText()}</b> · test USDC<br><small>${P4_TAG} · ${p4Real ? 'proofs in the plan view' : 'no recorded run'}</small>`;
       chrome.setPlan([], 'Setting out & excavation');
       streams.restart();
-      play.textContent = 'Pause the simulation';
+      play.textContent = P4_PAUSE;
     } else {
       play.textContent = playLabel;
       vaultBox.innerHTML = vaultHtml;
@@ -319,7 +324,7 @@ export async function startReplay(ui) {
   }
   play.onclick = () => {
     if (scenarioId !== 'P4') { replay(); return; }
-    if (streams.isPlaying()) { streams.pause(); play.textContent = 'Play the simulation'; } else { streams.play(); play.textContent = 'Pause the simulation'; }
+    if (streams.isPlaying()) { streams.pause(); play.textContent = P4_PLAY; } else { streams.play(); play.textContent = P4_PAUSE; }
   };
 
   // ---------- technical plan: hover and click on an element (garden copy during the descent, or the medallion) ----------
@@ -340,7 +345,7 @@ export async function startReplay(ui) {
   const showElement = (id) => {
     const info = elementInfo(id, scenarioId === 'P4' ? 'P4' : 'P1');
     panel.style.display = 'block';
-    panel.innerHTML = `<b>${info.label}</b> <span class="tag">${info.groupLabel}</span><br>Who: ${info.who}<br>How it is paid: ${info.howPaid}${scenarioId === 'P4' ? ` <span class="sim">${SIMULATED}</span>` : ''}<p></p><button type="button" id="close">Close</button>`;
+    panel.innerHTML = `<b>${info.label}</b> <span class="tag">${info.groupLabel}</span><br>Who: ${info.who}<br>How it is paid: ${info.howPaid}${scenarioId === 'P4' ? ` ${P4_TAG}` : ''}<p></p><button type="button" id="close">Close</button>`;
     panel.querySelector('#close').onclick = () => { panel.style.display = 'none'; };
   };
   addEventListener('pointermove', (e) => {
@@ -384,7 +389,7 @@ export async function startReplay(ui) {
       const vault = document.getElementById('p4vault');
       const txt = streams.vaultText();
       if (vault && vault.textContent !== txt) vault.textContent = txt;
-      if (!streams.isPlaying() && play.textContent === 'Pause the simulation') play.textContent = 'Play the simulation';
+      if (!streams.isPlaying() && play.textContent === P4_PAUSE) play.textContent = P4_PLAY;
     }
     for (let i = tweens.length - 1; i >= 0; i--) if (tweens[i](dt)) tweens.splice(i, 1);
     stepParticles(dt);

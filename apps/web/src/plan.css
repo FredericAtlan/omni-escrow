@@ -4,11 +4,10 @@
    prefers-reduced-motion, layout down to 390 px wide. */
 
 /* ---------- Home: pool hero ---------- */
+/* Three full-width rows: title | three steps; the two scenario cards and the budget animation as three equal
+   columns; the actions. */
 .home-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--oe-space-6);
-  align-items: center;
+  display: block;
   padding: var(--oe-space-6) var(--oe-space-5);
   max-width: 1200px;
   margin: 0 auto;
@@ -90,6 +89,9 @@
 /* ---------- Home: 'What if…?' and 'Under the hood' ---------- */
 .what-if-title, .hood-title { font-size: var(--oe-fs-xl); color: var(--oe-text); margin: 0; }
 .what-if-lead, .hood-lead { color: var(--oe-text-muted); margin: var(--oe-space-1) 0 var(--oe-space-4); }
+/* Title and lead side by side in the section head: same baseline, no stray margin. */
+.lp-catalog-head:has(> .what-if-title), .lp-catalog-head:has(> .hood-title) { align-items: baseline; margin-bottom: var(--oe-space-4); }
+.lp-catalog-head > .what-if-lead, .lp-catalog-head > .hood-lead { margin: 0; }
 .what-if-item { list-style: none; position: relative; }
 .what-if-card { list-style: none; margin: 0; padding: 0; }
 .what-if-sim {
@@ -363,6 +365,18 @@
 .plan-summary__detail { display: block; margin-top: var(--oe-space-1); font-size: var(--oe-fs-sm); font-weight: 400; color: var(--oe-text-muted); }
 
 /* ---------- Home hero: three illustrated steps, proof line, discreet 'plan your own' link (fits 1280×720) ---------- */
+/* Title block on the left, the three steps on its right (one column below 760 px). */
+.home-hero-top { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--oe-space-6); align-items: center; }
+.home-hero-top .home-hero-steps { margin: 0; }
+/* The budget animation first, then the two scenario cards. */
+.home-hero-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--oe-space-3); align-items: stretch; margin: var(--oe-space-5) 0 var(--oe-space-4); }
+.home-hero-row .home-hero-cards { margin: 0; }
+/* Actions of the P1 card (watch the replay, play it with your wallet), above its links. */
+.home-hero-card .home-hero-actions { gap: var(--oe-space-2); margin-top: var(--oe-space-2); }
+.home-hero-card .home-hero-actions button, .home-hero-card .home-hero-actions a { min-height: 40px; padding: 0 var(--oe-space-3); font-size: var(--oe-fs-md); }
+.home-hero-row .home-anim { order: -1; grid-template-columns: 72px minmax(0, 1fr); gap: var(--oe-space-3); padding: var(--oe-space-3); }
+.home-hero-row .home-anim-vault { height: 100%; min-height: 120px; }
+.home-hero-row .home-anim-step { padding: 6px var(--oe-space-2); font-size: var(--oe-fs-sm); }
 .home-hero-steps { list-style: none; margin: 0 0 var(--oe-space-3); padding: 0; display: grid; gap: var(--oe-space-2); }
 .home-hero-step { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: var(--oe-space-3); }
 .home-hero-step-icon {
@@ -376,12 +390,16 @@
 .home-hero-step-body { color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
 .home-hero-proof { margin: 0 0 var(--oe-space-3); color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
 .home-hero-proof-link { color: var(--oe-accent); font-weight: 600; }
-.home-hero-own { display: inline-block; margin-top: var(--oe-space-2); color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
+/* "Or plan your own project": a full button (same look as "Try it with your wallet"), not a footnote. */
+.home-hero-own { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--oe-space-5); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-md); color: var(--oe-text); font-size: var(--oe-fs-md); text-decoration: none; }
+.home-hero-own:hover, .home-hero-own:focus-visible { border-color: var(--oe-accent, var(--oe-text-muted)); background: var(--oe-surface-2); }
 
 /* ---------- 390 px ---------- */
 @media (max-width: 760px) {
   .home-hero { grid-template-columns: minmax(0, 1fr); padding: var(--oe-space-4) 16px; }
   .home-hero-title { font-size: 24px; }
+  .home-hero-top { grid-template-columns: minmax(0, 1fr); gap: var(--oe-space-3); }
+  .home-hero-row { grid-template-columns: minmax(0, 1fr); }
   .home-hero-step-icon { width: 32px; height: 32px; }
   .home-hood { padding: var(--oe-space-5) 16px; }
   .plan-screen { padding: var(--oe-space-3) 16px var(--oe-space-5); }

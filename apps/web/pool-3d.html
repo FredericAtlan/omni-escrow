@@ -49,6 +49,7 @@
       #planview .vault-line { font-weight:600; font-variant-numeric:tabular-nums; }
       #planview .note { font-size:13px; color:var(--warn); }
       #planview td a { color:var(--accent); word-break:break-all; }
+      #planview table.steps td.amount { white-space:normal; min-width:7em; } #planview td.proofs { font-size:13px; } #planview td.proofs a { word-break:normal; overflow-wrap:anywhere; }
       #entry-plan { position:fixed; inset:0; display:grid; place-items:center; padding:24px; opacity:.9; }
       #entry-plan svg { width:min(1100px, 100%); }
       /* Screens: entry (card over the plan), plan (plan view), scene (3D with the plan in a medallion). */
@@ -75,6 +76,7 @@
       #opening .choice b { display:block; font-size:16px; } #opening .choice small { opacity:.75; }
       #opening .choice:hover, #opening .choice:focus-visible { outline:2px solid var(--accent); }
       .sim { display:inline-block; padding:0 8px; border-radius:999px; background:#f2b63233; color:var(--warn); font-weight:600; font-size:12px; }
+      .real { display:inline-block; padding:0 8px; border-radius:999px; background:#3fcf9b26; color:var(--accent); font-weight:600; font-size:12px; }
       body[data-scenario="P4"] .chips, body[data-scenario="P4"] .sheet-toggle { display:none; }
       /* Medallion: the same SVG plan in the top right corner, titled 'Plan · <step>', foldable (folded by default on phones). */
       #medallion { position:fixed; right:16px; top:60px; width:min(280px, 38vw); z-index:2; text-align:right; }

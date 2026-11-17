@@ -486,7 +486,11 @@
 .home-hero-card-facts .lp-live-dot { vertical-align: 1px; }
 .home-hero-card-links { margin: auto 0 0; color: var(--oe-text-muted); }
 /* The one link class of both cards (P1 and P4): same size, same style, same place under the text. */
-.home-hero-card-link { display: inline-flex; align-items: center; min-height: var(--oe-target); color: var(--oe-accent); font-size: var(--oe-fs-sm); font-weight: 600; }
+/* 14 px at least on every screen (readable), 44 px touch target on phones. */
+.home-hero-card-link { display: inline-flex; align-items: center; min-height: var(--oe-target); color: var(--oe-accent); font-size: 14px; font-weight: 600; }
+@media (max-width: 480px), (pointer: coarse) {
+  .home-hero-card-link { min-height: 44px; padding: 0 2px; }
+}
 .home-hero-card-badge {
   display: inline-block; margin-left: var(--oe-space-2); padding: 0 var(--oe-space-2); vertical-align: middle;
   border: 1px solid var(--oe-state-locked); border-radius: var(--oe-radius-md); color: var(--oe-state-locked);

@@ -110,6 +110,44 @@ export function groupsForStep(scenarioId, stepId) {
   throw new Error(`unknown step ${stepId} of ${scenarioId}`);
 }
 
+/** Groups of a trade in a scenario: every group of its steps. */
+export function groupsForArtisan(scenarioId, name) {
+  if (scenarioId === 'P4') {
+    const inc = P4.incident;
+    const own = P4.steps.filter((s) => s.artisan === name || (inc && name === inc.replacementLabel && s.n === inc.step));
+    return Object.freeze([...new Set(own.flatMap((s) => s.groups))]);
+  }
+  return Object.freeze([...new Set(Object.entries(P1_ROLES).filter(([, r]) => r.who === name).map(([g]) => g))]);
+}
+
+/**
+ * Groups a selection lights: { kind, index, scenario?, groups?, name? }. Explicit groups win; otherwise a step by its
+ * number (1-based), a material by its step, a trade (kind 'trade') by its name. null → nothing.
+ */
+export function groupsOfSelection(selection) {
+  if (!selection) return [];
+  if (Array.isArray(selection.groups)) return selection.groups;
+  const sc = selection.scenario ?? 'P1';
+  if (selection.kind === 'step' && selection.index > 0) return groupsForStep(sc, selection.index - 1);
+  if (selection.kind === 'material' && sc === 'P4') {
+    const m = P4.materials[selection.index - 1];
+    return m ? groupsForStep('P4', m.step - 1) : [];
+  }
+  if (selection.kind === 'trade') return groupsForArtisan(sc, selection.name);
+  return [];
+}
+
+/**
+ * Lit and grey groups for a selection: lit and gray partition allGroups; no selection → everything grey. The 3D plan
+ * (blueprint.setLit) and the plan of the panel (renderPlanSvg lit) both take `lit`, so they show the same set.
+ */
+export function highlight(selection, allGroups = PLAN_GROUPS) {
+  const on = new Set(groupsOfSelection(selection));
+  const lit = allGroups.filter((g) => on.has(g));
+  const gray = allGroups.filter((g) => !on.has(g));
+  return Object.freeze({ lit: Object.freeze(lit), gray: Object.freeze(gray) });
+}
+
 /** Label, who does it and how it is paid, for an element of the plan, in a scenario (P1 by default). */
 export function elementInfo(id, scenarioId = 'P1') {
   const e = PLAN_ELEMENTS.find((x) => x.id === id);

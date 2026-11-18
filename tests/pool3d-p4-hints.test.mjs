@@ -161,7 +161,9 @@ test('scenario 2 in 3D: phone moments zoomed like scenario 1 (approve, payment r
 
 test('scenario 2 in 3D: a trade who has finished leaves and is hidden until one of its steps starts', () => {
   const streams = SRC('src', 'pool3d', 'streams-3d.js');
-  assert.match(streams, /if \(!s && !p\.walking && \(finishedOnce \|\| gone\)\) \{ p\.g\.visible = false; continue; \}/);
+  // Back at its vehicle with no step in progress, the trade gets in (hidden); it gets out when one of its steps starts.
+  assert.match(streams, /if \(\(!s \|\| !onSite\) && !p\.walking\) \{ p\.g\.visible = false; continue; \}/);
+  assert.match(streams, /if \(!\(onSite && s && parked\)\) continue;/);
   assert.match(streams, /person: \(name\) => people\[name\] \?\? null,/);
 });
 

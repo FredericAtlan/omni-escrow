@@ -143,6 +143,16 @@ test('journey entry -> plan view -> 3D -> plan view, with the button labels; no 
   assert.deepEqual({ ...initialRoute('?scenario=P1&view=3d', { webgl: false }) }, { screen: 'plan', scenarioId: 'P1' });
 });
 
+test('B11: with WebGL the flat plan view is no screen of the journey; it stays the fallback without WebGL or under reduced motion', () => {
+  const main = read(POOL3D, 'main.js');
+  // 'plan' is the 3D planning (body[data-screen="scene"], the right panel) unless flat() (no WebGL or reduced motion).
+  assert.match(main, /const flat = \(\) => !webgl \|\| reducedMotion;/);
+  assert.match(main, /const planning3d = next === 'plan' && !flat\(\);/);
+  assert.match(main, /planView\.hidden = next !== 'plan' \|\| planning3d;/);
+  assert.match(main, /document\.body\.dataset\.screen = planning3d \? 'scene' : next;/);
+  assert.match(HTML, /<aside id="planpanel" aria-label="Plan" hidden>/);
+});
+
 test('medallion [data-plan-medallion]: every group declared, title Plan · <step>, only the groups of the step in colour, foldable on phones', () => {
   assert.match(HTML, /<div id="medallion" data-plan-medallion hidden>/);
   const groups = groupsForStep('P4', 6);

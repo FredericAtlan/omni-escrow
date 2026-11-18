@@ -39,6 +39,25 @@ export function streamPlanDuration(plan = STREAM_PLAN_P4) {
   return scenarioEnd(plan.scenario);
 }
 
+/**
+ * Step 0 'Deposit' of P4, at the head of the cockpit sequence (Simulate and Replay): the homeowner pours the budget
+ * into the vault before the first trade; nobody is paid. config/stream-scenarios.json is read as it is (its 8 steps,
+ * 0.45 of materials + 0.55 of labour = the budget): the deposit adds no row to it.
+ */
+export function p4DepositStep(scenario = P4) {
+  const budget = runP4(scenario, 0).budget;
+  const amount = fromMicro(budget, 2);
+  return Object.freeze({
+    index: 0, title: t('plan.P4.deposit.title'), from: t('plan.P4.deposit.from'), to: t('plan.P4.deposit.to'), amount,
+    paid: 0, vaultBefore: 0, vaultAfter: budget, line: t('plan.P4.deposit.line', { amount, unit: TEST_UNIT }), note: t('plan.P4.deposit.note'),
+  });
+}
+
+/** The cockpit sequence of P4 at time t: step 0 Deposit, then the eight steps of the view. */
+export function p4CockpitSequence(plan = STREAM_PLAN_P4, at = 0) {
+  return Object.freeze([p4DepositStep(plan.scenario), ...streamPlanView(plan, at).steps.map((s) => Object.freeze({ ...s, index: s.n, title: s.label }))]);
+}
+
 const materialStatus = (d) => (d.delivered ? t('plan.P4.material.delivered') : t('plan.P4.material.toOrder'));
 
 /**
@@ -90,6 +109,7 @@ export function streamPlanView(plan = STREAM_PLAN_P4, at = 0) {
     paidText: t('plan.P4.paid', { paid: fromMicro(run.paid + run.spent, 2), budget: fromMicro(run.budget, 2), unit: TEST_UNIT }),
     vaultText: run.vaultText,
     clockText: t('plan.P4.clock', { s: seconds, end }),
+    deposit: p4DepositStep(plan.scenario),
     steps: Object.freeze(steps),
     materials: Object.freeze(materials),
   });

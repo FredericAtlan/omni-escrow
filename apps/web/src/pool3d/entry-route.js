@@ -37,14 +37,22 @@ export function initialRoute(search = '', { webgl = true } = {}) {
   return Object.freeze({ screen: want3d ? nextScreen('plan', 'start', { webgl }) : 'plan', scenarioId: id });
 }
 
-const ENTRY_SCREEN = Object.freeze({ entry: 'choice', plan: 'plan', scene: '3d' });
-
 /**
- * Same routing, in the words of the home page: (search) → { scenario: 'P1'|'P4'|null, screen: 'choice'|'plan'|'3d' }.
- * '?scenario=P1&view=3d' → { scenario: 'P1', screen: '3d' }: the replay of P1 opens without the choice card nor an
- * intermediate plan view. Unknown or absent parameter → { scenario: null, screen: 'choice' }.
+ * Same routing, in the words of the journey (journey.js):
+ * (search, { webgl, reducedMotion }) → { scenario: 'P1'|'P4'|null, screen: 'choice'|'planning'|'animation'|'flat-fallback', auto }.
+ * 'The plan' of the home page (?scenario=P1|P4) → 'planning' (3D seen from above, the Plan panel open);
+ * 'Replay in 3D' (?scenario=…&view=3d) → 'animation'. Without WebGL or under reduced motion a scenario opens the flat
+ * fallback. ?auto (no scenario) plays the real run of P1. Unknown or absent parameter → { scenario: null, screen: 'choice' }.
  */
-export function resolveEntry(search = '', { webgl = true } = {}) {
+export function resolveEntry(search = '', { webgl = true, reducedMotion = false } = {}) {
+  const params = new URLSearchParams(search);
   const route = initialRoute(search, { webgl });
-  return Object.freeze({ scenario: route.scenarioId, screen: ENTRY_SCREEN[route.screen] });
+  const auto = params.has('auto');
+  let scenario = route.scenarioId;
+  let screen;
+  if (!scenario && auto) scenario = 'P1';
+  if (!scenario) screen = 'choice';
+  else if (webgl !== true || reducedMotion === true) screen = 'flat-fallback';
+  else screen = route.screen === 'scene' || (auto && !route.scenarioId) ? 'animation' : 'planning';
+  return Object.freeze({ scenario, screen, auto });
 }

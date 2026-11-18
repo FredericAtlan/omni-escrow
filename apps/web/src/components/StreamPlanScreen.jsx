@@ -6,11 +6,11 @@ import ReplayControls from './ReplayControls.jsx';
 import TopBar from './TopBar.jsx';
 import { shortHex } from '../logic/explorers.js';
 import {
-  P4_GRAPH_HEIGHT, P4_STATUS, p4GraphAt, p4Narration, p4ProofRows, p4ReplayEvents, p4StateAt, p4StepsRows, p4Summary, p4VaultLines,
+  P4_GRAPH_HEIGHT, P4_STATUS, p4GraphAt, p4Narration, p4ProofRows, p4ReplayEvents, p4ReplaySequence, p4StateAt, p4StepsRows, p4Summary, p4VaultLines,
   statusText,
 } from '../logic/p4-replay.js';
 import { createReplay, replayReducer } from '../logic/replay.js';
-import { formatTokenAmount, readToken } from '../logic/token-amount.js';
+import { formatTokenAmount, readToken, TEST_UNIT } from '../logic/token-amount.js';
 import { t } from '../copy/en.js';
 import { p4RealRunView, p4RecordOf, streamPlanDuration, streamPlanView } from '../logic/stream-plan.js';
 import TESTNET_DEPLOYMENT from '../../../../deployments/testnet.json';
@@ -89,6 +89,8 @@ export function StreamPlanRecorded({ record, view, onBack, title }) {
   const stepsRows = useMemo(() => p4StepsRows(record), [record]);
   const proofRows = useMemo(() => p4ProofRows(record), [record]);
   const summary = useMemo(() => p4Summary(record, token), [record, token]);
+  // Step 0 'Deposit' heads the replay sequence (p4ReplaySequence): the vault is filled before the first trade.
+  const deposit = useMemo(() => p4ReplaySequence(record)[0], [record]);
   const date = view.date ? new Date(`${view.date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
   return (
     <div className="plan-page">
@@ -147,6 +149,7 @@ export function StreamPlanRecorded({ record, view, onBack, title }) {
                 </ol>
               </section>
             )}
+            <p className="stream-deposit" data-step="0">{deposit.line} · <small>{deposit.note}</small></p>
             <ol className="plan-cards is-p4">
               {at.rows.map((r) => <P4Card key={r.id} row={r} token={token} />)}
             </ol>
@@ -231,6 +234,14 @@ function StreamPlanSimulate({ plan, onBack }) {
           <p className="stream-clock" aria-live="polite">{view.clockText} · {view.paidText} · {view.vaultText}</p>
         </div>
         <ol className="stream-steps" aria-label={t('plan.P4.steps.aria')}>
+          <li key="deposit" className="stream-step state-done is-deposit" data-step="0">
+            <div className="plan-card-head">
+              <span className="plan-card-n">0</span>
+              <h3 className="plan-card-title">{view.deposit.title}</h3>
+            </div>
+            <p className="plan-card-trade">{view.deposit.from} → {view.deposit.to} · {view.deposit.amount} {TEST_UNIT}</p>
+            <p className="plan-card-badge" role="status"><strong>{view.badge}</strong> · {view.deposit.note}</p>
+          </li>
           {view.steps.map((s) => (
             <li key={s.id} className={`stream-step state-${s.state}${s.paused ? ' is-paused' : ''}`}>
               <div className="plan-card-head">

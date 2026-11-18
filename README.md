@@ -101,7 +101,7 @@ cockpit shows it.
 - **Safety nets.** Fallback when Reactive is silent (`recordVerification()` then `claimFallback()`), manual `refund()`
   after the deadline, late callbacks skipped (`CallbackSkipped`). Callback gas management (`coverDebt()`, alert
   threshold).
-- **Security review.** Every finding was fixed and the contracts were redeployed (reports in `docs/security/`).
+- **Security review.** Every finding was fixed in the code; the continuous-payment contracts were redeployed with the fixes (reports in `docs/security/`).
 - **Eleven scenarios played on testnet** (Sepolia ↔ Lasna), each replayed in order and shuffled
   (`scripts/replay-campaign.mjs`), with no key in the repository:
 

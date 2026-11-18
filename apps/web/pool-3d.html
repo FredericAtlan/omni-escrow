@@ -156,6 +156,43 @@
       #audit .audit-result { margin:4px 0 0; font-size:13px; opacity:.85; }
       #audit a { color:var(--accent); }
       @media (max-width:760px) { #audit { width:100vw; max-width:100vw; height:100vh; max-height:100vh; border-radius:0; margin:0; } #audit-body { max-height:100vh; padding:12px 14px 20px; } #audit .audit-who li > span { min-width:0; width:100%; } }
+      /* B11 (18/11): planning in 3D. The right panel 'Plan' replaces the medallion; the flat plan view is only the
+         fallback without WebGL or under reduced motion. Panels over the scene are see-through glass: background alpha
+         at most 0.55 with a blur, white text. Worst case documented in tests/pool3d-panels-style.test.mjs: rgba(0,0,0,.55)
+         over a pure white sky gives #737373 behind white text, contrast 4.76:1 (AA). */
+      body[data-screen="scene"] { --panel-bg:rgba(0, 0, 0, 0.55); --panel-ink:#ffffff; --panel-line:#ffffff40; --panel-blur:blur(10px); }
+      body[data-journey] #medallion { display:none !important; }
+      body[data-journey="planning"] #play, body[data-journey="planning"] #pause, body[data-journey="planning"] #best,
+      body[data-journey="planning"] #plan-view, body[data-journey="planning"] .narr { display:none !important; }
+      body:not([data-journey="animation"]) #pause { display:none !important; }
+      #planpanel { position:fixed; right:16px; top:60px; width:min(400px, calc(100% - 32px)); max-height:calc(100vh - 80px); overflow:auto; z-index:3; border-radius:14px; padding:10px 12px; }
+      #planpanel[hidden] { display:none; }
+      body[data-screen="scene"] #planpanel, body[data-screen="scene"] .chips button, body[data-screen="scene"] .vault, body[data-screen="scene"] .narr.foldable:not(.folded) {
+        background:var(--panel-bg); color:var(--panel-ink); border:1px solid var(--panel-line); -webkit-backdrop-filter:var(--panel-blur); backdrop-filter:var(--panel-blur); text-shadow:0 1px 2px #000c; }
+      #planpanel .pp-head { display:flex; justify-content:space-between; align-items:center; gap:8px; position:sticky; top:-10px; padding:2px 0 6px; }
+      #planpanel h2 { margin:0; font-size:15px; } #planpanel h3 { margin:10px 0 4px; font-size:13px; text-transform:uppercase; letter-spacing:.05em; }
+      #planpanel .pp-plan svg { display:block; width:100%; height:auto; border-radius:6px; background:#f7f6f1; }
+      #planpanel .pp-list { list-style:none; margin:0; padding:0; }
+      #planpanel .pp-row { display:flex; gap:8px; padding:5px 6px; border-radius:8px; cursor:pointer; font-size:13px; }
+      #planpanel .pp-row:hover, #planpanel .pp-row:focus-visible, #planpanel .pp-row.is-chosen { background:#f2b63240; outline:none; }
+      #planpanel .pp-row.is-active { background:#3fcf9b40; box-shadow:inset 3px 0 0 #3fcf9b; }
+      #planpanel.read-only .pp-row { cursor:default; }
+      #planpanel .pp-n { font-weight:700; min-width:16px; } #planpanel .pp-badge { font-size:11px; border:1px solid var(--panel-line); border-radius:999px; padding:0 6px; }
+      #planpanel .pp-links a, #planpanel .pp-cta-link { color:#9ff0cf; }
+      #planpanel .pp-say { font-size:13px; margin:8px 0; }
+      #planpanel .pp-cta { display:flex; flex-direction:column; gap:6px; margin-top:12px; position:sticky; bottom:-10px; padding:6px 0; }
+      #planpanel .pp-audit { margin:10px 0 0; } #planpanel .pp-audit .audit-open { width:100%; }
+      #planpanel .pp-cta-link { display:block; text-align:center; border:1px solid var(--panel-line); border-radius:10px; padding:6px 10px; text-decoration:none; }
+      #planpanel.folded { width:auto; padding:4px; } #planpanel.folded #planpanel-body, #planpanel.folded h2 { display:none; }
+      #planpanel-toggle { font-size:11px; padding:2px 10px; }
+      /* Left panel 'Contracts': its own height (no full-height column), folds to a tab, docks left or right. */
+      .chips { max-height:calc(100vh - 220px); overflow:auto; height:auto; }
+      #contracts-side { position:fixed; left:180px; top:56px; font-size:11px; padding:2px 8px; }
+      body.chips-folded #contracts-side { display:none; }
+      body.contracts-right .chips-fold { left:auto; right:432px; } body.contracts-right .chips { left:auto; right:432px; }
+      body.contracts-right #contracts-side { left:auto; right:560px; }
+      body:not([data-screen="scene"]) #contracts-side { display:none !important; }
+      @media (max-width:760px) { #planpanel { top:auto; bottom:120px; max-height:45vh; } #contracts-side { display:none; } }
     </style>
   </head>
   <body data-screen="entry">
@@ -172,6 +209,7 @@
     <div class="hud">
       <h1>Omni-Escrow · the pool project<small id="hud-scenario" class="hud-scenario"></small></h1>
       <button type="button" class="primary" id="play">Replay the real run</button>
+      <button type="button" id="pause" aria-pressed="false">❚❚ Pause</button>
       <button type="button" id="best" title="Bring the camera back to the best angle on the current stage">⌖ Best view</button>
       <button type="button" id="plan-view">Plan view</button>
       <button type="button" id="change">Change scenario</button>
@@ -181,6 +219,7 @@
     <div class="dock">
       <div class="sheet" id="sheet">
         <button type="button" class="fold chips-fold" id="chips-fold" aria-controls="chips chips-p4" aria-expanded="true"><span class="for-p1">Stages</span><span class="for-p4">Streams &amp; contracts</span> <span class="fold-mark">▾</span></button>
+        <button type="button" class="fold" id="contracts-side" title="Dock the contracts on the other side">⇄ Side</button>
         <nav class="chips" id="chips" aria-label="Stages"></nav>
         <nav class="chips chips-p4" id="chips-p4" aria-label="Contracts"></nav>
         <div class="vault foldable" id="vault-box"><button type="button" class="fold" aria-controls="vault-body" aria-expanded="true" data-fold="Vault">Vault ▾</button><div class="fold-body" id="vault-body" aria-live="polite">Budget vault: <b id="left"></b> / <span id="budget"></span> test USDC<br><small>Escrows <span id="range"></span> · Ethereum Sepolia</small></div></div>
@@ -188,6 +227,10 @@
       <button type="button" class="sheet-toggle" id="sheet-toggle" aria-controls="sheet" aria-expanded="false">Stages &amp; budget ▴</button>
       <div class="narr foldable" id="narr-box"><button type="button" class="fold" aria-controls="narr" aria-expanded="true" data-fold="Story">Story ▾</button><span class="fold-body" id="narr" aria-live="polite">Six escrows: five locked at once, one locked again. Press “Replay the real run”, or tap a stage.</span></div>
     </div>
+    <aside id="planpanel" aria-label="Plan" hidden>
+      <div class="pp-head"><h2>Plan</h2><button type="button" class="fold" id="planpanel-toggle" aria-controls="planpanel-body" aria-expanded="true">Hide the plan ▸</button></div>
+      <div id="planpanel-body"></div>
+    </aside>
     <div id="panel" role="dialog" aria-label="Stage proof"></div>
     <div id="hover-tip" role="tooltip"></div>
 

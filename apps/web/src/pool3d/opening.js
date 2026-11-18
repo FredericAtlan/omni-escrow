@@ -90,6 +90,14 @@ export function createSceneChrome({ medallion, medalToggle, camera, controls, ho
     controls.enabled = false;
   }
   function hide() { medallion.hidden = true; flight.active = false; }
+  /** Planning in 3D: the camera straight above the plan on the lawn (looking down), still, the controls free. */
+  function overhead() {
+    flight.active = false;
+    camera.position.set(...TOP_VIEW.pos);
+    controls.target.set(...TOP_VIEW.target);
+    camera.lookAt(...TOP_VIEW.target);
+    controls.enabled = true;
+  }
   /** Back from the plan view to a scene left mid-way: the medallion again, the camera where it was. */
   function show() { medallion.hidden = false; }
 
@@ -107,7 +115,7 @@ export function createSceneChrome({ medallion, medalToggle, camera, controls, ho
   }
 
   return {
-    setPlan, descend, hide, show, update,
+    setPlan, descend, hide, show, update, overhead,
     flying: () => flight.active,
     medalOpen: () => !medallion.hidden && !medallion.classList.contains('folded'),
   };

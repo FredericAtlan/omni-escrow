@@ -32,10 +32,18 @@ export const P1_3D_HREF = './pool-3d.html?scenario=P1&view=3d';
 /** The one class of every button of the two hero cards (its font-size lives in launchpad.css, nowhere else). */
 export const HERO_CARD_LINK_CLASS = 'home-hero-card-link';
 
-/** 'The plan' is offered for P1 only if the 3D page opens the plan view of P1 for ?scenario=P1. */
+/** 'The plan' is offered for P1 only if the 3D page opens the 3D planning of P1 for ?scenario=P1. */
 export function p1HasPlanView() {
   const entry = resolveEntry(P1_PLAN_HREF.slice(P1_PLAN_HREF.indexOf('?')));
-  return entry.scenario === 'P1' && entry.screen === 'plan';
+  return entry.scenario === 'P1' && entry.screen === 'planning';
+}
+
+/** Screen of the 3D page a hero link opens ('planning' for 'The plan', 'animation' for 'Replay in 3D'), or null. */
+export function heroLinkScreen(href) {
+  const i = String(href).indexOf('pool-3d.html');
+  if (i < 0) return null;
+  const q = String(href).indexOf('?', i);
+  return resolveEntry(q < 0 ? '' : String(href).slice(q));
 }
 
 /** Figures of the P4 card, counted from config/stream-scenarios.json: steps, trades, trades paid by the day. */

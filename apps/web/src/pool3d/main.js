@@ -8,6 +8,10 @@ import { entryCardHtml, initialRoute, nextScreen, startEnabled } from './opening
 import { clampSplit, PLAN_SPLIT, planOpenTime, renderAudit, renderPlanView, splitColumns, splitForKey, splitFromPointer } from './plan-view.js';
 import { renderPlanSvg } from './blueprint.js';
 import { SCENARIOS_3D } from './scenarios-3d.js';
+import { initialJourney, step as journeyStep } from './journey.js';
+import { panelMode, PANEL_TOGGLE, planRows as panelRows, renderPlanPanel, selectRow } from './plan-panel.js';
+import { highlight, PLAN_GROUPS } from './plan-groups.js';
+import { contractsPanel, otherSide } from './contracts-panel.js';
 
 const usdc = (raw) => fixedAmount(Math.round(Number(raw))) ?? '—';
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -78,6 +82,12 @@ function hasWebGL() {
   }
 }
 let webgl = hasWebGL();
+// Under prefers-reduced-motion: reduce the flat plan view replaces the 3D (journey.js 'flat-fallback').
+const reducedMotion = Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+const flat = () => !webgl || reducedMotion;
+// Journey (journey.js): choice → planning (3D from above, right panel open) → animation ⇄ pause → planning.
+let journey = initialJourney({ webgl, reducedMotion });
+const act = (type, extra = {}) => { journey = journeyStep(journey, { type, ...extra }); return journey; };
 
 // ---------- the three screens ----------
 const card = document.getElementById('opening');
@@ -187,11 +197,92 @@ function openAudit(id, opener) {
   auditBox.querySelector('[data-audit-close]').focus();
 }
 
+// ---------- right panel 'Plan': the plan and the complete list; lights the 3D plan and its own plan ----------
+const planPanel = document.getElementById('planpanel');
+const planPanelBody = document.getElementById('planpanel-body');
+const planPanelToggle = document.getElementById('planpanel-toggle');
+let selection = null;
+let panelOpen = true;
+let activeIndex = null;
+const setPanelOpen = (open) => {
+  panelOpen = open;
+  planPanel.classList.toggle('folded', !open);
+  planPanelToggle.setAttribute('aria-expanded', String(open));
+  planPanelToggle.textContent = open ? PANEL_TOGGLE.open : PANEL_TOGGLE.closed;
+};
+planPanelToggle.onclick = () => setPanelOpen(!panelOpen);
+
+function renderPanel() {
+  if (!scenarioId) return;
+  const mode = panelMode(journey, activeIndex);
+  planPanel.hidden = !mode.open;
+  if (!mode.open) return;
+  const t = scenarioId === 'P4' && scene3d ? scene3d.p4Time() : planOpenTime(scenarioId);
+  planPanelBody.innerHTML = renderPlanPanel(scenarioId, { t, selection, mode });
+  planPanel.classList.toggle('read-only', mode.readOnly);
+  for (const b of planPanelBody.querySelectorAll('button[data-audit]')) b.onclick = () => openAudit(b.dataset.audit, b);
+  if (mode.readOnly) return;
+  const rows = panelRows(scenarioId, { t });
+  for (const li of planPanelBody.querySelectorAll('.pp-row')) {
+    const row = rows.find((r) => r.kind === li.dataset.kind && String(r.index) === li.dataset.index);
+    const pick = (keep) => {
+      selection = selectRow(panelMode(journey, activeIndex), selection, row);
+      scene3d?.highlight(highlight(selection, [...PLAN_GROUPS]).lit);
+      if (keep) renderPanel();
+      else {
+        const svg = planPanelBody.querySelector('[data-plan-svg]');
+        if (svg) svg.innerHTML = renderPlanSvg({ variant: 'full', lit: highlight(selection, [...PLAN_GROUPS]).lit });
+      }
+    };
+    li.addEventListener('click', () => pick(true));
+    li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(true); } });
+    li.addEventListener('mouseenter', () => pick(false));
+  }
+  // Replay / Start: the click is the user gesture that lets the party music start later (sound.js).
+  planPanelBody.querySelector('[data-cta="replay"]')?.addEventListener('click', () => { scene3d?.gesture(); go('start'); });
+}
+
+// While the 3D plays, the read-only list follows the step in progress.
+setInterval(() => {
+  if (journey.screen !== 'animation' || !scene3d) return;
+  const i = scene3d.stepIndex();
+  if (i === activeIndex) return;
+  activeIndex = i;
+  renderPanel();
+}, 400);
+
+// ---------- left panel 'Contracts': small, folds to a tab, docks left or right, folded by default while it plays ----------
+let contractsChoice = {};
+const contractsTab = document.getElementById('chips-fold');
+const contractsSide = document.getElementById('contracts-side');
+function applyContracts() {
+  const c = contractsPanel(journey, contractsChoice);
+  document.body.classList.toggle('chips-folded', c.collapsed);
+  document.body.classList.toggle('contracts-right', c.side === 'right');
+  contractsTab.setAttribute('aria-expanded', String(!c.collapsed));
+  contractsTab.querySelector('.fold-mark').textContent = c.collapsed ? '▸' : '▾';
+  contractsTab.title = c.tabLabel;
+}
+contractsSide.onclick = () => { contractsChoice = { ...contractsChoice, side: otherSide(contractsPanel(journey, contractsChoice).side) }; applyContracts(); };
+
 function show(next) {
   screen = next;
-  document.body.dataset.screen = next;
+  // The 3D planning: the scene from above, the right panel open; the flat plan view only as the fallback.
+  const planning3d = next === 'plan' && !flat();
+  document.body.dataset.screen = planning3d ? 'scene' : next;
+  document.body.dataset.journey = journey.screen;
   card.hidden = next !== 'entry';
-  planView.hidden = next !== 'plan';
+  planView.hidden = next !== 'plan' || planning3d;
+  planPanel.hidden = !(planning3d || next === 'scene');
+  if (next !== 'scene') activeIndex = null;
+  applyContracts();
+  if (planning3d) {
+    setPanelOpen(true);
+    renderPanel();
+    enterPlanning();
+    return;
+  }
+  if (next === 'scene') renderPanel();
   if (next === 'plan') {
     renderPlan();
     planView.scrollTop = 0;
@@ -201,11 +292,29 @@ function show(next) {
   if (next === 'entry') card.querySelector('button.choice')?.focus();
 }
 
+/** Planning in 3D: three.js is loaded, the camera goes straight above the grey plan on the lawn, nothing plays. */
+async function enterPlanning() {
+  loading.hidden = false;
+  loading.classList.remove('done');
+  try {
+    if (!scene3d) scene3d = await sceneOnce();
+    if (journey.screen !== 'planning') return; // ?auto or view=3d went on to the animation meanwhile
+    scene3d.plan(scenarioId, { resume: resumeId === scenarioId });
+    scene3d.highlight(highlight(selection, [...PLAN_GROUPS]).lit);
+  } catch (e) {
+    console.error(e); webgl = false; loading.hidden = true; show('plan');
+  }
+}
+
+// One scene for the page, even when the planning and the animation ask for it at once.
+let starting = null;
+const sceneOnce = () => (starting ??= start());
+
 async function enterScene() {
   loading.hidden = false;
   loading.classList.remove('done');
   try {
-    if (!scene3d) scene3d = await start();
+    if (!scene3d) scene3d = await sceneOnce();
     scene3d.enter(scenarioId, { resume: resumeId === scenarioId });
     resumeId = null;
   } catch (e) {
@@ -214,9 +323,12 @@ async function enterScene() {
   }
 }
 
+const JOURNEY_OF = Object.freeze({ choose: 'choose', start: 'start', planView: 'backToPlanning', changeScenario: 'changeScenario' });
 function go(action) {
-  const to = nextScreen(screen, action, { webgl });
+  const to = nextScreen(screen, action, { webgl: webgl && !reducedMotion });
   if (to === screen) return;
+  act(JOURNEY_OF[action], { scenario: scenarioId });
+  if (to === 'scene') selection = null;
   if (screen === 'scene') {
     resumeId = action === 'planView' ? scenarioId : null;
     scene3d?.leave({ hold: action === 'planView' });
@@ -237,6 +349,17 @@ const choose = (id) => {
 for (const b of card.querySelectorAll('button.choice')) b.onclick = () => choose(b.dataset.id);
 document.getElementById('change').onclick = () => go('changeScenario');
 document.getElementById('plan-view').onclick = () => go('planView');
+// Pause / resume of the animation (journey.js pause ⇄ resume).
+const pauseBtn = document.getElementById('pause');
+pauseBtn.onclick = () => {
+  if (journey.screen !== 'animation' || !scene3d) return;
+  const paused = scene3d.togglePause();
+  act(paused ? 'pause' : 'resume');
+  pauseBtn.textContent = paused ? '▶ Resume' : '❚❚ Pause';
+  pauseBtn.setAttribute('aria-pressed', String(paused));
+};
+// A first click anywhere in the page is the gesture that lets the party music start (?auto opens without a click).
+addEventListener('pointerdown', () => scene3d?.gesture(), { passive: true });
 
 // ---------- the story and the vault fold to a small tab (remembered in this browser only) ----------
 for (const box of document.querySelectorAll('.foldable')) {
@@ -264,10 +387,15 @@ for (const box of document.querySelectorAll('.foldable')) {
     btn.querySelector('.fold-mark').textContent = folded ? '▸' : '▾';
     if (save) { try { localStorage.setItem(key, folded ? '1' : '0'); } catch { /* storage blocked */ } }
   };
-  let start = false;
-  try { start = localStorage.getItem(key) === '1'; } catch { /* storage blocked */ }
-  set(start, false);
-  btn.onclick = () => set(!document.body.classList.contains('chips-folded'), true);
+  // A click of the viewer wins over the default of contracts-panel.js (folded while the 3D plays, open in the
+  // planning) for the rest of the visit; a new visit starts from the default again.
+  applyContracts();
+  btn.onclick = () => {
+    const folded = !document.body.classList.contains('chips-folded');
+    contractsChoice = { ...contractsChoice, collapsed: folded };
+    set(folded, true);
+    applyContracts();
+  };
 }
 
 // ---------- 3D, only with WebGL ----------

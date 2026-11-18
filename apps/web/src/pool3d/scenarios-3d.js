@@ -38,6 +38,19 @@ const p1Step = (s) => Object.freeze({
   refundedBy: s.refundedBy, replaces: s.replaces, groups: groupsForStep('P1', s.replaces ? 'Heating · new installer' : s.title),
 });
 
+/**
+ * Sequence of P4 in 3D, step by step: step 0 'Deposit' first (the homeowner pours the whole budget into the vault,
+ * the vault goes from 0 to the budget, nobody is paid), then the eight steps of config/stream-scenarios.json.
+ */
+export function p4Sequence3d(scenario = P4) {
+  const budget = runP4(scenario, 0).budget;
+  const amount = (budget / 1e6).toFixed(2);
+  const deposit = Object.freeze({ index: 0, title: 'Deposit', from: 'Homeowner', to: 'vault', amount, vaultFrom: '0.00', vaultTo: amount, pays: 0 });
+  return Object.freeze([deposit, ...scenario.steps.map((s) => Object.freeze({
+    index: s.n, title: s.title, from: 'vault', to: s.artisan, mode: s.mode, groups: Object.freeze([...s.groups]),
+  }))]);
+}
+
 /** Timeline of P4 for the 3D page: the events in time order (deliveries, stream start and end, payments, incident). */
 export function p4Timeline(scenario = P4) {
   const events = [];

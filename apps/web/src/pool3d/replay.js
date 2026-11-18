@@ -731,5 +731,70 @@ export async function startReplay(ui) {
     const at = st?.steps?.find((x) => x.started && x.state !== 'done') ?? st?.steps?.find((x) => x.state !== 'done');
     return at ? String(at.id) : null;
   }
-  return { enter, leave, replay, currentStep, p4Time: () => streams.time() };
+  /**
+   * Number of the step in progress for the right panel: P1 1 to 5 (the re-locked heating escrow is step 4), P4 0 while
+   * the homeowner fills the vault (step 0 Deposit), then 1 to 8; null when nothing plays.
+   */
+  function stepIndex() {
+    if (scenarioId === 'P1') {
+      if (!busy || p1Index < 0) return null;
+      const s = RUN[p1Index];
+      const order = ['Deposit', 'Excavation', 'Pool shell & liner', 'Filtration, pump & heating', 'Handover'];
+      return s.replaces ? 4 : order.indexOf(s.stage) + 1 || null;
+    }
+    if (streams.inDeposit()) return 0;
+    const id = currentStep();
+    const n = streams.state()?.steps?.find((x) => String(x.id) === id)?.n;
+    return Number.isInteger(n) ? n : null;
+  }
+  /**
+   * Planning in 3D: the camera straight above the grey plan on the lawn, nothing plays, the medallion is not shown (the
+   * right panel holds the plan). A new scenario rebuilds the site; the same one keeps the scene where it was (held).
+   */
+  let planCam = null;
+  function plan(id) {
+    if (id !== scenarioId) {
+      scenarioId = id;
+      held = false;
+      daylight();
+      document.body.dataset.scenario = id;
+      streams.show(false);
+      if (!busy) buildSite();
+    } else {
+      planCam = { pos: camera.position.clone(), target: controls.target.clone() };
+      held = true;
+      p4WasPlaying = p4WasPlaying || streams.isPlaying();
+      streams.pause();
+    }
+    chrome.hide();
+    blueprint.setGardenVisible(true);
+    blueprint.setLit([]);
+    chrome.overhead();
+    panel.style.display = 'none';
+    fx.hideLoading();
+  }
+  /** Lights groups on the plan of the lawn (the selection of the right panel); the others stay grey. */
+  function highlight(groups) { blueprint.setLit([...groups]); }
+  /** Pause / resume of the animation: P1 holds its tweens, P4 stops its clock. Returns true when paused. */
+  function togglePause() {
+    if (scenarioId === 'P4') {
+      if (streams.isPlaying()) { streams.pause(); play.textContent = P4_PLAY; return true; }
+      streams.play(); play.textContent = P4_PAUSE; return false;
+    }
+    held = !held;
+    return held;
+  }
+  /** Back to the camera of the animation left for the planning. */
+  function restoreCamera() {
+    if (!planCam) return;
+    camera.position.copy(planCam.pos); controls.target.copy(planCam.target); planCam = null;
+  }
+  const enterAnimation = (id, o) => { restoreCamera(); enter(id, o); };
+  return {
+    enter: enterAnimation, leave, replay, currentStep, stepIndex, plan, highlight, togglePause,
+    isHeld: () => held || (scenarioId === 'P4' && !streams.isPlaying()),
+    /** A user gesture (Replay / Start or a click in the page): the audio context may start; the party music too. */
+    gesture: () => fx.sound.gesture(),
+    p4Time: () => streams.time(),
+  };
 }

@@ -12,6 +12,7 @@ import {
 } from './plan-graph.js';
 import { formatTokenAmount, readToken } from './token-amount.js';
 import { t } from '../copy/en.js';
+import { p4DepositStep } from './stream-plan.js';
 
 const big = (v) => {
   try { return BigInt(String(v ?? '0')); } catch { return 0n; }
@@ -24,6 +25,14 @@ const ACTOR = Object.freeze({
   purchase: 'you', lock: 'you', approval: 'you', release: 'reactive', opened: 'you', 'checked-in': 'trade',
   accepted: 'you', paused: 'reactive', stopped: 'you', settled: 'reactive',
 });
+
+/**
+ * Sequence of the Replay of P4 in the cockpit: step 0 'Deposit' (the homeowner fills the vault, nobody is paid;
+ * stream-plan.js p4DepositStep) at its head, then the recorded steps (p4StepsRows).
+ */
+export function p4ReplaySequence(record) {
+  return Object.freeze([p4DepositStep(), ...p4StepsRows(record)]);
+}
 
 /** Height of the P4 graph panel (nine rows instead of six: taller than the P1 panel, plan.css .plan-graph.is-p4). */
 export const P4_GRAPH_HEIGHT = 480;

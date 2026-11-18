@@ -39,13 +39,13 @@ test('state at the cursor: before anything, at the pause, and at the end (whole 
   assert.ok(start.rows.every((r) => r.status === 'none'));
   const events = p4ReplayEvents(RECORD);
   const pause = p4StateAt(RECORD, events.findIndex((e) => e.kind === 'paused'));
-  assert.equal(pause.rows.find((r) => r.id === 'stream-9').status, 'paused');
-  assert.equal(pause.rows.find((r) => r.id === 'stream-10').status, 'none');
+  assert.equal(pause.rows.find((r) => r.id === 'stream-2').status, 'paused');
+  assert.equal(pause.rows.find((r) => r.id === 'stream-3').status, 'none');
   const end = p4StateAt(RECORD, Infinity);
   assert.equal(end.finished, true);
   assert.deepEqual(end.rows.map((r) => `${r.id}=${r.status}`), [
-    'stream-8=settled', 'escrow-202=paid', 'escrow-203=paid', 'escrow-204=paid', 'escrow-205=paid', 'escrow-206=paid',
-    'escrow-207=paid', 'stream-9=stopped', 'stream-10=settled',
+    'stream-1=settled', 'escrow-208=paid', 'escrow-209=paid', 'escrow-210=paid', 'escrow-211=paid', 'escrow-212=paid',
+    'escrow-213=paid', 'stream-2=stopped', 'stream-3=settled',
   ]);
   assert.equal(end.remaining, 0n);
   assert.equal(end.labour, 550000n);
@@ -71,17 +71,17 @@ test('narration: one sentence per kind, trades in lower case, the re-locked stre
 test('graph: You, vault and Reactive relay; nine escrows and streams; the trades and the suppliers; the pause and the way back', () => {
   const g = p4GraphAt(RECORD, Infinity);
   const ids = g.nodes.map((n) => n.id);
-  for (const id of ['you', 'vault', 'reactive', 'suppliers', 'stream-8', 'escrow-202', 'escrow-207', 'stream-9', 'stream-10']) assert.ok(ids.includes(id), id);
+  for (const id of ['you', 'vault', 'reactive', 'suppliers', 'stream-1', 'escrow-208', 'escrow-213', 'stream-2', 'stream-3']) assert.ok(ids.includes(id), id);
   assert.equal(g.nodes.filter((n) => n.data.kind === 'beneficiary').length, 9, 'eight trades and the suppliers');
   const byId = Object.fromEntries(g.nodes.map((n) => [n.id, n]));
-  assert.equal(byId['stream-9'].data.badge, 'Stopped');
-  assert.equal(byId['stream-9'].data.state, STATE.REFUNDED);
-  assert.equal(byId['escrow-202'].data.badge, 'Paid');
-  assert.equal(byId['escrow-202'].data.state, STATE.RELEASED);
+  assert.equal(byId['stream-2'].data.badge, 'Stopped');
+  assert.equal(byId['stream-2'].data.state, STATE.REFUNDED);
+  assert.equal(byId['escrow-208'].data.badge, 'Paid');
+  assert.equal(byId['escrow-208'].data.state, STATE.RELEASED);
   const edge = (id) => g.edges.find((e) => e.id === id);
-  assert.equal(edge('reactive-stream-9').data.label, 'pause');
-  assert.equal(edge('stream-9-you').data.label, 'back');
-  assert.equal(edge('stream-9-you').data.done, true);
+  assert.equal(edge('reactive-stream-2').data.label, 'pause');
+  assert.equal(edge('stream-2-you').data.label, 'back');
+  assert.equal(edge('stream-2-you').data.done, true);
   assert.equal(edge('vault-suppliers').data.done, true);
   const start = p4GraphAt(RECORD, -1);
   assert.ok(start.nodes.filter((n) => n.data.kind === 'escrow').every((n) => n.data.badge === null), 'nothing started');

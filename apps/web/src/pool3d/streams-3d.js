@@ -10,9 +10,42 @@ import { counterText, pauseLabel, runP4, scenarioEnd } from '../logic/stream-sim
 import { fromMicro, TEST_UNIT } from '../logic/token-amount.js';
 import { SIMULATED } from './scenarios-3d.js';
 import { p4Run } from './run-data.js';
+import { arrivalPath, buildVehicle, parkingOf, resetVehicle, ROAD, vehicleOnSite } from './vehicles.js';
 
 /** 'Simulated' while P4R is not recorded; the 'Real run' badge of the recorded run otherwise (run-data.js). */
 export const P4_MARK = p4Run.simulated ? SIMULATED : p4Run.view.badge;
+
+/** Seconds of the step 0 'Deposit' at the start of P4, before the first trade (the sim clock waits at 0). */
+export const DEPOSIT_SECONDS = 3;
+
+/**
+ * Step 0 'Deposit' at share u (0 to 1) of its animation: the homeowner pours the budget into the vault, nobody is
+ * paid. 'Vault 1.00 of 1.00' once full.
+ */
+export function depositState(u, scenario = P4) {
+  const k = Math.max(0, Math.min(1, Number(u) || 0));
+  const budget = runP4(scenario, 0).budget;
+  const inVault = Math.round(budget * k);
+  return Object.freeze({
+    index: 0, title: 'Deposit', from: 'Homeowner', to: 'vault', amount: fromMicro(budget), vaultMicro: inVault, budgetMicro: budget,
+    paidToTrades: 0, text: `Vault ${fromMicro(inVault)} of ${fromMicro(budget)}`, done: k >= 1,
+  });
+}
+
+/**
+ * Clocks of P4 (t: the simulation, dep: the step 0 'Deposit') when the scene is shown or played. A run that starts
+ * from zero always replays the deposit: when the scene becomes visible (show(true) after show(false), e.g. back from the
+ * planning) or is played while the simulation is still at 0, a finished deposit clock goes back to 0. A run at its end
+ * starts over (deposit included); a run in progress (t > 0, or a deposit half poured) goes on where it was.
+ * @param {{ t: number, dep: number, end: number }} clock
+ * @param {{ on?: boolean, wasVisible?: boolean, play?: boolean }} event
+ */
+export function clockOnStart({ t, dep, end }, { on = true, wasVisible = true, play = false } = {}) {
+  if (play && t >= end) return Object.freeze({ t: 0, dep: 0 });
+  const starting = play || (on && !wasVisible);
+  if (starting && t <= 0 && dep >= DEPOSIT_SECONDS) return Object.freeze({ t: 0, dep: 0 });
+  return Object.freeze({ t, dep });
+}
 
 /** What a trade does, shown when the pointer is on it: its steps and how it is paid (the incident for the landscapers). */
 export function personTip(name, scenario = P4) {
@@ -125,7 +158,6 @@ const WORK_SPOT = {
   electrical: [5.2, -4.8], liner: [-2.5, -2.8], 'plant-room': [8.4, -2.6], garden: [6.2, 5.6],
 };
 const dropSpot = (i) => [-11.5 + i * 2.6, 7.2];
-const WAIT_SPOT = (i) => [13 + (i % 2) * 1.1, 9 - i * 0.9];
 
 /**
  * @param {object} world the scene API of scene.js
@@ -141,18 +173,49 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
   const inc = P4.incident;
   const incStep = P4.steps.find((s) => s.n === inc.step);
 
-  // People: the seven artisans and the second landscaper; they wait by the gate until their step.
+  // People: the seven artisans and the second landscaper. Nobody queues at the gate: each one comes by the road in
+  // its own vehicle (vehicles.js), parks, gets out, walks to its post, and drives away at the end of its step.
   const names = [...new Set(P4.steps.map((s) => s.artisan)), inc.replacementLabel];
   const people = {};
-  names.forEach((name, i) => {
+  const vehicles = {};
+  names.forEach((name) => {
     const p = person(LOOK[name] ?? { shirt: 0x6d4c41 });
-    const [x, z] = WAIT_SPOT(i);
-    p.g.position.set(x, 0, z);
-    p.home = new THREE.Vector3(x, 0, z);
+    const bay = parkingOf(name);
+    const out = arrivalPath(name, 1)[2];
+    p.g.position.set(out.x, 0, out.z);
+    p.home = new THREE.Vector3(out.x, 0, out.z);
     p.g.visible = false;
     p.g.userData.tip = personTip(name);
     people[name] = p;
+    const v = buildVehicle(world, name);
+    v.position.set(ROAD.from, 0, ROAD.z);
+    v.visible = false;
+    v.bay = bay;
+    root.add(v);
+    vehicles[name] = v;
   });
+  /**
+   * Vehicle of a trade: on site (drives in along the road, parks) from its first step until its last one is done,
+   * then drives away. Returns true once parked (its driver may get out).
+   */
+  function placeVehicle(name, onSite, dt) {
+    const v = vehicles[name];
+    const k = 1 - Math.exp(-1.6 * dt);
+    if (onSite) {
+      if (!v.visible) { v.visible = true; v.position.set(ROAD.from, 0, ROAD.z); v.leaving = false; }
+      const tx = v.bay.x, tz = v.position.x > tx - 1.5 ? v.bay.z : ROAD.z;
+      const dx = tx - v.position.x;
+      v.position.x += dx * k; v.position.z += (tz - v.position.z) * k;
+      v.wheels.forEach((w) => { w.rotation.y -= (dx * k) / 0.38; });
+      return Math.abs(dx) < 0.3;
+    }
+    if (!v.visible) return false;
+    v.leaving = true;
+    v.position.z += (ROAD.z - v.position.z) * k;
+    v.position.x += Math.max(0.05, (ROAD.to - v.position.x) * k * 0.6);
+    if (v.position.x > ROAD.to - 1) v.visible = false;
+    return false;
+  }
 
   // What each pallet carries, recognisable at a glance (the tooltip names it): kit panels, cement bags and rebar,
   // PVC pipes, a cable drum, the liner roll, the sand filter and its pump, the heat pump, slabs and plants.
@@ -263,7 +326,10 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
   pauseSign.scale.set(4.2, 1.05, 1); pauseSign.visible = false; root.add(pauseSign);
 
   let t = 0;
+  let dep = DEPOSIT_SECONDS; // step 0 'Deposit' clock: replayed from 0 by restart()
   let playing = false;
+  /** During the deposit no trade is on site: every vehicle that was there drives away. */
+  const placeVehicleIdle = (dt) => { for (const name of Object.keys(vehicles)) placeVehicle(name, false, dt); };
   let lastText = '';
   let coinClock = 0;
   let clock = 0;
@@ -326,21 +392,27 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
     const working = new Map();
     for (const s of state.steps) if (s.started && s.state !== 'done') working.set(s.artisan, s);
     for (const [name, p] of Object.entries(people)) {
-      if (name === inc.replacementLabel && state.landscapers < 2) { p.g.visible = false; continue; }
-      p.g.visible = true;
+      if (name === inc.replacementLabel && state.landscapers < 2) { p.g.visible = false; placeVehicle(name, false, dt); continue; }
       const s = working.get(name);
+      // The vehicle is on site from the start of the first step of its trade to the end of its last one
+      // (vehicleOnSite, from the state of the steps). Once its steps are over, the trade walks back to the vehicle
+      // (boarding), gets in, and only then the vehicle drives away.
+      const onSite = vehicleOnSite(name, state);
+      const boarding = !onSite && p.g.visible;
+      const parked = placeVehicle(name, onSite || boarding, dt);
+      if (!p.g.visible) {
+        if (!(onSite && s && parked)) continue;
+        p.g.position.copy(p.home);
+      }
+      p.g.visible = true;
       let to = p.home;
-      if (s) to = spotOf(s.id);
-      // The first landscaper leaves the site once his stream is stopped.
-      if (name === inc.artisan && state.t >= inc.stoppedAt) to = V(16, 0, 14);
+      if (s && onSite) to = spotOf(s.id);
       const dx = to.x - p.g.position.x, dz = to.z - p.g.position.z;
       p.walking = Math.hypot(dx, dz) > 0.15;
       if (p.walking) { p.g.position.x += dx * k; p.g.position.z += dz * k; p.g.rotation.y = Math.atan2(dx, dz); }
-      // A trade who has finished leaves: once back at the gate (or gone, for the stopped landscaper) the figure is
-      // hidden, and it comes back through the gate when one of its steps starts.
-      const finishedOnce = state.steps.some((x) => x.state === 'done' && (x.artisan === name || x.replacedBy === name));
-      const gone = name === inc.artisan && state.t >= inc.stoppedAt;
-      if (!s && !p.walking && (finishedOnce || gone)) { p.g.visible = false; continue; }
+      // Back at the vehicle with no step in progress: the trade gets in and is hidden until one of its steps starts
+      // (between two steps the vehicle stays parked; once all its steps are over, it leaves on the next frames).
+      if ((!s || !onSite) && !p.walking) { p.g.visible = false; continue; }
       p.mode = s && (s.state === 'flowing' || s.state === 'working') && !p.walking ? 'work' : s?.paused ? 'wait' : 'idle';
       // The job is done: the trades still on site dance with the homeowner.
       if (state.finished && !p.walking) p.mode = 'dance';
@@ -417,11 +489,25 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
     if (!root.visible) return;
     const S = getSite();
     clock += dt;
-    if (playing) t = Math.min(end, t + dt);
+    // Step 0 'Deposit' first: the sim clock waits at 0 while the homeowner fills the vault (nobody is paid).
+    if (playing) { if (dep < DEPOSIT_SECONDS) dep = Math.min(DEPOSIT_SECONDS, dep + dt); else t = Math.min(end, t + dt); }
     if (t >= end) playing = false;
     const state = runP4(P4, t);
     lastState = state;
     apply(state, S);
+    if (dep < DEPOSIT_SECONDS) {
+      const d = depositState(dep / DEPOSIT_SECONDS);
+      // The gold stack fills up with the deposit, bottom ingots first.
+      if (S.ingots?.length) {
+        const keep = Math.ceil((S.ingots.length * d.vaultMicro) / Math.max(1, d.budgetMicro));
+        S.ingots.forEach((o, i) => { o.visible = i < keep; });
+      }
+      placeVehicleIdle(dt);
+      onStep([], [], d.title);
+      const text = `${P4_MARK} · Step 0 · Deposit. The homeowner puts the budget in the vault before the first trade: ${d.text} ${TEST_UNIT}. Nobody is paid yet.`;
+      if (text !== lastText) { narr.textContent = text; lastText = text; }
+      return;
+    }
     placePeople(state, dt);
     placeTruck(state);
     // The items leave the pallet one by one while its step uses them (top of the stack first); the empty pallet goes
@@ -464,13 +550,17 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
 
   return {
     root,
-    show(on) { root.visible = on; for (const p of Object.values(people)) p.g.visible = on; if (!on) { for (const c of coins) { c.life = -1; c.visible = false; } truck.visible = false; } },
-    play() { if (t >= end) t = 0; playing = true; lastText = ''; },
+    // People are on site only once their vehicle has parked: show() hides them all, their vehicles too.
+    show(on) { ({ t, dep } = clockOnStart({ t, dep, end }, { on, wasVisible: root.visible })); root.visible = on; for (const p of Object.values(people)) p.g.visible = false; for (const v of Object.values(vehicles)) resetVehicle(v); if (!on) { for (const c of coins) { c.life = -1; c.visible = false; } truck.visible = false; } },
+    play() { ({ t, dep } = clockOnStart({ t, dep, end }, { play: true })); playing = true; lastText = ''; },
     pause() { playing = false; },
-    restart() { t = 0; playing = true; lastText = ''; },
+    restart() { t = 0; dep = 0; playing = true; lastText = ''; },
     isPlaying: () => playing,
     time: () => t,
-    vaultText: () => (lastState ?? runP4(P4, 0)).vaultText,
+    /** True while the step 0 'Deposit' plays (before the first trade). */
+    inDeposit: () => root.visible && dep < DEPOSIT_SECONDS,
+    vehicles,
+    vaultText: () => (dep < DEPOSIT_SECONDS ? depositState(dep / DEPOSIT_SECONDS).text : (lastState ?? runP4(P4, 0)).vaultText),
     end,
     incidentStep: incStep.id,
     update,

@@ -79,7 +79,7 @@ test('3D button: Replay in 3D of P1 opens the replay of P1; On-chain proofs keep
 
 test('symmetry: The plan on P1 if and only if ?scenario=P1 opens the plan view of P1; same buttons in the same order', () => {
   const entry = resolveEntry('?scenario=P1');
-  const expected = entry.scenario === 'P1' && entry.screen === 'plan';
+  const expected = entry.scenario === 'P1' && entry.screen === 'planning';
   assert.equal(p1HasPlanView(), expected);
   const [p1, p4] = heroCards(CONFIG);
   const plan = p1.links.find((l) => l.label === 'The plan');

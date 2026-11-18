@@ -13,24 +13,26 @@ const MAIN = readFileSync(join(ROOT, 'apps', 'web', 'src', 'pool3d', 'main.js'),
 const ROUTE_SRC = readFileSync(join(ROOT, 'apps', 'web', 'src', 'pool3d', 'entry-route.js'), 'utf8');
 
 test('direct 3D: ?scenario=P1&view=3d gives the 3D replay of P1, no choice screen', () => {
-  assert.deepEqual({ ...resolveEntry('?scenario=P1&view=3d') }, { scenario: 'P1', screen: '3d' });
+  assert.deepEqual({ ...resolveEntry('?scenario=P1&view=3d') }, { scenario: 'P1', screen: 'animation', auto: false });
   assert.deepEqual({ ...initialRoute('?scenario=P1&view=3d') }, { screen: 'scene', scenarioId: 'P1' });
   // main.js: a scenario in the URL skips the entry card (choose), and 'scene' starts the replay right away.
   assert.match(MAIN, /const route = initialRoute\(location\.search, \{ webgl \}\);/);
   assert.match(MAIN, /if \(route\.scenarioId\) \{ choose\(route\.scenarioId\); if \(route\.screen === 'scene'\) go\('start'\); \}/);
-  // Without WebGL the 3D cannot start: it stays on the plan view of P1 (the fallback), never the choice card.
-  assert.deepEqual({ ...resolveEntry('?scenario=P1&view=3d', { webgl: false }) }, { scenario: 'P1', screen: 'plan' });
+  // Without WebGL the 3D cannot start: it opens the flat fallback of P1, never the choice card.
+  assert.deepEqual({ ...resolveEntry('?scenario=P1&view=3d', { webgl: false }) }, { scenario: 'P1', screen: 'flat-fallback', auto: false });
+  assert.deepEqual({ ...resolveEntry('?scenario=P1', { reducedMotion: true }) }, { scenario: 'P1', screen: 'flat-fallback', auto: false });
 });
 
-test('existing entries keep their behaviour', () => {
-  assert.deepEqual({ ...resolveEntry('') }, { scenario: null, screen: 'choice' });
-  assert.deepEqual({ ...resolveEntry() }, { scenario: null, screen: 'choice' });
-  assert.deepEqual({ ...resolveEntry('?scenario=X9') }, { scenario: null, screen: 'choice' });
-  assert.deepEqual({ ...resolveEntry('?view=3d') }, { scenario: null, screen: 'choice' });
-  assert.deepEqual({ ...resolveEntry('?scenario=P1') }, { scenario: 'P1', screen: 'plan' });
-  assert.deepEqual({ ...resolveEntry('?scenario=P4') }, { scenario: 'P4', screen: 'plan' });
-  assert.deepEqual({ ...resolveEntry('?scenario=P4&view=3d') }, { scenario: 'P4', screen: '3d' });
-  assert.deepEqual({ ...resolveEntry('?scenario=p4&view=3D') }, { scenario: 'P4', screen: '3d' });
+test('existing entries keep their behaviour (journey vocabulary: The plan → planning, Replay in 3D → animation)', () => {
+  assert.deepEqual({ ...resolveEntry('') }, { scenario: null, screen: 'choice', auto: false });
+  assert.deepEqual({ ...resolveEntry() }, { scenario: null, screen: 'choice', auto: false });
+  assert.deepEqual({ ...resolveEntry('?scenario=X9') }, { scenario: null, screen: 'choice', auto: false });
+  assert.deepEqual({ ...resolveEntry('?view=3d') }, { scenario: null, screen: 'choice', auto: false });
+  assert.deepEqual({ ...resolveEntry('?scenario=P1') }, { scenario: 'P1', screen: 'planning', auto: false });
+  assert.deepEqual({ ...resolveEntry('?scenario=P4') }, { scenario: 'P4', screen: 'planning', auto: false });
+  assert.deepEqual({ ...resolveEntry('?scenario=P4&view=3d') }, { scenario: 'P4', screen: 'animation', auto: false });
+  assert.deepEqual({ ...resolveEntry('?scenario=p4&view=3D') }, { scenario: 'P4', screen: 'animation', auto: false });
+  assert.deepEqual({ ...resolveEntry('?auto') }, { scenario: 'P1', screen: 'animation', auto: true });
   assert.deepEqual({ ...initialRoute('?scenario=P4') }, { screen: 'plan', scenarioId: 'P4' });
   assert.equal(nextScreen('entry', 'choose'), 'plan');
   assert.equal(nextScreen('scene', 'planView'), 'plan', 'Plan view kept');

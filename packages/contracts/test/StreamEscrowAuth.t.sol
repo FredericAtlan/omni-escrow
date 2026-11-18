@@ -46,7 +46,7 @@ contract StreamEscrowAuthTest is StreamTestBase {
         stream.checkIn(id);
         vm.stopPrank();
         assertEq(usdc.balanceOf(stranger), 0);
-        assertEq(_held(id), CAP - DEPOSIT);
+        assertEq(_held(id), CAP - _net(DEPOSIT));
     }
 
     function test_ArtisanCannotStopOrAccept_PayerCannotWithdrawOrCheckIn() public {
@@ -121,12 +121,12 @@ contract StreamEscrowAuthTest is StreamTestBase {
         tok.arm(address(s2), abi.encodeCall(s2.withdraw, (id)));
         vm.prank(artisan);
         uint256 got = s2.withdraw(id);
-        assertEq(got, RATE * 1_000);
+        assertEq(got, _net(RATE * 1_000));
         assertTrue(tok.attempted());
         assertFalse(tok.reentered());
         assertEq(bytes4(tok.revertData()), IStreamEscrow.Reentrancy.selector);
-        assertEq(tok.balanceOf(artisan), RATE * 1_000, "paid exactly once");
-        assertEq(tok.balanceOf(address(s2)), CAP - RATE * 1_000);
+        assertEq(tok.balanceOf(artisan), _net(RATE * 1_000), "paid exactly once");
+        assertEq(tok.balanceOf(address(s2)), CAP - _net(RATE * 1_000));
     }
 
     function test_Reentrancy_StopDuringTransfer_Blocked() public {
@@ -138,9 +138,9 @@ contract StreamEscrowAuthTest is StreamTestBase {
         assertTrue(tok.attempted());
         assertFalse(tok.reentered());
         assertEq(bytes4(tok.revertData()), IStreamEscrow.Reentrancy.selector);
-        assertEq(tok.balanceOf(artisan), RATE * 1_000);
+        assertEq(tok.balanceOf(artisan), _net(RATE * 1_000));
         assertEq(tok.balanceOf(payer), CAP - RATE * 1_000);
-        assertEq(tok.balanceOf(address(s2)), 0);
+        assertEq(tok.balanceOf(address(s2)), RATE * 1_000 - _net(RATE * 1_000), "earned retention held");
     }
 
     /// @notice A correctly authenticated relay call that WOULD succeed (stream `done` completed, warranty elapsed) is
@@ -192,7 +192,7 @@ contract StreamEscrowAuthTest is StreamTestBase {
         vm.expectRevert(IStreamEscrow.InvalidAmount.selector);
         stream.open(artisan, 0, RATE, 0, RET_BPS, WARRANTY, 0);
         vm.expectRevert(IStreamEscrow.InvalidAmount.selector);
-        stream.open(artisan, CAP - RETENTION + 1, RATE, CAP, RET_BPS, WARRANTY, 0);
+        stream.open(artisan, CAP + 1, RATE, CAP, RET_BPS, WARRANTY, 0);
         vm.stopPrank();
         // Upper bound accepted: 20 %.
         uint256 id = _open(0, RATE, CAP, 2_000, WARRANTY, 0);

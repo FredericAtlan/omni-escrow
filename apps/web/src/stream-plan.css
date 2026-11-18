@@ -2,7 +2,7 @@
 .stream-badge { display: inline-block; margin: 0.5rem 0; padding: 0.2rem 0.7rem; border-radius: 999px; background: #f2b63233; font-size: 0.9rem; }
 .stream-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.5rem 0; }
 .stream-controls button, .stream-controls a { font: inherit; padding: 0.35rem 0.9rem; border-radius: 999px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; text-decoration: none; }
-.stream-controls button.primary { background: #0b7a5a; color: #fff; border-color: transparent; }
+.stream-controls button.primary { background: var(--oe-primary-bg); color: var(--oe-primary-text); border-color: transparent; box-shadow: var(--oe-primary-halo); }
 .stream-mode { font-weight: 600; }
 .stream-clock { font-variant-numeric: tabular-nums; }
 .stream-steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
@@ -11,6 +11,4 @@
 .stream-step.state-done { border-color: #0b7a5a; }
 .stream-step.is-paused, .stream-step.state-stopped { border-color: #b5541b; }
 .stream-counter { font-variant-numeric: tabular-nums; font-weight: 600; }
-.home-stream { margin: 1rem auto; max-width: 72rem; padding: 0 1rem; }
-.home-stream button { font: inherit; padding: 0.6rem 1rem; border-radius: 12px; border: 1px solid #8886; background: transparent; color: inherit; cursor: pointer; text-align: left; }
 @media (prefers-reduced-motion: reduce) { .stream-step { transition: none; } }

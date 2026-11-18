@@ -434,16 +434,21 @@ contract StreamReviewRelayTest is StreamRelayBase {
         _forward();
     }
 
-    /// S-13 (fixed): a stream has no deadline. A dust stream without check-in window (cap 1 unit, rate 0) is not
+    /// S-13 (fixed): a stream has no deadline. A smallest stream without check-in window (cap MIN_CAP, rate 0) is not
     ///      watched before its acceptance: the CRON never turns on for it, however long it stays open.
+    ///      M7: a cap below MIN_CAP (1 unit) is refused by open.
     function test_S13_DustStreamWithoutCheckIn_NeverTurnsCronOn() public {
         address griefer = makeAddr("griefer");
-        usdc.mint(griefer, 1);
+        uint256 minCap = stream.MIN_CAP();
+        usdc.mint(griefer, minCap);
         vm.prank(griefer);
-        usdc.approve(address(stream), 1);
+        usdc.approve(address(stream), minCap);
+        vm.prank(griefer);
+        vm.expectRevert(abi.encodeWithSelector(IStreamEscrow.CapTooSmall.selector, uint256(1), minCap));
+        stream.open(artisan, 0, 0, 1, 0, 0, 0);
         vm.recordLogs();
         vm.prank(griefer);
-        stream.open(artisan, 0, 0, 1, 0, 0, 0);
+        stream.open(artisan, 0, 0, minCap, 0, 0, 0);
         assertEq(_forward(), 1);
         assertFalse(relay.cronActive(), "nothing to watch: the CRON stays off");
         assertEq(relay.openCount(), 0);

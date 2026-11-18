@@ -188,7 +188,7 @@ test('Proof links — Real run builds explorer URLs (logic/explorers.js), Simula
 test('amounts: Simulate in test USDC, Real run only from the real escrow (base units without token data)', () => {
   assert.equal(formatPlanAmount(150000n), '0.15 USDC');
   assert.equal(formatPlanAmount(150000n, { live: true }), '150000 base units (token decimals not indexed)');
-  assert.equal(formatPlanAmount(150000n, { live: true, decimals: 6, symbol: 'USDC' }), '0.15 USDC');
+  assert.equal(formatPlanAmount(150000n, { live: true, decimals: 6, symbol: 'USDC' }), '0.15 test USDC');
   assert.equal(formatPlanAmount(null), '—');
 });
 

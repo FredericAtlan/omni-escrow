@@ -1,16 +1,19 @@
 // Replay of the pool project's real run in 3D: the five construction animations, the payments (the gold ingots fly
 // from the vault to the trade, or back home for a refund), the phone moments, the camera moves and the "Best view"
 // button (key B), the tap on a signpost, and the animation loop. Choreography of the validated design prototype, moved
-// as it is. Page parameters: ?auto starts the replay at once, ?speed=N plays it N times faster; under
-// prefers-reduced-motion the replay jumps through the run without animation.
+// as it is. Page parameters: ?auto starts the replay at once, ?speed=N plays it N times faster, ?music=house|afro|latin
+// picks the party music; under prefers-reduced-motion the replay jumps through the run without animation.
 // three.js comes with the scene (scene.js, phone.js), loaded by startReplay: readReplayOptions stays importable
 // without WebGL (and by node --test).
+
+import { PARTY_MUSIC, PARTY_STYLE } from './party-music.js';
 
 /** Reduced-motion speed: the replay runs through without visible motion. */
 export const REDUCED_SPEED = 40;
 
 /**
- * Options of the page: { auto, speed, reduced } from the query string and the prefers-reduced-motion media query.
+ * Options of the page: { auto, speed, reduced, music } from the query string and the prefers-reduced-motion media
+ * query. music: the style of the party music (party-music.js), PARTY_STYLE unless ?music= names another one.
  * @param {{ search?: string, matchMedia?: (q: string) => { matches: boolean } }} env
  */
 export function readReplayOptions({ search = '', matchMedia = null } = {}) {
@@ -18,7 +21,8 @@ export function readReplayOptions({ search = '', matchMedia = null } = {}) {
   const reduced = Boolean(matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
   const asked = Number(params.get('speed'));
   const speed = reduced ? REDUCED_SPEED : (Number.isFinite(asked) && asked > 0 ? asked : 1);
-  return Object.freeze({ auto: params.has('auto'), speed, reduced });
+  const music = Object.hasOwn(PARTY_MUSIC, params.get('music') ?? '') ? params.get('music') : PARTY_STYLE;
+  return Object.freeze({ auto: params.has('auto'), speed, reduced, music });
 }
 
 /**
@@ -31,17 +35,18 @@ export async function startReplay(ui) {
   const [{ createScene }, { createPhone }] = await Promise.all([import('./scene.js'), import('./phone.js')]);
   const { narr, left, panel, chips, play, showProof, usdc, budget, ingotUnit, lockedRange, allRange } = ui;
   const RUN = ui.run;
-  const { speed: SPEED, reduced } = ui.options;
+  const { speed: SPEED, reduced, music: MUSIC = PARTY_STYLE } = ui.options;
   const mobile = matchMedia('(pointer: coarse)').matches;
   const world = createScene({ container: ui.stage, mobile, speed: SPEED, steps: RUN, titleOf: ui.titleOf, signRange: ui.signRange });
+  await world.peopleReady; // the realistic people (people.js), before the first figure is made
   const {
     THREE, V, renderer, scene, camera, controls, HOME, mesh, mat, rnd, ease, back, lerp, tweens, tween, wait, spawn,
     stepParticles, windU, trees, clouds, birds, falling, dropLeaf, streaks, puffs, puff, vaultPos, ingotGeo, posts,
-    setLamp, walk, face, pose, pop, dust, drive, rippleTex, PW, PD, DEPTH,
+    setLamp, walk, face, dance, stopDance, setBeat, pose, pop, dust, drive, rippleTex, PW, PD, DEPTH, person, setDusk,
   } = world;
   const { Vector3 } = THREE;
   const { phone, drawPhone } = createPhone(world, usdc);
-  const [{ createBlueprint }, { createSceneChrome }, { createStreams3D }, { createFx }, { createQualityGovernor }, { groupsForStep, elementInfo, PLAN_ELEMENTS }, { SIMULATED, P4_SOURCE }] = await Promise.all([
+  const [{ createBlueprint }, { createSceneChrome }, { createStreams3D, contractStatus }, { createFx }, { createQualityGovernor }, { groupsForStep, elementInfo, PLAN_ELEMENTS }, { SIMULATED, P4_SOURCE }] = await Promise.all([
     import('./blueprint.js'), import('./opening.js'), import('./streams-3d.js'), import('./fx.js'), import('./quality.js'), import('./plan-groups.js'), import('./scenarios-3d.js'),
   ]);
   // P4 replays its recorded run once liveScenarios.P4R exists (P4_SOURCE), otherwise it plays the simulation.
@@ -52,6 +57,7 @@ export async function startReplay(ui) {
   let site = null;
   let scenarioId = null;
   const buildSite = () => {
+    fx.sound.stopParty();
     site = world.buildSite();
     // The recorded run (P1) shows its own trades, signposts and project sign; the simulated P4 brings its own trades.
     const p1 = scenarioId !== 'P4';
@@ -77,9 +83,25 @@ export async function startReplay(ui) {
   const vaultBox = ui.vault, vaultHtml = vaultBox.innerHTML;
   const playLabel = play.textContent;
   let busy = false;
-  /** Enters the scene for a scenario: the camera comes down from above the plan; P1 replays, P4 plays. */
-  function enter(id) {
+  // Plan view from the scene: the scene holds (tweens and the P4 clock stop) and resumes where it was on the way back.
+  let held = false, p4WasPlaying = false, p1Index = -1;
+  /**
+   * Enters the scene for a scenario: the camera comes down from above the plan; P1 replays, P4 plays. With resume
+   * (back from the plan view, same scenario) the scene goes on from where it was left, camera included.
+   */
+  function enter(id, { resume = false } = {}) {
+    held = false;
+    if (resume && id === scenarioId) {
+      document.body.dataset.scenario = id;
+      blueprint.setGardenVisible(false);
+      streams.show(id === 'P4');
+      chrome.show();
+      if (id === 'P4' && p4WasPlaying) { streams.play(); play.textContent = P4_PAUSE; }
+      fx.hideLoading();
+      return;
+    }
     scenarioId = id;
+    daylight();
     document.body.dataset.scenario = id;
     blueprint.setGardenVisible(false);
     streams.show(id === 'P4');
@@ -99,7 +121,9 @@ export async function startReplay(ui) {
     }
   }
   /** Leaves the scene (back to the plan view or to the entry). */
-  function leave() {
+  function leave({ hold = false } = {}) {
+    held = hold;
+    p4WasPlaying = streams.isPlaying();
     streams.pause();
     chrome.hide();
     blueprint.setGardenVisible(true);
@@ -137,21 +161,47 @@ export async function startReplay(ui) {
   // ---------- phones: the homeowner signs on a phone, the trades see their wallet credited ----------
   // One large phone pops up in front of the person and faces the camera; the camera zooms on it.
   const wallets = {};
+  // Top-level objects crossed by the line camera → phone (and by two lines just beside it), except the person and the
+  // ground: what would hide the phone.
+  const sightRay = new THREE.Raycaster();
+  function occluders(from, to, p) {
+    const found = new Set();
+    const dir = to.clone().sub(from);
+    const len = dir.length(); dir.normalize();
+    const side = V(dir.z, 0, -dir.x).multiplyScalar(.35);
+    for (const off of [V(0, 0, 0), side, side.clone().negate()]) {
+      sightRay.set(from.clone().add(off), dir); sightRay.far = len - .3; sightRay.camera = camera;
+      for (const hit of sightRay.intersectObjects(scene.children, true)) {
+        if (hit.object.isSprite) continue; // labels float above, they never hide a phone
+        let o = hit.object;
+        while (o.parent && o.parent !== scene && o.parent !== site.root && !o.parent.userData?.container && o.parent.type !== 'Scene') o = o.parent;
+        if (o === p.g || o === phone || o === site.root || o.userData?.container || !o.visible) continue;
+        if (o.isMesh && o.geometry?.type === 'PlaneGeometry' && hit.point.y < .2) continue;
+        found.add(o);
+      }
+    }
+    return [...found].filter((o) => !o.userData?.ground && o !== scene);
+  }
   async function phoneMoment(p, kind, d, hold = 1100, after = null) {
     drawPhone(kind, d);
     // Framing: the person and the phone held up beside them. Near the house the camera comes from the garden side,
     // so no vehicle or smoke sits between the camera and the homeowner.
     const o = p.g.position.clone();
-    const dir = (p === site.owner && o.z < -4 ? V(-.4, 0, 1) : camera.position.clone().sub(o).setY(0)).normalize();
+    const dir = (p === site.owner && o.z < -3 ? V(-.4, 0, 1) : camera.position.clone().sub(o).setY(0)).normalize();
     const side = V(dir.z, 0, -dir.x);
     const at = o.clone().add(V(0, 1.5, 0)).addScaledVector(dir, .5).addScaledVector(side, .5);
     const look = o.clone().add(V(0, 1.45, 0)).addScaledVector(side, .3);
     phone.position.copy(at); phone.scale.setScalar(.001); phone.visible = true;
     const was = p.mode; p.mode = 'phone'; face(p, o.x + dir.x + side.x * .5, o.z + dir.z + side.z * .5);
-    await Promise.all([shot(look.clone().addScaledVector(dir, 2.7).add(V(0, .3, 0)), look, 800, false), tween(450, k => phone.scale.setScalar(Math.max(.001, back(k) * .7)))]);
-    window.__phone = `${kind}:${d.id || 'new'}`; await wait(hold); window.__phone = '';
+    const camAt = look.clone().addScaledVector(dir, 2.7).add(V(0, .3, 0));
+    // Nothing between the camera and the phone: a lamp post, a tree or a sign in the line of sight is hidden for the moment.
+    const hidden = occluders(camAt, at, p);
+    hidden.forEach((o) => { o.visible = false; });
+    await Promise.all([shot(camAt, look, 800, false), tween(450, k => phone.scale.setScalar(Math.max(.001, back(k) * .7)))]);
+    window.__phone = `${kind}:${d.id || d.ref || 'new'}`; (window.__phoneLog ??= []).push(window.__phone); await wait(hold); window.__phone = '';
     if (after) { drawPhone(kind, d, true); await wait(350); drawPhone(after, d); await wait(900); }
     await tween(250, k => phone.scale.setScalar(Math.max(.001, .7 * (1 - k)))); phone.visible = false; p.mode = was === 'phone' ? 'idle' : was;
+    hidden.forEach((o) => { o.visible = true; });
     await shot(bestView.pos, bestView.target, 700, false);
   }
   async function approveAndPay(s, who) {
@@ -276,19 +326,185 @@ export async function startReplay(ui) {
       S.water.visible = S.waterTop.visible = true;
       await tween(2600, k => { const h = Math.max(.001, (DEPTH - .18) * ease(k)); S.water.scale.y = h; S.water.position.y = -DEPTH + h / 2; S.waterTop.position.y = -DEPTH + h + .005;
         S.poolLights.forEach(l => l.material.emissiveIntensity = 2 * k); });
-      S.steamUntil = t + 4; tween(1600, k => S.water.material.color.lerpColors(new THREE.Color(0x1f9bd1), new THREE.Color(0x27b3d6), k));
+      S.steamUntil = t + 4; tween(1600, k => S.water.material.color.lerpColors(new THREE.Color(0x3fd0e8), new THREE.Color(0x5fdcef), k));
       narr.textContent = 'Stage 5 · Handover. The heat pump warms the water; the pool is handed over to the homeowner.';
       await pop(S.ladder, 450); await pop(S.props, 650);
-      await walk(S.owner, V(-2.5, 0, -3.1), 2200); face(S.owner, 0, 0);
-      S.builder.mode = 'cheer'; face(S.builder, -2.5, -3.1); S.owner.mode = 'cheer';
-      const colors = [0xf57c00, 0x1e88e5, 0xfbc02d, 0x2e7d32, 0xd81b60];
-      for (let i = 0; i < 80; i++) {
-        const c = mesh(new THREE.PlaneGeometry(.18, .1), new THREE.MeshBasicMaterial({ color: colors[i % 5], side: THREE.DoubleSide }), scene, 0, 2.5, 0);
-        spawn(c, V(rnd(-3, 3), rnd(4, 8), rnd(-2, 2)), { floor: .05, spin: V(rnd(0, 8), 0, rnd(0, 8)), ttl: 3.5 });
-      }
+      await walk(S.owner, V(OWNER_CHEER[0], 0, OWNER_CHEER[1]), 2200); face(S.owner, 0, 0);
+      S.builder.mode = 'dance'; face(S.builder, ...OWNER_CHEER); S.owner.mode = 'dance';
+      confetti();
+      poolParty(S);
       await wait(1200);
     },
   };
+
+  // Confetti over the pool: the end of the job.
+  function confetti() {
+    const colors = [0xf57c00, 0x1e88e5, 0xfbc02d, 0x2e7d32, 0xd81b60];
+    for (let i = 0; i < 80; i++) {
+      const c = mesh(new THREE.PlaneGeometry(.18, .1), new THREE.MeshBasicMaterial({ color: colors[i % 5], side: THREE.DoubleSide }), scene, 0, 2.5, 0);
+      spawn(c, V(rnd(-3, 3), rnd(4, 8), rnd(-2, 2)), { floor: .05, spin: V(rnd(0, 8), 0, rnd(0, 8)), ttl: 3.5 });
+    }
+  }
+  // Pool party once the pool is handed over: guests in the party T-shirt (the names of the two chains) come in from the gate; two dive in
+  // and dance in the water, the others by the edge; a beach ball floats on the water. Built on the site, so the next replay
+  // (buildSite) clears them.
+  // Where people stand still at the end: each spot keeps at least a metre from the others (the builder dances at
+  // [0, 3.2]) and stays clear of the loungers, the parasol, the plants and the shower (tests/pool3d-p4-hints.test.mjs).
+  // The homeowner dances between the two loungers of the near side (P1 and P4), in front of the pool edge.
+  const OWNER_CHEER = Object.freeze([-2.4, -2.55]);
+  const GUESTS = Object.freeze([
+    { model: 'swim-f1', shirt: 0xffffff, legs: 0x4a6f9c, print: true, energy: .5, hair: 0x3e2723, longHair: true, hat: null, at: [-3.4, PD / 2 + 1.0] },
+    { model: 'swim-m1', shirt: 0xffffff, legs: 0x4a6f9c, print: true, energy: .95, hair: 0x212121, hat: null, skinTone: 0xc68642, swim: [-1.4, 0.5] },
+    { model: 'swim-f2', shirt: 0xffffff, legs: 0x4a6f9c, print: true, energy: .9, hair: 0xd7a35b, longHair: true, hat: null, swim: [1.5, -0.4] },
+    { model: 'swim-m2', shirt: 0xffffff, legs: 0x4a6f9c, print: true, energy: .65, hair: 0x5d4037, hat: null, at: [3.4, PD / 2 + 1.0] },
+    { model: 'swim-f3', shirt: 0xffffff, legs: 0x4a6f9c, print: true, energy: .8, hair: 0x8d5524, longHair: true, hat: null, skinTone: 0x8d5524, at: [1.7, PD / 2 + 1.4] },
+    { model: 'guest-m', shirt: 0xffffff, legs: 0x4a6f9c, print: true, energy: .45, hat: 0xf0d58c, at: [-6.6, 0.2] },
+    { model: 'guest-f', shirt: 0xffffff, legs: 0x4a6f9c, print: true, energy: .9, hair: 0x6d4c41, longHair: true, hat: null, at: [6.6, 2.4] },
+  ]);
+  const SWIM_Y = -1.25;
+  async function poolParty(S) {
+    if (S.party) return;
+    S.party = [];
+    await world.partyReady; // swimmers and guests (people.js), loaded in the background
+    if (S !== site) return; // the site was rebuilt meanwhile
+    fx.sound.party(MUSIC); // heard once the sound is on
+    const ball = new THREE.Group(); ball.position.set(0.3, -0.05, 0.6); S.root.add(ball);
+    [0xffffff, 0xe53935, 0x1e88e5, 0xfdd835].forEach((c, i) => mesh(new THREE.SphereGeometry(0.22, 16, 12, i * Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: c, roughness: .5 }), ball, 0, 0, 0));
+    S.ball = ball;
+    await Promise.all(GUESTS.map(async (o, i) => {
+      const p = person(o);
+      p.g.position.set(13 + (i % 2) * 0.8, 0, 10 - i * 0.4);
+      S.people.push(p); S.party.push(p);
+      await wait(i * 450);
+      const [x, z] = o.swim ?? o.at;
+      if (o.swim) {
+        await walk(p, V(x, 0, PD / 2 + 0.5), 3200);
+        const from = p.g.position.clone(), to = V(x, SWIM_Y, z);
+        await tween(700, (k) => { p.g.position.lerpVectors(from, to, k); p.g.position.y += Math.sin(Math.PI * k) * 1.4; p.g.rotation.x = k * 0.6; });
+        // In the water they dance like the others (dance.js, about their level in the pool), facing the guests on the edge.
+        p.g.rotation.x = 0; p.baseY = SWIM_Y; face(p, x, PD / 2 + 1.2); p.mode = 'dance';
+        dust(V(x, -0.15, z), 10);
+      } else {
+        await walk(p, V(x, 0, z), 3200);
+        face(p, 0, 0); p.mode = 'dance';
+      }
+    }));
+  }
+
+  // P4 phone moments, zoomed like P1's: a task step done → the homeowner approves, then the trade sees the payment; the
+  // stream Reactive paused → the homeowner is alerted and stops it; a stream settled → the trade sees what flowed. The
+  // simulation waits during each moment (one at a time, in order).
+  const p4Phones = { prev: null, queue: [], busy: false, wallets: {} };
+  const contractOf = (step, replacement = false) => ui.p4Contracts?.contracts?.find((c) => c.step === step.n && (c.mode === 'task' || Boolean(c.relocked) === replacement)) ?? null;
+  async function p4PhoneMoment(ev) {
+    const { step } = ev;
+    if (ev.kind === 'pause') {
+      const c = contractOf(step);
+      if (!c) return;
+      const kept = Number(step.paid ?? c.paid);
+      await phoneMoment(site.owner, 'paused', { ref: c.ref, stage: step.title, trade: step.artisan, amount: kept, back: Number(c.amount) - kept }, 1300, 'stopped');
+      return;
+    }
+    const replaced = Boolean(step.replacedBy);
+    const c = contractOf(step, replaced);
+    if (!c) return;
+    const who = replaced ? step.replacedBy : step.artisan;
+    const p = streams.person(who);
+    const amount = Number(c.paid ?? c.amount);
+    if (c.mode === 'task') await phoneMoment(site.owner, 'approve', { ref: c.ref, stage: step.title, trade: who, amount }, 900, 'approved');
+    if (!p) return;
+    p4Phones.wallets[who] = (p4Phones.wallets[who] ?? 0) + amount;
+    await phoneMoment(p, 'received', { ref: c.ref, stage: step.title, who, amount, balance: p4Phones.wallets[who],
+      note: c.mode === 'task' ? undefined : 'Paid by the second while the work went on. Settled by Reactive.' }, 1100);
+  }
+  async function runP4Phones() {
+    if (p4Phones.busy) return;
+    p4Phones.busy = true;
+    while (p4Phones.queue.length && scenarioId === 'P4') {
+      const ev = p4Phones.queue.shift();
+      const was = streams.isPlaying();
+      streams.pause();
+      try { await p4PhoneMoment(ev); } catch (e) { console.error(e); }
+      if (was && scenarioId === 'P4') { streams.play(); play.textContent = P4_PAUSE; }
+    }
+    p4Phones.busy = false;
+  }
+  function watchP4Phones() {
+    const st = streams.state();
+    const prev = p4Phones.prev;
+    if (!st) return;
+    if (!prev || st.t < prev.t) { p4Phones.prev = st; if (prev) { p4Phones.queue.length = 0; p4Phones.wallets = {}; } return; }
+    st.steps.forEach((cur, i) => {
+      const was = prev.steps[i];
+      if (!was) return;
+      if (!was.paused && cur.paused) p4Phones.queue.push({ kind: 'pause', step: cur });
+      if (was.state !== 'done' && cur.state === 'done') p4Phones.queue.push({ kind: 'done', step: cur });
+    });
+    p4Phones.prev = st;
+    if (p4Phones.queue.length) runP4Phones();
+  }
+
+  // P4: once the last step is done the homeowner walks to the pool and dances with the trades, under confetti.
+  let p4Celebrated = false;
+  async function celebrateP4() {
+    const S = site;
+    await walk(S.owner, V(OWNER_CHEER[0], 0, OWNER_CHEER[1]), 2200); face(S.owner, 0, 0);
+    S.owner.mode = 'dance';
+    confetti();
+    poolParty(S);
+    sunset();
+  }
+  // The party ends the day: the sun goes down slowly over the garden (sky, fog and light blend to the sunset).
+  let duskId = 0;
+  async function sunset() {
+    const id = ++duskId;
+    await tween(12000, (k) => { if (id === duskId) setDusk(ease(k)); });
+    if (id === duskId && !reduced) shootingStars(id);
+  }
+  function daylight() { duskId++; setDusk(0); }
+  // Nightfall: two or three shooting stars cross the sky every five seconds (real time, whatever the speed), until
+  // the scene goes back to daylight. Each one is a thin streak facing the camera, far in front of it, above the garden.
+  let starTex = null;
+  function shootingStars(id) {
+    if (!starTex) {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 8; const g = c.getContext('2d');
+      const gr = g.createLinearGradient(0, 0, 128, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(.85, 'rgba(255,244,220,.8)'); gr.addColorStop(1, 'rgba(255,255,255,1)');
+      g.fillStyle = gr; g.fillRect(0, 2, 128, 4); starTex = new THREE.CanvasTexture(c);
+    }
+    const live = [];
+    let next = 0.6;
+    const spawnStar = () => {
+      const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
+      const right = new THREE.Vector3().crossVectors(fwd, camera.up).normalize();
+      const up = new THREE.Vector3().crossVectors(right, fwd).normalize();
+      const start = camera.position.clone().addScaledVector(fwd, 60).addScaledVector(right, rnd(-28, 28)).addScaledVector(up, rnd(14, 24));
+      const dir = right.clone().multiplyScalar(Math.random() < .5 ? -1 : 1).addScaledVector(up, -rnd(.35, .6)).normalize();
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(9, .14), new THREE.MeshBasicMaterial({ map: starTex, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+      m.position.copy(start); m.quaternion.copy(camera.quaternion);
+      // the streak lies along its direction, as seen from the camera: rotate it in the camera plane
+      m.rotateZ(Math.atan2(dir.dot(up), dir.dot(right)));
+      m.renderOrder = -1; scene.add(m);
+      live.push({ m, dir, life: 0, dur: rnd(.7, 1.1), speed: rnd(26, 36) });
+    };
+    tweens.push((dt) => {
+      const real = dt / SPEED;
+      if (id !== duskId) { live.forEach((s) => { scene.remove(s.m); s.m.geometry.dispose(); s.m.material.dispose(); }); return true; }
+      next -= real;
+      if (next <= 0) {
+        next = 5;
+        const n = 2 + (Math.random() < .5 ? 1 : 0);
+        for (let i = 0; i < n; i++) setTimeout(() => { if (id === duskId) spawnStar(); }, i * rnd(250, 700));
+      }
+      for (let i = live.length - 1; i >= 0; i--) {
+        const s = live[i]; s.life += real;
+        const k = s.life / s.dur;
+        s.m.position.addScaledVector(s.dir, s.speed * real);
+        s.m.material.opacity = k < .2 ? k / .2 : Math.max(0, 1 - (k - .2) / .8);
+        if (k >= 1) { scene.remove(s.m); s.m.geometry.dispose(); s.m.material.dispose(); live.splice(i, 1); }
+      }
+      return false;
+    });
+  }
 
   // ---------- replay of the real run ----------
   window.__progress = 'ready';
@@ -300,7 +516,7 @@ export async function startReplay(ui) {
     narr.textContent = `The homeowner locks ${usdc(budget)} test USDC once: five escrows, ${lockedRange}, one per stage.`;
     await shot(HOME.pos, HOME.target, 900); await wait(1400);
     for (const [i, s] of RUN.entries()) {
-      window.__progress = s.stage; chips.forEach((c, j) => c.classList.toggle('active', i === j)); lightP1(i);
+      window.__progress = s.stage; p1Index = i; chips.forEach((c, j) => c.classList.toggle('active', i === j)); lightP1(i);
       if (s.replaces) await relock(site, s); else if (STAGES[s.stage]) await STAGES[s.stage](site, s);
       if (s.outcome === 'RELEASED') {
         const who = { 'Pool builder': site.builder, 'Excavation crew': site.crew, 'New heating installer': site.installer2, 'Heating installer': site.installer }[s.trade] ?? site.builder;
@@ -316,7 +532,7 @@ export async function startReplay(ui) {
       }
       await wait(700);
     }
-    chips.forEach(c => c.classList.remove('active'));
+    chips.forEach(c => c.classList.remove('active')); p1Index = -1;
     narr.textContent = `Our real testnet run: five trades paid on approval, the missed heating refunded by the cron and handed to a new installer. Six escrows, ${allRange}.`;
     await shot(V(12, 10, 14), V(-1, 0, -2), 1600);
     blueprint.setLit([], RUN.flatMap((s) => groupsForStep('P1', s.replaces ? 'Heating · new installer' : s.stage)));
@@ -360,6 +576,58 @@ export async function startReplay(ui) {
     if (o) { blueprint.setHover(o); showElement(o.userData.elementId); }
   });
 
+  // ---------- P4: what a pallet or a trade is, under the pointer (a tap shows it for a moment on touch screens) ----------
+  const tip = document.getElementById('hover-tip');
+  const tipRay = new THREE.Raycaster(), tipPtr = new THREE.Vector2();
+  let tipTimer = 0;
+  function pickTip(e) {
+    if (scenarioId !== 'P4' || !tip) return null;
+    const r = renderer.domElement.getBoundingClientRect();
+    tipPtr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    tipRay.setFromCamera(tipPtr, camera);
+    let o = tipRay.intersectObjects(streams.pickables(), true)[0]?.object ?? null;
+    while (o && !o.userData.tip) o = o.parent;
+    return o?.userData.tip ?? null;
+  }
+  function showTip(text, e) {
+    if (!tip) return;
+    if (!text) { tip.style.display = 'none'; return; }
+    tip.textContent = text;
+    tip.style.display = 'block';
+    const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+    const y = Math.min(e.clientY + 16, innerHeight - tip.offsetHeight - 8);
+    tip.style.left = `${Math.max(8, x)}px`;
+    tip.style.top = `${Math.max(8, y)}px`;
+  }
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') return;
+    const text = pickTip(e);
+    showTip(text, e);
+    if (text) document.body.style.cursor = 'help';
+  });
+  renderer.domElement.addEventListener('pointerleave', () => showTip(null));
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (e.pointerType !== 'touch') return;
+    const text = pickTip(e);
+    showTip(text, e);
+    clearTimeout(tipTimer);
+    if (text) tipTimer = setTimeout(() => showTip(null), 2500);
+  });
+
+  // ---------- P4: the contracts list (top left), its state follows the 3D simulation ----------
+  let contractsKey = '';
+  function updateContracts() {
+    const list = ui.p4Contracts;
+    const state = streams.state();
+    if (!list || !state) return;
+    const states = list.contracts.map((c) => contractStatus(c, state));
+    const current = state.steps.find((x) => x.started && x.state !== 'done')?.n ?? null;
+    const key = `${states.join(',')}|${current}`;
+    if (key === contractsKey) return;
+    contractsKey = key;
+    list.buttons.forEach((b, i) => { b.className = states[i]; });
+  }
+
   // ---------- tap a signpost to open its proofs ----------
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let downAt = 0;
   renderer.domElement.addEventListener('pointerdown', () => downAt = performance.now());
@@ -375,12 +643,14 @@ export async function startReplay(ui) {
   const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.fov = innerWidth < innerHeight ? 62 : 45; camera.updateProjectionMatrix(); };
   addEventListener('resize', resize); resize();
   buildSite();
-  const clock = new THREE.Clock(); let t = 0, puffClock = 0;
+  const clock = new THREE.Clock(); let t = 0, puffClock = 0, realT = 0;
   let firstFrame = true;
   renderer.setAnimationLoop(() => {
     const realDt = clock.getDelta();
     quality.sample(realDt * 1000);
-    const dt = Math.min(realDt, 1 / 20) * SPEED; t += dt;
+    const dt = Math.min(realDt, 1 / 20) * SPEED; t += dt; realT += Math.min(realDt, 1 / 20);
+    // The dancers' beat: the party music as heard, otherwise its tempo on the real clock (not sped up).
+    setBeat(fx.sound.partyBeat() ?? realT * PARTY_MUSIC[MUSIC].bpm / 60);
     chrome.update(Math.min(realDt, 1 / 20));
     blueprint.update(Math.min(realDt, 1 / 20));
     streams.update(scenarioId === 'P4' ? dt : 0, fx.particles());
@@ -390,26 +660,34 @@ export async function startReplay(ui) {
       const txt = streams.vaultText();
       if (vault && vault.textContent !== txt) vault.textContent = txt;
       if (!streams.isPlaying() && play.textContent === P4_PAUSE) play.textContent = P4_PLAY;
+      updateContracts();
+      watchP4Phones();
+      const finished = Boolean(streams.state()?.finished);
+      if (finished && !p4Celebrated) { p4Celebrated = true; celebrateP4(); }
+      else if (!finished && p4Celebrated) { p4Celebrated = false; site.owner.mode = 'idle'; fx.sound.stopParty(); daylight(); }
     }
-    for (let i = tweens.length - 1; i >= 0; i--) if (tweens[i](dt)) tweens.splice(i, 1);
+    if (!held) for (let i = tweens.length - 1; i >= 0; i--) if (tweens[i](dt)) tweens.splice(i, 1);
+    if (site.ball) { site.ball.position.y = -0.08 + Math.sin(t * 1.7) * .04; site.ball.rotation.y += dt * .4; }
     stepParticles(dt);
     for (const p of site.people) {
       const sw = p.walking ? Math.sin(t * 11) : 0;
       p.legL.rotation.x = sw * .6; p.legR.rotation.x = -sw * .6; p.armL.rotation.x = -sw * .5;
       if (p.walking) p.g.position.y = Math.abs(Math.sin(t * 11)) * .06;
-      p.arm.rotation.z = 0;
+      p.arm.rotation.z = p.armL.rotation.z = 0;
+      if (p.mode !== 'dance') stopDance(p);
       if (p.mode === 'work') p.arm.rotation.x = -1.3 + Math.sin(t * 12) * .7;
-      else if (p.mode === 'cheer') { p.arm.rotation.x = Math.PI; p.arm.rotation.z = Math.sin(t * 8) * .5; }
       else if (p.mode === 'phone') p.arm.rotation.x = -1.25;
+      else if (p.mode === 'dance') dance(p);
       else if (p.mode === 'wait') { p.arm.rotation.x = Math.sin(t * 2) * .1; p.g.rotation.y += Math.sin(t * .8) * .002; }
       else p.arm.rotation.x = sw * .5;
     }
     if (site.clock.scale.x > .01) site.clock.lookAt(camera.position);
     // Gold shine: the rays turn and pulse and fade as ingots leave the stack; twinkles flash on the top ingots.
-    const gold = site.ingots.length / 20;
+    const stack = site.ingots.filter((o) => o.visible); // P4 hides the ingots as the vault empties
+    const gold = stack.length / 20;
     site.rays.visible = gold > 0; site.rays.material.rotation = t * .2; site.rays.material.opacity = Math.min(1, gold) * (.65 + .25 * Math.sin(t * 2.2));
     site.glints.forEach((g, i) => {
-      const o = site.ingots[site.ingots.length - 1 - ((i * 3) % Math.max(1, site.ingots.length))], f = Math.max(0, Math.sin(t * 2.6 + i * 1.9));
+      const o = stack[stack.length - 1 - ((i * 3) % Math.max(1, stack.length))], f = Math.max(0, Math.sin(t * 2.6 + i * 1.9));
       g.visible = Boolean(o); if (!o) return; g.position.set(o.position.x + (i % 2 ? .12 : -.1), o.position.y + .14, o.position.z + .12); g.scale.setScalar(.05 + .5 * f * f * f);
     });
     // Ambient life: clouds, birds, beacons, mixer drum, floating ring, exhaust smoke and wheel dust.
@@ -442,8 +720,16 @@ export async function startReplay(ui) {
     if (site.waterTop.visible && !reduced) { rippleTex.offset.x = t * .03; rippleTex.offset.y = Math.sin(t * .4) * .05; }
     if (!chrome.flying()) controls.update();
     // The medallion is the SVG plan of blueprint.js (DOM, redrawn by chrome.setPlan): one WebGL render per frame.
+    world.syncPeople();
     renderer.render(scene, camera);
     if (firstFrame) { firstFrame = false; fx.hideLoading(); }
   });
-  return { enter, leave, replay, p4Time: () => streams.time() };
+  /** Row of the plan view the scene is on: the escrow being replayed (P1) or the step at work (P4); null otherwise. */
+  function currentStep() {
+    if (scenarioId === 'P1') return busy && p1Index >= 0 ? String(RUN[p1Index].id) : null;
+    const st = streams.state();
+    const at = st?.steps?.find((x) => x.started && x.state !== 'done') ?? st?.steps?.find((x) => x.state !== 'done');
+    return at ? String(at.id) : null;
+  }
+  return { enter, leave, replay, currentStep, p4Time: () => streams.time() };
 }

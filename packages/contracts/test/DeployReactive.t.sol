@@ -39,8 +39,9 @@ contract DeployReactiveTest is Test {
         assertEq(address(r.verifier()), verifierAddr);
         assertEq(address(r.escrow()), escrowAddr);
         assertEq(uint256(r.callbackGasLimit()), 1_000_000);
-        // MilestoneVerified (verifier) + 7 escrow events (including EscrowResynced, v2); CRON idle.
-        assertEq(sys.subscriptionCount(), 8);
+        // MilestoneVerified (verifier) + 8 escrow events (including EscrowResynced, v2, and FundsLocked, dust filter);
+        // CRON idle.
+        assertEq(sys.subscriptionCount(), 9);
         (uint256 c, address k,,,,) = sys.lastSubscription();
         assertEq(c, 11155111);
         assertEq(k, escrowAddr, "escrow subscriptions come after the verifier one");
@@ -56,7 +57,7 @@ contract DeployReactiveTest is Test {
         assertEq(uint256(r.originChainId()), 1);
         assertEq(uint256(r.destinationChainId()), 2);
         assertEq(uint256(r.callbackGasLimit()), 250_000);
-        assertEq(sys.subscriptionCount(), 16);
+        assertEq(sys.subscriptionCount(), 18);
 
         // 2b. Demo CRON interval and batch per tick.
         vm.setEnv("REACTIVE_CRON", "100");

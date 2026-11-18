@@ -103,8 +103,10 @@ test('P1 is unchanged: same catalog, same routes', () => {
   assert.deepEqual({ ...parseRoute('#/scenario/P1/real-run') }, { screen: 'plan', id: 'P1', mode: 'live' });
 });
 
-test('the home page opens P4 and the app routes it to its screen', () => {
+test('the home page opens P4 (its card) and the app routes it to its screen', () => {
   const app = read('apps', 'web', 'src', 'App.jsx');
-  assert.match(app, /go\(streamPlanRoute\('P4'\)\)/);
   assert.match(app, /<StreamPlanScreen /);
+  // The P4 band under the hero was removed (17/11): the P4 card's 'On-chain proofs' opens the screen.
+  assert.doesNotMatch(app, /home-stream|plan\.P4\.open/);
+  assert.match(read('apps', 'web', 'src', 'logic', 'hero-routes.js'), /routeHash\(streamPlanRoute\('P4'\)\)/);
 });

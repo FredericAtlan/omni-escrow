@@ -123,11 +123,18 @@ contract EscrowInvariantsTest is EscrowTestBase {
     /// @notice Lock amount and deadline: past deadline rejected, otherwise exact terms and balance.
     /// forge-config: default.fuzz.runs = 1000
     function testFuzz_LockAmountAndDeadline(uint256 amount, uint64 when) public {
-        amount = bound(amount, 1, DAO_FUNDS);
+        amount = bound(amount, escrow.minLockAmount(), DAO_FUNDS);
         uint64 nowTs = uint64(block.timestamp);
         if (when <= nowTs) {
             vm.prank(daoA);
             vm.expectRevert(DeadlineInPast.selector);
+            escrow.lock(beneficiary, amount, signerA, when);
+            return;
+        }
+        uint64 maxDeadline = nowTs + escrow.MAX_LOCK_DURATION();
+        if (when > maxDeadline) {
+            vm.prank(daoA);
+            vm.expectRevert(abi.encodeWithSelector(DAOEscrow.DeadlineTooFar.selector, when, maxDeadline));
             escrow.lock(beneficiary, amount, signerA, when);
             return;
         }

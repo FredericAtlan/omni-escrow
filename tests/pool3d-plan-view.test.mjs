@@ -141,3 +141,38 @@ test('trickle of gold: active only while a stream by the day flows; stops at the
   assert.match(artisanCounter(at(4, 1)), /^0\.\d{4} \/ 0\.10 test USDC$/);
   assert.equal(artisanCounter(at(4, 1)), '0.0250 / 0.10 test USDC');
 });
+
+test('splitter between the plan and the table: bounded share, pointer, keys, columns, rendered as a separator', async () => {
+  const { clampSplit, PLAN_SPLIT, renderPlanView, SPLIT_LABEL, splitColumns, splitForKey, splitFromPointer } = await import('../apps/web/src/pool3d/plan-view.js');
+  assert.deepEqual({ ...PLAN_SPLIT }, { initial: 53, min: 25, max: 75, step: 5, storageKey: 'oe.pool3d.planSplit' });
+  assert.equal(clampSplit(10), 25);
+  assert.equal(clampSplit(90), 75);
+  assert.equal(clampSplit('40'), 40);
+  assert.equal(clampSplit(null), 25, 'null is 0, kept at the lower bound');
+  assert.equal(clampSplit('nope'), 53);
+  assert.equal(splitFromPointer(600, 100, 1000), 50);
+  assert.equal(splitFromPointer(0, 100, 1000), 25);
+  assert.equal(splitFromPointer(500, 0, 0), 53);
+  assert.equal(splitForKey(50, 'ArrowLeft'), 45);
+  assert.equal(splitForKey(50, 'ArrowRight'), 55);
+  assert.equal(splitForKey(74, 'ArrowRight'), 75);
+  assert.equal(splitForKey(50, 'Home'), 25);
+  assert.equal(splitForKey(50, 'End'), 75);
+  assert.equal(splitForKey(30, 'Enter'), 53);
+  assert.equal(splitForKey(50, 'a'), null);
+  assert.equal(splitColumns(40), 'minmax(0, 40fr) 12px minmax(0, 60fr)');
+  for (const id of ['P1', 'P4']) {
+    const html = renderPlanView(id, { webgl: true });
+    const a = html.indexOf('class="plan-left"');
+    const b = html.indexOf('data-plan-split');
+    const c = html.indexOf('class="plan-right"');
+    assert.ok(a >= 0 && a < b && b < c, `${id}: plan, splitter, table`);
+    assert.match(html, new RegExp(`role="separator" tabindex="0" aria-orientation="vertical" aria-label="${SPLIT_LABEL}"`));
+  }
+  const page = readFileSync(join(ROOT, 'apps', 'web', 'pool-3d.html'), 'utf8');
+  assert.match(page, /#planview \.plan-split \{[^}]*cursor:col-resize/);
+  assert.match(page, /@media \(max-width:760px\) \{ #planview \{[^}]*\} #planview \.plan-split \{ display:none; \}/, 'stacked on phones: no splitter');
+  const main = readFileSync(join(ROOT, 'apps', 'web', 'src', 'pool3d', 'main.js'), 'utf8');
+  assert.match(main, /try \{ localStorage\.setItem/, 'storage wrapped in try/catch');
+  assert.match(main, /wireSplit\(\);\n\}/, 'wired on every render of the plan view');
+});

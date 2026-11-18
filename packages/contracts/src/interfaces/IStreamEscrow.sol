@@ -28,7 +28,44 @@ interface IStreamEscrow {
         uint256 refunded;
         uint8 state;
         uint8 pauseReason;
+        /// @notice Second at which time alone earned the whole cap (start of the tacit-acceptance delay); 0 otherwise.
+        uint64 capReachedAt;
     }
+
+    /// @notice The stream reached CapReached TACIT_ACCEPTANCE_DELAY ago and the artisan completed it (M1).
+    event TacitlyAccepted(uint256 indexed streamId, uint64 acceptedAt);
+    /// @notice stop() kept the earned retention: `amount` stays held until `warrantyEndsAt`, then goes to the artisan.
+    ///         Emitted just before StreamStopped, only when the held amount is non-zero.
+    event RetentionHeld(uint256 indexed streamId, uint256 amount, uint64 warrantyEndsAt);
+
+    /// @notice completeByTacitAcceptance before capReachedAt + TACIT_ACCEPTANCE_DELAY.
+    error TacitAcceptanceNotReady(uint64 readyAt);
+    /// @notice open with 0 < cap < MIN_CAP (anti-spam, M7).
+    error CapTooSmall(uint256 cap, uint256 minCap);
+    /// @notice open with 0 < checkInWindow < MIN_CHECKIN_WINDOW (M2).
+    error CheckInWindowTooShort(uint64 window, uint64 minWindow);
+    /// @notice open with warranty > MAX_WARRANTY (M4).
+    error WarrantyTooLong(uint64 warranty, uint64 maxWarranty);
+
+    function MIN_CAP() external view returns (uint256);
+
+    function MIN_CHECKIN_WINDOW() external view returns (uint64);
+
+    function MAX_WARRANTY() external view returns (uint64);
+
+    function TACIT_ACCEPTANCE_DELAY() external view returns (uint64);
+
+    /// @notice Artisan only, CapReached for at least TACIT_ACCEPTANCE_DELAY: completes the stream like accept().
+    function completeByTacitAcceptance(uint256 streamId) external;
+
+    /// @notice First second at which completeByTacitAcceptance succeeds (0 outside CapReached).
+    function tacitAcceptanceAt(uint256 streamId) external view returns (uint64);
+
+    /// @notice Gross amount earned now (deposit and retention included), capped at cap.
+    function earnedNow(uint256 streamId) external view returns (uint256);
+
+    /// @notice Earned amount currently retained (earned - withdrawable).
+    function retainedNow(uint256 streamId) external view returns (uint256);
 
     event StreamOpened(
         uint256 indexed streamId,

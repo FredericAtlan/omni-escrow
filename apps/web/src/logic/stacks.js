@@ -38,3 +38,31 @@ export function stackContracts(deployments, stack = null) {
     offset: used ? STACK_OFFSETS[used] : 0,
   });
 }
+
+/**
+ * Live plan of a scenario (logic/live-scenarios.js resolveLiveEscrow) with the subgraph ids of its stack: on a
+ * dedicated stack (E1, E4) every escrow id carries the stack's offset, as the subgraph indexes it; the main stack's
+ * plan is returned as it is. Without this, E1's escrow 4 would read the main stack's escrow 4.
+ */
+export function indexedPlan(plan, stack = null) {
+  if (!stack || plan?.status !== 'mapped') return plan;
+  return Object.freeze({
+    ...plan,
+    escrowId: indexedEscrowId(plan.escrowId, stack),
+    escrowIds: Object.freeze(plan.escrowIds.map((id) => indexedEscrowId(id, stack))),
+  });
+}
+
+/**
+ * Escrow id to show: the id on its own contract stack. The subgraph indexes a dedicated stack's escrows with its offset
+ * (E1's escrow 4 is 1000004 there, E4's 8 and 9 are 2000008 and 2000009); the screen shows #4, #8, #9, as the
+ * contract and the explorers do. Main-stack ids (below every offset) are shown as they are. Display only: queries keep
+ * the indexed id.
+ */
+export function shownEscrowId(id) {
+  if (id === null || id === undefined || !/^\d+$/.test(String(id))) return id;
+  const n = BigInt(String(id));
+  const offsets = Object.values(STACK_OFFSETS).map(BigInt).sort((a, b) => (a > b ? -1 : 1));
+  for (const o of offsets) if (n >= o) return (n - o).toString(10);
+  return String(id);
+}

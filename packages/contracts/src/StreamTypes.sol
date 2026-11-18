@@ -49,10 +49,19 @@ library StreamTypes {
             return to == StreamState.Completed || to == StreamState.Stopped || to == StreamState.Active;
         }
         if (from == StreamState.Completed) return to == StreamState.Settled;
+        // M1: a stopped stream that holds an earned retention is settled after the warranty.
+        if (from == StreamState.Stopped) return to == StreamState.Settled;
         return false;
     }
 
-    /// @notice True for final states (Stopped, Settled).
+    /// @notice Cumulative withdrawable part of `earned`: floor(earned * (10000 - retentionBps) / 10000)
+    ///         = earned - retentionOf(earned, retentionBps). Rounding favours the retention.
+    function withdrawableOf(uint256 earned, uint16 retentionBps) internal pure returns (uint256) {
+        return earned - retentionOf(earned, retentionBps);
+    }
+
+    /// @notice True for final states of the flow (Stopped, Settled): nothing streams any more. A Stopped stream that
+    ///         holds an earned retention still moves to Settled after the warranty.
     function isTerminal(StreamState s) internal pure returns (bool) {
         return s == StreamState.Stopped || s == StreamState.Settled;
     }

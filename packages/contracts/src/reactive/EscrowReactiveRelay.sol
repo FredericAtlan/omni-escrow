@@ -35,6 +35,11 @@ contract EscrowReactiveRelay is OmniEscrowReactive {
     uint256 public constant CALLBACK_SKIPPED_TOPIC0 = uint256(keccak256("CallbackSkipped(uint256,bytes4,uint8)"));
     uint256 public constant ESCROW_RESYNCED_TOPIC0 =
         uint256(keccak256("EscrowResynced(uint256,address,uint8,uint64,bytes32)"));
+    /// @notice FundsLocked carries the amount: used only to ignore dust escrows (audit fix M7).
+    uint256 public constant FUNDS_LOCKED_TOPIC0 = uint256(keccak256("FundsLocked(uint256,address,address,uint256)"));
+    /// @notice Dust threshold: mirror of DAOEscrow.MIN_LOCK_AMOUNT_FLOOR (the relay does not read minLockAmount on the
+    ///         funds chain). An escrow below it is never listed and never triggers a callback.
+    uint256 public constant DUST_THRESHOLD = 1_000;
     /// @dev Selectors of the requested callbacks, and VERIFIED state of the escrow (DAOEscrow codes 0..4).
     bytes4 internal constant REFUND_EXPIRED_SELECTOR = bytes4(keccak256("refundExpired(address,uint256)"));
     uint8 internal constant ESCROW_STATE_LOCKED = 1;
@@ -58,6 +63,8 @@ contract EscrowReactiveRelay is OmniEscrowReactive {
         uint8 releaseAttempts;
         uint64 lastRequestBlock;
         bytes32 proofHash;
+        /// @notice Locked with an amount below DUST_THRESHOLD: ignored for its whole life.
+        bool dust;
     }
 
     /// @notice CRON interval chosen at deployment (topic_0 of one of the five CronN events).
@@ -87,6 +94,14 @@ contract EscrowReactiveRelay is OmniEscrowReactive {
     event CronSwitched(bool indexed on, uint256 openEscrows);
     /// @notice CRON subscription or unsubscription failed; escrow tracking continues.
     event CronSwitchFailed(bool indexed on);
+    /// @notice Audit fix M3: an escrow whose attempts are exhausted left the watch list (`attempts` = exhausted counter).
+    event EntryUnlisted(uint256 indexed id, uint8 attempts);
+    /// @notice An escrow joined the watch list (first listing or re-listing after a relevant event).
+    event EntryListed(uint256 indexed id);
+    /// @notice The CRON subscription was switched on or off (successful call to the system contract).
+    event CronSubscriptionChanged(bool active);
+    /// @notice An escrow below DUST_THRESHOLD was ignored (never listed, no callback).
+    event DustIgnored(uint256 indexed id, uint256 amount);
 
     constructor(
         uint256 originChainId_,
@@ -111,6 +126,7 @@ contract EscrowReactiveRelay is OmniEscrowReactive {
         _subscribeEscrow(FUNDS_REFUNDED_TOPIC0);
         _subscribeEscrow(CALLBACK_SKIPPED_TOPIC0);
         _subscribeEscrow(ESCROW_RESYNCED_TOPIC0);
+        _subscribeEscrow(FUNDS_LOCKED_TOPIC0);
     }
 
     /// @notice Reaction to each tracked log: CRON tick, validated proof, or escrow event.
@@ -154,6 +170,16 @@ contract EscrowReactiveRelay is OmniEscrowReactive {
         return _open.length;
     }
 
+    /// @notice Number of escrows currently watched (the CRON is subscribed only while it is non-zero).
+    function listedCount() external view returns (uint256) {
+        return _open.length;
+    }
+
+    /// @notice True when the escrow was ignored as dust.
+    function isDust(uint256 escrowId) external view returns (bool) {
+        return _entries[escrowId].dust;
+    }
+
     function openAt(uint256 index) external view returns (uint256) {
         return _open[index];
     }
@@ -180,6 +206,16 @@ contract EscrowReactiveRelay is OmniEscrowReactive {
         uint256 id = log_.topic1;
         Entry storage e = _entries[id];
         uint256 t0 = log_.topic0;
+        if (t0 == FUNDS_LOCKED_TOPIC0) {
+            uint256 amount = abi.decode(log_.data, (uint256));
+            if (amount < DUST_THRESHOLD && !e.dust) {
+                e.dust = true;
+                if (e.listed) _unlist(id);
+                emit DustIgnored(id, amount);
+            }
+            return;
+        }
+        if (e.dust) return; // dust escrow: every later event is ignored
         if (t0 == TERMS_SET_TOPIC0) {
             _raiseDeadline(e, abi.decode(log_.data, (uint64)));
             _list(id, e);
@@ -211,6 +247,7 @@ contract EscrowReactiveRelay is OmniEscrowReactive {
     ///      the first release request goes out immediately, once.
     function _onVerified(uint256 id, bytes32 proofHash) private {
         Entry storage e = _entries[id];
+        if (e.dust) return;
         e.verified = true;
         if (e.proofHash == bytes32(0)) e.proofHash = proofHash;
         _list(id, e);
@@ -252,6 +289,7 @@ contract EscrowReactiveRelay is OmniEscrowReactive {
         if (action != REFUND_EXPIRED_SELECTOR) return;
         if (state == ESCROW_STATE_LOCKED && e.refundAttempts > 0) {
             e.refundAttempts--;
+            _list(id, e); // an attempt was given back: an escrow unlisted as exhausted is watched again
         } else if (state == ESCROW_STATE_VERIFIED && !e.verified) {
             e.verified = true; // proofHash unknown here: EscrowVerified (which carries it) will provide it
         }
@@ -267,12 +305,22 @@ contract EscrowReactiveRelay is OmniEscrowReactive {
         }
         uint256 n = len < maxPerTick ? len : maxPerTick;
         uint256 c = cursor;
+        uint256[] memory exhausted = new uint256[](n);
+        uint256 nExhausted;
         for (uint256 i = 0; i < n; i++) {
             uint256 id = _open[(c + i) % len];
             Entry storage e = _entries[id];
             if (e.terminal) continue;
             bool due = e.lastRequestBlock == 0 || block.number >= uint256(e.lastRequestBlock) + RETRY_BLOCKS;
             if (!due) continue;
+            // M3: attempts exhausted and the last request had RETRY_BLOCKS to show an effect -> unlisted.
+            bool done = e.verified
+                ? (e.proofHash != bytes32(0) && e.releaseAttempts >= MAX_ATTEMPTS)
+                : (e.deadline != 0 && block.timestamp > e.deadline && e.refundAttempts >= MAX_ATTEMPTS);
+            if (done) {
+                exhausted[nExhausted++] = id;
+                continue;
+            }
             if (e.verified) {
                 // Proof validated but release not observed: bounded (re-)issue.
                 if (e.proofHash == bytes32(0) || e.releaseAttempts >= MAX_ATTEMPTS) continue;
@@ -287,7 +335,15 @@ contract EscrowReactiveRelay is OmniEscrowReactive {
                 emit RefundRequested(id, e.refundAttempts);
             }
         }
-        cursor = (c + n) % len;
+        for (uint256 k = 0; k < nExhausted; k++) {
+            uint256 id = exhausted[k];
+            Entry storage e = _entries[id];
+            _unlist(id);
+            emit EntryUnlisted(id, e.verified ? e.releaseAttempts : e.refundAttempts);
+        }
+        uint256 left = _open.length;
+        cursor = left == 0 ? 0 : (c + n) % left;
+        if (nExhausted != 0) _syncCron();
     }
 
     function _raiseDeadline(Entry storage e, uint64 d) private {
@@ -299,6 +355,7 @@ contract EscrowReactiveRelay is OmniEscrowReactive {
         e.listed = true;
         _open.push(id);
         _openIndex[id] = _open.length;
+        emit EntryListed(id);
     }
 
     function _unlist(uint256 id) private {
@@ -324,6 +381,7 @@ contract EscrowReactiveRelay is OmniEscrowReactive {
             try SYSTEM.subscribe(reactiveChainId, CRON_EMITTER, cronTopic, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE) {
                 cronActive = true;
                 emit CronSwitched(true, _open.length);
+                emit CronSubscriptionChanged(true);
             } catch {
                 emit CronSwitchFailed(true);
             }
@@ -331,6 +389,7 @@ contract EscrowReactiveRelay is OmniEscrowReactive {
             try SYSTEM.unsubscribe(reactiveChainId, CRON_EMITTER, cronTopic, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE) {
                 cronActive = false;
                 emit CronSwitched(false, 0);
+                emit CronSubscriptionChanged(false);
             } catch {
                 emit CronSwitchFailed(false);
             }

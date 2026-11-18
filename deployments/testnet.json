@@ -412,7 +412,14 @@
           "submitProofTx": "0x2eef7e3486b29d1bdee7f7c1cc13471970b687ffbb50ce0fd3e884be94b72ede",
           "reactiveTx": "0x40a44e1551e27cb2dec4c315df3a954ca7ea35f492a3c2bd0f05962be80434eb"
         }
-      ]
+      ],
+      "wallets": {
+        "homeowner": "0x911f2f7457cA964C3903332539B44D6734C468b2",
+        "trades": [
+          "0x911f2f7457cA964C3903332539B44D6734C468b2"
+        ],
+        "source": "Sepolia: sender of the six lock transactions and beneficiary of each stage (FundsLocked logs). On testnet one wallet plays the homeowner and every trade."
+      }
     },
     "P4R": {
       "date": "2026-11-17",
@@ -661,7 +668,15 @@
           "beforeStep": 8,
           "tx": "0xc32d5b6c30b375a311b03e3a14a9657d695a261f378cdb6c2b3122a6b341c7d5"
         }
-      ]
+      ],
+      "wallets": {
+        "homeowner": "0x911f2f7457cA964C3903332539B44D6734C468b2",
+        "trades": [
+          "0x929f6f7e4E184dF44C497405f287eEFb01a8F2BE"
+        ],
+        "supplier": "0x929f6f7e4E184dF44C497405f287eEFb01a8F2BE",
+        "source": "Sepolia: sender of every lock, stream opening and purchase; beneficiary in the FundsLocked and StreamOpened logs, receiver of the purchase transfers. On testnet one trade wallet plays the seven trades and the supplier."
+      }
     }
   },
   "proofsHistory": [

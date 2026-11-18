@@ -1,5 +1,5 @@
-// Home hero: what it does and that it works, without figures. Eyebrow, unchanged title, one sentence, three steps,
-// a proof line shown only when P1 ran on testnet, one primary button and the expected links.
+// Home hero: what it does and that it works, without figures. Eyebrow, title, three steps,
+// a proof line shown only when P1 ran on testnet, the card buttons (one primary: Replay in 3D), no 'Or plan your own project'.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COPY, t } from '../apps/web/src/copy/en.js';
@@ -19,18 +19,19 @@ test('no figure in the hero: no 0.85 USDC, 0.15 USDC nor 4 approvals, no live re
   assert.doesNotMatch(CODE, /heroStats|lp-stats|createPlanLiveSource|formatPlanAmount/);
 });
 
-test('eyebrow, title, sentence and the three steps, word for word', () => {
+test('eyebrow, title and the three steps, word for word; no sentence repeating the steps', () => {
   assert.equal(t('home.hero.eyebrow'), 'Set it and forget it · Ethereum Sepolia · Reactive Network');
   // Title changed on 17/11: it no longer speaks of one payment mode only (two cards, P1 and P4).
   assert.equal(t('home.hero.title'), 'Build a pool. Pay by the step, or by the second.');
-  assert.equal(t('home.hero.sentence'), 'Lock the budget once. Approve a step, the trade is paid. Miss a deadline, the money comes back to you.');
+  // The sentence under the title said the three steps again: removed on 17/11, the steps carry it.
+  assert.equal(COPY['home.hero.sentence'], undefined);
   assert.deepEqual(HERO_STEPS.map((s) => [t(s.titleKey), t(s.bodyKey)]), [
     ['Lock the budget once.', 'One escrow per step of your project.'],
     ['Approve a step, the trade is paid.', 'Reactive sees your approval and pays automatically.'],
     ['Missed deadline? The money comes back.', 'No reminder, no action from you.'],
   ]);
-  // Order on screen: eyebrow, title, sentence, steps, the two cards (the proof is the fact line of P1), actions.
-  const order = ["t('home.hero.eyebrow')", "t('home.hero.title')", "t('home.hero.sentence')", 'HERO_STEPS.map', 'card.facts.map', 'home-hero-actions'];
+  // Order on screen: eyebrow, title, steps, the two cards (the proof is the fact line of P1), card buttons.
+  const order = ["t('home.hero.eyebrow')", "t('home.hero.title')", 'HERO_STEPS.map', 'card.facts.map', 'home-hero-card-actions'];
   const at = order.map((s) => CODE.indexOf(s));
   assert.ok(at.every((i) => i > 0), 'every part rendered');
   for (let i = 1; i < at.length; i += 1) assert.ok(at[i] > at[i - 1], order[i]);
@@ -60,20 +61,22 @@ test('proof line and "See the proofs" (Real run of P1) only when P1 has a testne
   assert.match(CODE, /card\.facts\.map\(/);
 });
 
-test('actions: one primary button to the pool project, "Try it with your wallet" and "Or plan your own project"', () => {
+test('actions: card buttons (one primary, Replay in 3D), "Try with your wallet" on P1, no "Or plan your own project"', () => {
   const links = homeHeroLinks(CONFIG);
-  assert.equal(t(links.primary.labelKey), 'Watch the pool project');
-  assert.deepEqual({ ...parseRoute(links.primary.href) }, { screen: 'plan', id: 'P1' });
-  assert.equal(t(links.secondary.labelKey), 'Try it with your wallet');
-  assert.deepEqual({ ...parseRoute(links.secondary.href) }, { screen: 'planNew', preset: 'P1' }, 'form pre-filled with the pool');
-  assert.equal(t(links.planOwn.labelKey), 'Or plan your own project');
-  assert.equal(links.planOwn.href, '#/plan/new');
-  assert.equal((CODE.match(/<button\b/g) ?? []).length, 1, 'one button');
-  assert.equal((CODE.match(/className="primary/g) ?? []).length, 1, 'one primary action');
-  assert.match(CODE, /onClick=\{onWatch\}>\{t\(links\.primary\.labelKey\)\}/);
-  assert.match(CODE, /href=\{links\.secondary\.href\}/);
-  assert.match(CODE, /href=\{links\.planOwn\.href\}/);
-  assert.doesNotMatch(CODE, /home\.hero\.testWallet/, '"Test with your wallet" replaced in the hero');
+  assert.equal('primary' in links, false, '"Watch the pool project" replaced by the card buttons (17/11)');
+  assert.equal('secondary' in links, false);
+  assert.equal('planOwn' in links, false, '"Try with your wallet" opens the same form, pre-filled (17/11)');
+  assert.equal(COPY['home.hero.planOwnLink'], undefined);
+  const [p1, p4] = heroCards(CONFIG);
+  for (const card of [p1, p4]) assert.deepEqual(card.links.filter((l) => l.primary).map((l) => l.label), ['Replay in 3D']);
+  const wallet = p1.links.find((l) => l.key === 'wallet');
+  assert.equal(wallet.label, 'Try with your wallet');
+  assert.deepEqual({ ...parseRoute(wallet.href) }, { screen: 'planNew', preset: 'P1' }, 'form pre-filled with the pool');
+  assert.equal(p4.links.find((l) => l.key === 'wallet'), undefined, 'P4 is not played with your wallet yet');
+  assert.equal((CODE.match(/<button\b/g) ?? []).length, 0, 'links only, no button element');
+  assert.match(CODE, /l\.primary \? ' is-primary' : ''/);
+  assert.doesNotMatch(CODE, /planOwn|home-hero-own/);
+  assert.doesNotMatch(CODE, /home\.hero\.testWallet|onWatch/);
   // Readable at 1280×720 and on a phone: dedicated rules, and the phone query of plan.css.
   const css = read('apps', 'web', 'src', 'plan.css');
   assert.match(css, /\.home-hero-steps \{/);

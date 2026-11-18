@@ -1,26 +1,24 @@
 import { memo, useMemo } from 'react';
 import Icon from './Icon.jsx';
 import { t } from '../copy/en.js';
-import { HERO_STEPS, heroCards, homeHeroLinks } from '../logic/hero-routes.js';
+import { HERO_CARD_LINK_CLASS, HERO_STEPS, heroCards, heroTitleParts } from '../logic/hero-routes.js';
 import '../launchpad.css';
 import { planById, MAIN_PLAN_ID } from '../logic/scenarios.js';
 import '../plan.css';
 
 /**
  * Home hero: what it does and that it works, without figures (the amounts live on the pool project's screen).
- * Eyebrow, title, one sentence, three illustrated steps aligned on the animation (lock once, approve → paid, missed
+ * Eyebrow, title (no sentence: the steps say it), three illustrated steps aligned on the animation (lock once, approve → paid, missed
  * deadline → back), then two cards side by side (stacked on phones), one template for both (logic/hero-routes.js
- * heroCards): title, optional badge, text, fact line, links with one class. 'I pay each trade when its step is done': fact line
- * 'Tested for real…' (only when P1 has a testnet association in config/live-scenarios.json), links 'Plan it', 'See it
- * in 3D' (pool-3d.html?scenario=P1&view=3d) and 'See the proofs' (Real run of P1); 'I buy the kit and hire the trades'
- * (P4, 'Simulated') with 'Plan it' and 'See it in 3D' (pool-3d.html?scenario=P4…). The Budget schema shows each trade
- * under its step name (plan.css, measured by logic/budget-labels.js). Then one primary button 'Watch the pool project', a secondary
- * 'Try it with your wallet' (the form pre-filled with the pool plan) and a discreet 'Or plan your own project'.
+ * heroCards): title, optional badge, text, fact lines, then the same buttons in the same order: 'The plan',
+ * 'Replay in 3D' (the one primary), 'On-chain proofs' (the recorded run, only once tested on testnet) and, on 'I pay
+ * each trade when its step is done' only, 'Try with your wallet'. The Budget schema shows each trade under its step
+ * name (plan.css, measured by logic/budget-labels.js). No 'Or plan your own project' link: 'Try with your wallet'
+ * opens the same form, pre-filled, where steps can be removed or added (the empty form stays at #/plan/new).
  * The animation runs in CSS on transform and opacity, stopped under prefers-reduced-motion (plan.css).
  */
-function HomeHero({ liveScenarios, onWatch }) {
+function HomeHero({ liveScenarios }) {
   const plan = planById(MAIN_PLAN_ID);
-  const links = useMemo(() => homeHeroLinks(liveScenarios), [liveScenarios]);
   const cards = useMemo(() => heroCards(liveScenarios), [liveScenarios]);
   return (
     <section className="home-hero" aria-labelledby="home-hero-title">
@@ -28,8 +26,7 @@ function HomeHero({ liveScenarios, onWatch }) {
         <div className="home-hero-top">
         <div className="home-hero-head">
         <p className="lp-eyebrow">{t('home.hero.eyebrow')}</p>
-        <h1 id="home-hero-title" className="home-hero-title">{t('home.hero.title')}</h1>
-        <p className="home-hero-lead">{t('home.hero.sentence')}</p>
+        <h1 id="home-hero-title" className="home-hero-title">{heroTitleParts(t('home.hero.title')).map((p, i) => (p.accent ? <span key={i} className={`is-${p.accent}`}>{p.text}</span> : p.text))}</h1>
         </div>
         <ol className="home-hero-steps" aria-label={t('home.hero.steps.aria')}>
           {HERO_STEPS.map((s, i) => (
@@ -52,25 +49,16 @@ function HomeHero({ liveScenarios, onWatch }) {
                 {card.badge && <span className="home-hero-card-badge">{card.badge}</span>}
               </h2>
               <p className="home-hero-card-mode">{card.text}</p>
-              {card.facts.map((fact) => (
+              {card.facts.map((fact, i) => (
                 <p key={fact} className="home-hero-card-facts">
-                  {card.live && <span className="lp-live-dot" aria-hidden="true" />}{card.live && ' '}{fact}
+                  {card.live && i === 0 && <span className="lp-live-dot" aria-hidden="true" />}{card.live && i === 0 && ' '}{fact}
                 </p>
               ))}
-              {card.id === 'P1' && (
-                <div className="home-hero-actions">
-                  <button type="button" className="primary home-hero-watch" onClick={onWatch}>{t(links.primary.labelKey)}</button>
-                  <a className="ghost home-hero-wallet" href={links.secondary.href}>{t(links.secondary.labelKey)}</a>
-                </div>
-              )}
-              <p className="home-hero-card-links">
-                {card.links.map((l, i) => (
-                  <span key={l.key}>
-                    {i > 0 && ' · '}
-                    <a className={l.className} href={l.href}>{l.label}</a>
-                  </span>
+              <div className="home-hero-card-actions">
+                {card.links.map((l) => (
+                  <a key={l.key} className={`${HERO_CARD_LINK_CLASS}${l.primary ? ' is-primary' : ''}`} href={l.href}>{l.label}</a>
                 ))}
-              </p>
+              </div>
             </article>
           ))}
         </div>
@@ -89,7 +77,6 @@ function HomeHero({ liveScenarios, onWatch }) {
           </ol>
         </div>
         </div>
-        <a className="home-hero-own" href={links.planOwn.href}>{t(links.planOwn.labelKey)}</a>
       </div>
     </section>
   );

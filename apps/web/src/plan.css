@@ -12,10 +12,9 @@
   max-width: 1200px;
   margin: 0 auto;
 }
-.home-hero-title { font-size: 32px; line-height: 1.15; margin: var(--oe-space-2) 0; color: var(--oe-text); }
-.home-hero-lead { color: var(--oe-text-muted); font-size: var(--oe-fs-lg); line-height: 1.5; margin: 0 0 var(--oe-space-4); }
-.home-hero-actions { display: flex; flex-wrap: wrap; gap: var(--oe-space-3); }
-.home-hero-actions button { min-height: 44px; padding: 0 var(--oe-space-5); font-size: var(--oe-fs-lg); }
+.home-hero-title { font-size: 32px; line-height: 1.15; margin: var(--oe-space-2) 0; color: var(--oe-text); text-transform: uppercase; letter-spacing: 0.01em; }
+.home-hero-title .is-step { color: var(--oe-accent); }
+.home-hero-title .is-second { color: var(--oe-state-released); }
 .home-hero-stats { margin-top: var(--oe-space-5); }
 
 .home-anim {
@@ -55,6 +54,10 @@
   line-height: 1.3;
   color: var(--oe-text);
 }
+/* Budget tree: one trunk from the vault, one branch to each step. */
+.home-anim-steps { position: relative; padding-left: var(--oe-space-4); }
+.home-anim-steps::before { content: ''; position: absolute; left: 0; top: 18px; bottom: 18px; border-left: 2px solid var(--oe-border); }
+.home-anim-step::before { content: ''; position: absolute; left: calc(-1 * var(--oe-space-4)); top: 50%; width: var(--oe-space-4); border-top: 2px solid var(--oe-border); }
 .home-anim-coin { grid-area: coin; }
 .home-anim-label { grid-area: label; min-width: 0; overflow-wrap: anywhere; }
 .home-anim-trade { grid-area: trade; min-width: 0; overflow-wrap: anywhere; color: var(--oe-state-released); font-weight: 600; }
@@ -87,11 +90,11 @@
 }
 
 /* ---------- Home: 'What if…?' and 'Under the hood' ---------- */
-.what-if-title, .hood-title { font-size: var(--oe-fs-xl); color: var(--oe-text); margin: 0; }
-.what-if-lead, .hood-lead { color: var(--oe-text-muted); margin: var(--oe-space-1) 0 var(--oe-space-4); }
+.what-if-title { font-size: var(--oe-fs-xl); color: var(--oe-text); margin: 0; }
+.what-if-lead { color: var(--oe-text-muted); margin: var(--oe-space-1) 0 var(--oe-space-4); }
 /* Title and lead side by side in the section head: same baseline, no stray margin. */
-.lp-catalog-head:has(> .what-if-title), .lp-catalog-head:has(> .hood-title) { align-items: baseline; margin-bottom: var(--oe-space-4); }
-.lp-catalog-head > .what-if-lead, .lp-catalog-head > .hood-lead { margin: 0; }
+.lp-catalog-head:has(> .what-if-title) { align-items: baseline; margin-bottom: var(--oe-space-4); }
+.lp-catalog-head > .what-if-lead { margin: 0; }
 .what-if-item { list-style: none; position: relative; }
 .what-if-card { list-style: none; margin: 0; padding: 0; }
 .what-if-sim {
@@ -119,6 +122,8 @@
 .plan-lead { margin: 0; color: var(--oe-text-muted); max-width: 70ch; line-height: 1.5; }
 .plan-body { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: var(--oe-space-4); align-items: start; }
 .plan-main { display: grid; gap: var(--oe-space-4); min-width: 0; }
+/* A level panel takes the whole width of the column (.panel of styles.css places itself in the "steps" area of the scenario page). */
+.plan-main > .plan-level { grid-area: auto; }
 
 .plan-vault {
   display: grid;
@@ -223,7 +228,7 @@
 .builder { max-width: 1180px; gap: var(--oe-space-3); padding-top: var(--oe-space-3); }
 .builder .plan-lead { font-size: var(--oe-fs-md); }
 .builder-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--oe-space-3); }
-.builder-field { display: flex; flex-direction: column; gap: var(--oe-space-1); margin: 0; min-width: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
+.builder-field { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--oe-space-1); margin: 0; min-width: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
 .builder-field input {
   min-height: 36px;
   font: inherit;
@@ -243,13 +248,13 @@
   display: grid;
   grid-template-columns: 56px minmax(0, 1.3fr) 110px 120px minmax(0, 1.6fr) auto;
   gap: var(--oe-space-2);
-  align-items: start;
+  align-items: end;
   border: 1px solid var(--oe-border);
   border-radius: var(--oe-radius-md);
   background: var(--oe-surface);
   padding: var(--oe-space-2) var(--oe-space-3);
 }
-.builder-step-n { margin: 0; padding-top: var(--oe-space-4); font-weight: 600; color: var(--oe-text); font-size: var(--oe-fs-md); }
+.builder-step-n { margin: 0; align-self: center; font-weight: 600; color: var(--oe-text); font-size: var(--oe-fs-md); }
 .builder-step > .builder-error { grid-column: 2 / -1; }
 .builder-error { margin: var(--oe-space-1) 0 0; color: var(--oe-danger); font-size: var(--oe-fs-sm); }
 .builder-foot { display: flex; flex-wrap: wrap; gap: var(--oe-space-3); align-items: center; }
@@ -282,7 +287,6 @@
 .plan-levels { display: flex; flex-wrap: wrap; gap: var(--oe-space-2); }
 .plan-level-tab { min-height: 40px; }
 .plan-level-tab.is-on { border-color: var(--oe-accent); color: var(--oe-text); }
-.home-hero-wallet { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--oe-space-5); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-md); color: var(--oe-text); text-decoration: none; }
 .plan-level { padding: var(--oe-space-3) var(--oe-space-4); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: var(--oe-surface); }
 .plan-level-title { margin: 0 0 var(--oe-space-2); font-size: var(--oe-fs-lg); color: var(--oe-text); }
 .plan-level-cols, .plan-level-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--oe-space-2); align-items: center; }
@@ -304,6 +308,11 @@
 .plan-range { flex: 1; min-height: 44px; accent-color: var(--oe-accent); }
 
 .plan-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--oe-space-3); }
+/* P4: nine escrows and streams, three per row. */
+.plan-cards.is-p4 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.p4-outcome { color: var(--oe-tone, var(--oe-text)); font-weight: 600; }
+.p4-outcome.tone-released { --oe-tone: var(--oe-state-released); }
+.p4-outcome.tone-refunded { --oe-tone: var(--oe-state-refunded); }
 .plan-card {
   --oe-tone: var(--oe-border);
   display: grid;
@@ -371,9 +380,6 @@
 /* The budget animation first, then the two scenario cards. */
 .home-hero-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--oe-space-3); align-items: stretch; margin: var(--oe-space-5) 0 var(--oe-space-4); }
 .home-hero-row .home-hero-cards { margin: 0; }
-/* Actions of the P1 card (watch the replay, play it with your wallet), above its links. */
-.home-hero-card .home-hero-actions { gap: var(--oe-space-2); margin-top: var(--oe-space-2); }
-.home-hero-card .home-hero-actions button, .home-hero-card .home-hero-actions a { min-height: 40px; padding: 0 var(--oe-space-3); font-size: var(--oe-fs-md); }
 .home-hero-row .home-anim { order: -1; grid-template-columns: 72px minmax(0, 1fr); gap: var(--oe-space-3); padding: var(--oe-space-3); }
 .home-hero-row .home-anim-vault { height: 100%; min-height: 120px; }
 .home-hero-row .home-anim-step { padding: 6px var(--oe-space-2); font-size: var(--oe-fs-sm); }
@@ -391,8 +397,6 @@
 .home-hero-proof { margin: 0 0 var(--oe-space-3); color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
 .home-hero-proof-link { color: var(--oe-accent); font-weight: 600; }
 /* "Or plan your own project": a full button (same look as "Try it with your wallet"), not a footnote. */
-.home-hero-own { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--oe-space-5); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-md); color: var(--oe-text); font-size: var(--oe-fs-md); text-decoration: none; }
-.home-hero-own:hover, .home-hero-own:focus-visible { border-color: var(--oe-accent, var(--oe-text-muted)); background: var(--oe-surface-2); }
 
 /* ---------- 390 px ---------- */
 @media (max-width: 760px) {
@@ -406,7 +410,7 @@
   .plan-body { grid-template-columns: minmax(0, 1fr); }
   .plan-vault { position: static; grid-template-columns: 64px minmax(0, 1fr); align-items: center; }
   .plan-vault-box { height: 72px; grid-row: span 3; }
-  .plan-cards { grid-template-columns: minmax(0, 1fr); }
+  .plan-cards, .plan-cards.is-p4 { grid-template-columns: minmax(0, 1fr); }
   .plan-summary-list { grid-template-columns: minmax(0, 1fr); }
   .builder-head, .builder-step, .plan-level-cols, .plan-level-row { grid-template-columns: minmax(0, 1fr); }
   .builder-step-n { padding-top: 0; }

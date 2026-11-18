@@ -20,17 +20,20 @@ function useMobile() {
   return mobile;
 }
 
-/** Detail panel of the selected scenario: title and story, the animated loop, then the actions, each once. */
+/** Detail panel of the selected scenario: title and story, then the actions, each once (label and one-line hint). */
 function WhatIfPanel({ panel, accordion }) {
   return (
     <aside className={`what-if-panel${accordion ? ' is-accordion' : ''}`} aria-label={t('whatIf.panel.aria')} data-panel={panel.id}>
       <h3 className="what-if-panel-title"><span className="what-if-row-id">{panel.id}</span> {panel.title}</h3>
       <p className="what-if-panel-story">{panel.story}</p>
-      <HeroLoop scenarioId={panel.loop} name={panel.title} outcome={panel.outcome} />
       <div className="what-if-actions">
         {panel.actions.map((a) => (
           <a key={a.kind} className={`what-if-action is-${a.kind}${a.kind === 'wallet' ? ' primary' : a.kind === 'sim' ? ' ghost' : ''}`} href={a.href}>
-            {a.label}
+            <span className="what-if-action-text">
+              <span className="what-if-action-label">{a.label}</span>
+              <span className="what-if-action-hint">{a.hint}</span>
+            </span>
+            <span className="what-if-action-arrow" aria-hidden="true">→</span>
           </a>
         ))}
       </div>
@@ -40,9 +43,9 @@ function WhatIfPanel({ panel, accordion }) {
 
 /**
  * 'What if…?' under the pool hero: on the left, the scenarios grouped as 'Your money is safe', 'It keeps running' and
- * 'Single job' in compact rows (id, title, outcome on one line); a click selects and highlights a row. On the right, a
- * panel that stays in view while the page scrolls (sticky): the selected scenario's title and story, its animated loop
- * (HeroLoop) and the actions once: 'Test with your wallet', 'See our run with proofs', 'Simulation'. Keyboard: ↑ ↓
+ * 'Single job' in compact rows (id, title, outcome on one line); a click selects and highlights a row. Right under the
+ * title, the selected scenario's animated loop (HeroLoop) in a band that stays at the top while the page scrolls. On the
+ * right, a panel that stays in view too (sticky): the selected scenario's title and story and the actions once: 'Test with your wallet', 'See our run with proofs', 'Simulation'. Keyboard: ↑ ↓
  * choose a scenario, Enter opens it. Phone: the panel opens under the clicked row (accordion).
  * A scenario without testnet association carries 'Simulated'. focusId: the scenario the visitor comes back from.
  */
@@ -72,6 +75,13 @@ function WhatIfSection({ liveScenarios, onOpen, onSelect, selectedId = null, foc
         <h2 id="what-if-title" className="what-if-title">{t('whatIf.title')}</h2>
         <p className="what-if-lead">{t('whatIf.lead')}</p>
       </div>
+      {/* The animated architecture of the selected scenario, right under the title: it stays at the top of the screen
+          while the list scrolls (sticky), so on a phone the scenarios pass under it. */}
+      {panel && (
+        <div className="what-if-dock">
+          <HeroLoop scenarioId={panel.loop} name={panel.title} outcome={panel.outcome} />
+        </div>
+      )}
       <div className="what-if-layout">
         <div className="what-if-list" role="listbox" aria-label={t('whatIf.list.aria')} aria-activedescendant={selected ? `what-if-row-${selected}` : undefined} onKeyDown={onKey}>
           {model.groups.map((g) => (

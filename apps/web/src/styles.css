@@ -23,7 +23,7 @@
 
 :root {
   /* Backgrounds and text */
-  --oe-bg: #0b1020;
+  --oe-bg: #080c1a;
   --oe-surface: #131a2e;
   --oe-surface-2: #1c2541;
   --oe-border: #2c3a5e;
@@ -33,10 +33,15 @@
   --oe-accent: #b197fc;
   --oe-accent-contrast: #140b2e;
   --oe-accent-glow: rgba(177, 151, 252, 0.45);
+  /* Call to action (one per screen area): violet gradient, white text (contrast 5.7:1 at its lightest), soft halo */
+  --oe-primary-bg: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%);
+  --oe-primary-text: #ffffff;
+  --oe-primary-halo: 0 0 18px rgba(124, 58, 237, 0.45);
   /* Escrow states (+ FallbackClaimed fallback); text laid on a state colour */
   --oe-state-locked: #f5b942;
   --oe-state-verified: #6ea8ff;
   --oe-state-released: #3ddc97;
+  --oe-state-released-soft: rgba(61, 220, 151, 0.08);
   --oe-state-refunded: #ff8a65;
   --oe-state-fallback: #f472b6;
   --oe-on-state: #0b1020;
@@ -56,8 +61,8 @@
   --oe-space-6: 32px;
   /* Radii */
   --oe-radius-sm: 3px;
-  --oe-radius-md: 4px;
-  --oe-radius-lg: 6px;
+  --oe-radius-md: 6px;
+  --oe-radius-lg: 10px;
   --oe-radius-pill: 999px;
   /* Type: bundled faces (Inter, JetBrains Mono), then the system stacks as fallback. Mono carries every
      on-chain value (addresses, hashes, amounts, events) and the UI labels; Inter carries the sentences. */
@@ -172,11 +177,11 @@ button {
 button:hover:not(:disabled) { transform: translateY(-1px); }
 button:active:not(:disabled) { transform: translateY(0); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
-button.primary { border-color: var(--oe-accent); font-weight: 600; }
+button.primary { background: var(--oe-primary-bg); border-color: transparent; color: var(--oe-primary-text); box-shadow: var(--oe-primary-halo); font-weight: 600; }
 button.cta {
-  background: var(--oe-accent);
-  color: var(--oe-accent-contrast);
-  border-color: var(--oe-accent);
+  background: var(--oe-primary-bg);
+  color: var(--oe-primary-text);
+  border-color: transparent;
   font-weight: 700;
   padding: 8px 18px;
   box-shadow: 0 0 0 4px var(--oe-accent-glow);
@@ -973,4 +978,28 @@ button.notify-toggle { cursor: pointer; }
    tablet gets a middle scale between the desktop and the phone. A desktop window keeps the dense scale. */
 @media (pointer: coarse) and (min-width: 481px) {
   :root { --oe-fs-xs: 12px; --oe-fs-sm: 13px; --oe-fs-md: 14px; --oe-fs-lg: 16px; --oe-fs-xl: 20px; }
+}
+
+/* ---------- 'Audit this run' (RunAudit.jsx): button, then a modal with who's who and the chain of proofs per step ---------- */
+.run-audit-open { display: inline-flex; align-items: center; gap: 6px; min-height: var(--oe-target); padding: 0 var(--oe-space-3); border: 1px solid var(--oe-accent); border-radius: var(--oe-radius-md); background: transparent; color: var(--oe-text); font-weight: 600; cursor: pointer; }
+.run-audit-open:hover { transform: translateY(-1px); }
+.help-dialog.run-audit { width: min(820px, calc(100vw - 32px)); }
+.run-audit-bar { margin: var(--oe-space-2) 0; }
+.run-audit h3 { margin: var(--oe-space-4) 0 var(--oe-space-2); font-size: var(--oe-fs-lg); }
+.run-audit-lead { margin: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-lg); line-height: 1.45; }
+.run-audit-who, .run-audit-steps { list-style: none; margin: 0; padding: 0; }
+.run-audit-who li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--oe-space-2); margin: 4px 0; font-size: var(--oe-fs-lg); }
+.run-audit-who-label { min-width: 240px; font-weight: 600; }
+.run-audit-who code { font-size: var(--oe-fs-md); word-break: break-all; }
+.run-audit-step { margin: var(--oe-space-2) 0; padding: var(--oe-space-2) var(--oe-space-3); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-md); background: var(--oe-surface); }
+.run-audit-step-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--oe-space-2); font-size: var(--oe-fs-lg); }
+.run-audit-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--oe-state-released); flex: none; }
+.run-audit-step.is-refunded .run-audit-dot, .run-audit-step.is-stopped .run-audit-dot { background: var(--oe-state-refunded); }
+.run-audit-step.is-locked .run-audit-dot { background: var(--oe-text-muted); }
+.run-audit-chain { margin: var(--oe-space-1) 0; padding-left: var(--oe-space-5); font-size: var(--oe-fs-lg); }
+.run-audit-result, .run-audit-checks, .run-audit-buys { color: var(--oe-text-muted); font-size: var(--oe-fs-lg); line-height: 1.45; }
+.run-audit-result { margin: 0; }
+@media (max-width: 760px) {
+  .help-dialog.run-audit { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; margin: 0; border-radius: 0; }
+  .run-audit-who-label { min-width: 0; width: 100%; }
 }

@@ -389,14 +389,15 @@ contract ResyncAttacksTest is ResyncHarness {
     ///         is bounded per open escrow (like the registration itself), and no longer proportional to time.
     function test_Defense_GasDrain_SybilEscrowsBounded() public {
         address sybil = makeAddr("resync-sybil");
-        _fund(sybil, 100);
+        uint256 unit = escrow.MIN_LOCK_AMOUNT_FLOOR(); // B13 (M7): the smallest escrow lock() still accepts
+        _fund(sybil, 100 * unit);
         uint256 n = 20;
         uint256 periods = 6;
         uint256[] memory ids = new uint256[](n);
         for (uint256 i; i < n; ++i) {
             vm.recordLogs();
             vm.prank(sybil);
-            ids[i] = escrow.lock(sybil, 1, sybil, uint64(block.timestamp + 365 days));
+            ids[i] = escrow.lock(sybil, unit, sybil, uint64(block.timestamp + 365 days));
             _forward(vm.getRecordedLogs());
         }
         (uint256 bal0, uint256 debt0,) = escrow.gasStatus();
@@ -1136,7 +1137,7 @@ contract ResyncHandler is ResyncHarness {
 
     function lock(uint256 daoSeed, uint256 amount, uint256 duration) external {
         if (ids.length >= MAX_IDS) return;
-        amount = bound(amount, 1, 50_000e6);
+        amount = bound(amount, escrow.minLockAmount(), 50_000e6); // B13 (M7): read the lock minimum, never hard-code it
         duration = bound(duration, 1 hours, 10 days);
         uint256 id = _lockAs(daos[daoSeed % 2], ben, amount, uint64(block.timestamp + duration), true);
         ids.push(id);

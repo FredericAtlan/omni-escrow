@@ -1,11 +1,13 @@
 // 3D scene of the pool project: renderer, sky and light, garden, house, budget vault and its 20 gold ingots, stage
 // signposts, characters, vehicles (excavator, truck), the pool site and the wind. Procedural: every object is built in
-// code, no external asset. Rendering functions of the validated design prototype (docs/design/pool-3d-prototype.html),
+// code, except the realistic people (people.js, apps/web/assets/people). Rendering functions of the validated design prototype (docs/design/pool-3d-prototype.html),
 // moved here as they are; only the data source changed (run-data.js instead of values written in the page).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { danceFrame, stopDance } from './dance.js';
+import { loadPeople, modelFor, PARTY_PEOPLE, rigPerson, SITE_PEOPLE, syncRig } from './people.js';
 
 /**
  * Builds the scene in `container`.
@@ -36,18 +38,50 @@ export function createScene({ container, mobile, speed, steps, titleOf, signRang
     t.repeat.set(rx, ry); t.anisotropy = 4; return t;
   };
   const rnd = (a, b) => a + Math.random() * (b - a);
-  scene.background = tex(2, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#6fb7e3'); gr.addColorStop(.75, '#cfe9f2'); gr.addColorStop(1, '#eef6ef'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  // Sky: a gradient drawn on a canvas, redrawn by setDusk() (time of day, see below).
+  const skyCanvas = document.createElement('canvas'); skyCanvas.width = 128; skyCanvas.height = 256;
+  scene.background = new THREE.CanvasTexture(skyCanvas); scene.background.colorSpace = THREE.SRGBColorSpace;
   scene.fog = new THREE.Fog(0xdcefee, 38, 85);
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
   const HOME = { pos: V(15, 14, 19), target: V(0, 0, 0) };
   camera.position.copy(HOME.pos);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.maxPolarAngle = 1.35; controls.minDistance = 5; controls.maxDistance = 45;
-  scene.add(new THREE.HemisphereLight(0xdff1ff, 0x5d7f4a, 0.9));
+  const hemi = new THREE.HemisphereLight(0xdff1ff, 0x5d7f4a, 0.9); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.7); sun.position.set(12, 20, 9); sun.castShadow = true;
   sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -23, right: 23, top: 23, bottom: -23 });
   scene.add(sun);
+
+  // Time of day: setDusk(0) is the day, setDusk(1) the sunset (the sun goes down in the west, the sky turns orange
+  // and pink, the light warms up and dims). Sky, fog, sun and fill light blend between the two.
+  const C = (h) => new THREE.Color(h);
+  const DAY = { sky: ['#6fb7e3', '#9fd0ec', '#cfe9f2', '#eef6ef'], fog: C(0xdcefee), sun: C(0xfff1dc), hemiSky: C(0xdff1ff), hemiGround: C(0x5d7f4a) };
+  const DUSK = { sky: ['#1f2760', '#a4568a', '#f2844c', '#ffcf86'], fog: C(0xe9a07e), sun: C(0xff8a3d), hemiSky: C(0xffb08a), hemiGround: C(0x3c3a52) };
+  const SUN_DAY = V(12, 20, 9), SUN_DUSK = V(-24, 4, 4);
+  const mix = (a, b, k) => C(a).lerp(C(b), k).getStyle();
+  let dusk = -1;
+  function setDusk(k) {
+    k = Math.min(1, Math.max(0, k));
+    if (k === dusk) return; dusk = k;
+    const g = skyCanvas.getContext('2d'), w = skyCanvas.width, h = skyCanvas.height;
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    [0, .5, .75, 1].forEach((at, i) => gr.addColorStop(at, mix(DAY.sky[i], DUSK.sky[i], k)));
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    if (k > 0) { // the low sun glows on the horizon, on the west side
+      const glow = g.createRadialGradient(w * .2, h * .86, 0, w * .2, h * .86, h * .45);
+      glow.addColorStop(0, `rgba(255,214,140,${.9 * k})`); glow.addColorStop(1, 'rgba(255,214,140,0)');
+      g.fillStyle = glow; g.fillRect(0, 0, w, h);
+    }
+    scene.background.needsUpdate = true;
+    scene.fog.color.copy(DAY.fog).lerp(DUSK.fog, k);
+    sun.color.copy(DAY.sun).lerp(DUSK.sun, k); sun.intensity = lerp(2.7, 1.5, k);
+    sun.position.lerpVectors(SUN_DAY, SUN_DUSK, k);
+    hemi.color.copy(DAY.hemiSky).lerp(DUSK.hemiSky, k); hemi.groundColor.copy(DAY.hemiGround).lerp(DUSK.hemiGround, k);
+    hemi.intensity = lerp(.9, .6, k);
+    scene.environmentIntensity = lerp(.55, .35, k);
+    renderer.toneMappingExposure = lerp(1.05, .98, k);
+  }
 
   // ---------- materials and builders ----------
   const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .7, ...o });
@@ -239,8 +273,7 @@ export function createScene({ container, mobile, speed, steps, titleOf, signRang
     mesh(new THREE.TorusGeometry(1.05, .07, 8, 24, Math.PI), mat.white, arch, 0, 2.4, 0);
     for (let i = 0; i < 16; i++) { const t = i / 15 * Math.PI; mesh(new THREE.IcosahedronGeometry(.13, 0), M(i % 3 ? 0x3f7f3a : 0xe8506d, { flatShading: true }), arch, Math.cos(t) * 1.05 + rnd(-.08, .08), 2.4 + Math.sin(t) * 1.05, rnd(-.1, .1)); }
     for (const s of [-1, 1]) for (let i = 0; i < 5; i++) box(.08, .7, .04, mat.white, arch, s * (1.3 + i * .22), .35, 0); }
-  [[14.5, 8.7], [9.9, 5.1]].forEach(([x, z]) => { const g = new Group(); g.position.set(x, 0, z); scene.add(g);
-    cyl(.06, .08, 2.2, mat.dark, g, 0, 1.1, 0, 8); rbox(.26, .34, .26, .04, M(0xfff6d8, { emissive: 0xffe9a8, emissiveIntensity: .7 }), g, 0, 2.35, 0); mesh(new THREE.ConeGeometry(.24, .18, 4).rotateY(Math.PI / 4), mat.dark, g, 0, 2.6, 0); });
+  // No lamp posts: they stood in the way of the camera.
   { const mb = new Group(); mb.position.set(15.4, 0, 10.6); mb.rotation.y = -2.2; scene.add(mb);
     box(.1, 1.05, .1, mat.wood, mb, 0, .52, 0); rbox(.32, .32, .5, .12, M(0x2f6f9f, { roughness: .4 }), mb, 0, 1.18, 0); box(.03, .25, .06, M(0xd32f2f), mb, .18, 1.32, .12); }
   // Drifting clouds (they cast moving shadows) and a few birds circling.
@@ -295,12 +328,51 @@ export function createScene({ container, mobile, speed, steps, titleOf, signRang
   const setLamp = (g, c) => { g.lamp.material.color.set(c); g.lamp.material.emissive.set(c); g.lamp.material.emissiveIntensity = .9; };
 
   // ---------- characters: legs, arms, hands, face, hard hat, hi-vis vest ----------
-  function person({ shirt, vest = null, hat = 0xffd54f, hair = null, tool = null }) {
+  /**
+   * A figure. Workers wear a shirt (and a hi-vis vest), guests a shirt; longHair adds a ponytail. print: the white
+   * T-shirt with the names of the two chains (the party guests; the homeowner always has it).
+   */
+  // Realistic people (people.js): loaded before the first figure is made (await peopleReady); a figure whose model is
+  // not loaded (failed load, party guests before partyReady) keeps the simple figure. rigs: the rigged figures, synced to their limb pivots every frame.
+  let humans = null, made = 0;
+  const rigs = [];
+  const peopleReady = loadPeople(SITE_PEOPLE).then((m) => { humans = m; });
+  // The party's swimmers and guests load in the background once the site is up; poolParty awaits partyReady.
+  const partyReady = peopleReady.then(() => (humans ? loadPeople(PARTY_PEOPLE) : null)).then((m) => { if (m) Object.assign(humans, m); });
+  function rigged(o, g, kind) {
+    const rig = rigPerson(humans, kind, g, { print: o.tool === 'phone' || o.print === true }); // the homeowner, the party
+    const pivot = (at) => { const p = new Group(); p.position.copy(at); g.add(p); return p; };
+    const arm = pivot(rig.at.armR), armL = pivot(rig.at.armL), legL = pivot(rig.at.legL), legR = pivot(rig.at.legR);
+    if (o.vest && o.hat !== null) { // hard hat on the head bone
+      const h = M(o.hat ?? 0xffd54f, { roughness: .35 }), cap = new Group(); cap.position.set(0, .13, .005); rig.head.add(cap);
+      mesh(new THREE.SphereGeometry(.128, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), h, cap); cyl(.16, .16, .015, h, cap, 0, .005, .02, 20);
+    }
+    // Tools in the hand: the shoulder-to-hand distance of the models is about .44, the hand slightly forward.
+    // (held: put away while the figure dances, its elbows bent.)
+    const held = new Group(); arm.add(held);
+    if (o.tool === 'hammer') { box(.03, .03, .3, mat.wood, held, 0, -.45, .2); box(.06, .07, .13, mat.steel, held, 0, -.45, .36).rotation.x = Math.PI / 2; }
+    if (o.tool === 'phone') { rbox(.07, .14, .012, .015, M(0x1c1f24, { roughness: .3 }), held, 0, -.47, .16); box(.06, .12, .004, M(0x6fc3ff, { emissive: 0x6fc3ff, emissiveIntensity: .6 }), held, 0, -.47, .167); }
+    const p = { g, arm, armL, legL, legR, rig, held, energy: o.energy ?? .8, mode: 'idle', walking: false };
+    rigs.push(p);
+    return p;
+  }
+  /** Bones follow the limb pivots (people.js); figures removed from the scene leave the list. */
+  function syncPeople() {
+    for (let i = rigs.length - 1; i >= 0; i--) { const p = rigs[i]; if (!p.g.parent) { rigs.splice(i, 1); continue; } if (p.g.visible) syncRig(p); }
+  }
+  function person(o) {
+    const kind = humans ? modelFor(o, made++) : null;
+    if (!kind || !humans[kind]) return simplePerson(o);
     const g = new Group(); scene.add(g);
-    const skin = M(0xf1c7a3, { roughness: .6 }), cloth = M(shirt, { roughness: .8 }), trousers = M(0x34404a, { roughness: .9 });
-    const leg = x => { const p = new Group(); p.position.set(x, .78, 0); g.add(p); mesh(new THREE.CapsuleGeometry(.11, .48, 4, 10).translate(0, -.36, 0), trousers, p); rbox(.2, .12, .32, .04, mat.dark, p, 0, -.72, .05); return p; };
+    return rigged(o, g, kind);
+  }
+  function simplePerson({ shirt, vest = null, hat = 0xffd54f, hair = null, tool = null, longHair = false, skinTone = 0xf1c7a3, legs = 0x34404a }) {
+    const g = new Group(); scene.add(g);
+    const skin = M(skinTone, { roughness: .6 }), cloth = M(shirt, { roughness: .8 }), trousers = M(legs, { roughness: .9 });
+    const leg = x => { const p = new Group(); p.position.set(x, .78, 0); g.add(p); mesh(new THREE.CapsuleGeometry(.11, .48, 4, 10).translate(0, -.36, 0), trousers, p); rbox(.2, .12, .32, .02, mat.dark, p, 0, -.72, .05); return p; };
     const legL = leg(-.14), legR = leg(.14);
     mesh(new THREE.CapsuleGeometry(.27, .42, 4, 12), cloth, g, 0, 1.13, 0);
+    if (longHair) mesh(new THREE.CapsuleGeometry(.09, .32, 4, 8), M(hair ?? 0x4e342e, { roughness: .9 }), g, 0, 1.45, -.17);
     if (vest) { cyl(.295, .285, .5, M(vest, { roughness: .6 }), g, 0, 1.13, 0, 16); cyl(.3, .3, .05, mat.steel, g, 0, 1.02, 0, 16); cyl(.3, .3, .05, mat.steel, g, 0, 1.2, 0, 16);
       cyl(.29, .29, .07, M(0x5d4037, { roughness: .8 }), g, 0, .86, 0, 16); rbox(.14, .16, .08, .03, M(0x6d4c41), g, .2, .82, .2); rbox(.12, .14, .08, .03, M(0x6d4c41), g, -.22, .82, .17); }
     mesh(new THREE.SphereGeometry(.2, 18, 14), skin, g, 0, 1.62, 0);
@@ -398,9 +470,14 @@ export function createScene({ container, mobile, speed, steps, titleOf, signRang
   }
 
   // ---------- dynamic site (rebuilt on every replay) ----------
-  const linerTex = tex(256, 128, (g, w, h) => { g.fillStyle = '#c4e9f3'; g.fillRect(0, 0, w, h); g.strokeStyle = '#a2d6e6'; g.lineWidth = 2;
-    for (let x = 0; x <= w; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (let y = 0; y <= h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-    for (let x = 0; x < w; x += 8) { g.fillStyle = ['#1f6f9a', '#2b86b5', '#174f73'][(x / 8) % 3]; g.fillRect(x, 0, 8, 10); } }, 5, 1);
+  // Liner: a cheerful mosaic of turquoise and blue tiles on white grout, with a deep-blue frieze along the top.
+  const linerTex = tex(256, 128, (g, w, h) => {
+    const tiles = ['#3fc1d9', '#18a7d6', '#1fa3c9', '#00b8c8', '#27b5b0', '#2f8fe0'];
+    g.fillStyle = '#0f6f96'; g.fillRect(0, 0, w, h);
+    for (let y = 0, r = 0; y < h; y += 16, r++) for (let x = 0, c = 0; x < w; x += 16, c++) {
+      g.fillStyle = y < 16 ? ['#0d4f8b', '#1667b0', '#f2b134'][c % 3] : tiles[(c * 7 + r * 13 + ((c * r) % 5)) % tiles.length];
+      g.fillRect(x + 1.5, y + 1.5, 13, 13);
+    } }, 5, 1);
   const concreteTex = tex(128, 128, (g, w, h) => { g.fillStyle = '#bcc0c1'; g.fillRect(0, 0, w, h); for (let i = 0; i < 1500; i++) { g.fillStyle = Math.random() < .5 ? '#a9adae' : '#cfd3d4'; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }, 3, 2);
   const rippleTex = tex(256, 256, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2;
     for (let i = 0; i < 26; i++) { g.beginPath(); const y = Math.random() * h, x = Math.random() * w; g.moveTo(x - 40, y); g.bezierCurveTo(x - 15, y - 12, x + 15, y + 12, x + 40, y); g.stroke(); } }, 2, 1.2);
@@ -437,13 +514,13 @@ export function createScene({ container, mobile, speed, steps, titleOf, signRang
     S.setDepth(0.001);
     S.slab = box(PW - .1, .12, PD - .1, M(0xffffff, { map: concreteTex }), root, 0, -DEPTH + .06, 0); S.slab.scale.x = .001; S.slab.visible = false;
     S.shell = box(PW - .1, 1, PD - .1, M(0xffffff, { map: concreteTex, side: THREE.BackSide }), root, 0, -DEPTH, 0); S.shell.visible = false; S.shell.castShadow = false;
-    S.liner = box(PW - .2, DEPTH - .02, PD - .2, M(0xffffff, { map: linerTex, side: THREE.BackSide, roughness: .4 }), root, 0, -DEPTH / 2, 0); S.liner.scale.x = .001; S.liner.visible = false; S.liner.castShadow = false;
+    S.liner = box(PW - .2, DEPTH - .02, PD - .2, M(0xffffff, { map: linerTex, side: THREE.BackSide, roughness: .8 }), root, 0, -DEPTH / 2, 0); S.liner.scale.x = .001; S.liner.visible = false; S.liner.castShadow = false;
     S.steps = new Group(); S.steps.visible = false; root.add(S.steps);
     const stepMat = M(0xf4fbfd, { roughness: .4 });
     [[1.2, .5], [.8, 1.0], [.4, 1.42]].forEach(([w, h]) => box(w, h, 1.5, stepMat, S.steps, PW / 2 - .1 - w / 2, -DEPTH + h / 2, PD / 2 - .95));
     S.poolLights = [-1.5, 1.5].map(x => { const l = cyl(.12, .12, .03, M(0xffffff, { emissive: 0xbfefff, emissiveIntensity: 0 }), root, x, -1.0, -PD / 2 + .12, 16); l.rotation.x = Math.PI / 2; l.visible = false; return l; });
-    S.water = box(PW - .3, 1, PD - .3, M(0x1f9bd1, { transparent: true, opacity: .74, roughness: .05, metalness: .1 }), root, 0, -DEPTH, 0); S.water.visible = false; S.water.castShadow = false;
-    S.waterTop = mesh(new THREE.PlaneGeometry(PW - .3, PD - .3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: rippleTex, transparent: true, opacity: .35, blending: THREE.AdditiveBlending, depthWrite: false }), root, 0, 0, 0);
+    S.water = box(PW - .3, 1, PD - .3, M(0x3fd0e8, { transparent: true, opacity: .45, roughness: .05, metalness: .1 }), root, 0, -DEPTH, 0); S.water.visible = false; S.water.castShadow = false;
+    S.waterTop = mesh(new THREE.PlaneGeometry(PW - .3, PD - .3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: rippleTex, transparent: true, opacity: .2, blending: THREE.AdditiveBlending, depthWrite: false }), root, 0, 0, 0);
     S.waterTop.visible = false; S.waterTop.castShadow = false;
     // Stakes with orange tops and string lines (Deposit).
     S.stakes = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => { const s = new Group(); s.position.set(sx * (PW / 2 + .2), 0, sz * (PD / 2 + .2)); root.add(s);
@@ -474,9 +551,14 @@ export function createScene({ container, mobile, speed, steps, titleOf, signRang
     for (const x of [-.3, .3]) { cyl(.04, .04, 1.9, mat.steel, S.ladder, x, -.35, 0, 10); const top = mesh(new THREE.TorusGeometry(.18, .04, 8, 16, Math.PI), mat.steel, S.ladder, x, .6, -.18); top.rotation.y = Math.PI / 2; }
     for (const y of [-.9, -.5, -.1]) box(.6, .04, .08, mat.steel, S.ladder, 0, y, 0);
     S.props = new Group(); S.props.scale.setScalar(.001); root.add(S.props);
-    for (const x of [-1.6, 0]) { const l = new Group(); l.position.set(x, 0, -3.7); S.props.add(l);
-      box(.7, .05, 1.8, mat.white, l, 0, .32, 0); rbox(.62, .1, 1.3, .04, M(0x2b86b5), l, 0, .39, .2); const bk = rbox(.62, .1, .55, .04, M(0x2b86b5), l, 0, .55, -.65); bk.rotation.x = .7;
-      for (const [dx, dz] of [[-.3, -.8], [.3, -.8], [-.3, .8], [.3, .8]]) box(.05, .3, .05, mat.white, l, dx, .15, dz); }
+    const lounger = (parent, x, z, color = 0x2b86b5, rotY = 0) => { const l = new Group(); l.position.set(x, 0, z); l.rotation.y = rotY; parent.add(l);
+      box(.7, .05, 1.8, mat.white, l, 0, .32, 0); rbox(.62, .1, 1.3, .04, M(color), l, 0, .39, .2); const bk = rbox(.62, .1, .55, .04, M(color), l, 0, .55, -.65); bk.rotation.x = .7;
+      for (const [dx, dz] of [[-.3, -.8], [.3, -.8], [-.3, .8], [.3, .8]]) box(.05, .3, .05, mat.white, l, dx, .15, dz); };
+    for (const x of [-1.6, 0]) lounger(S.props, x, -3.7);
+    // More loungers along both short sides and the front, shown by the scenario that asks for them (P4).
+    S.moreLoungers = new Group(); S.moreLoungers.visible = false; S.props.add(S.moreLoungers);
+    [[-5.3, -1.2, 0xff7043, Math.PI / 2], [-5.3, 1.2, 0xfdd835, Math.PI / 2], [5.3, -1.6, 0xec407a, -Math.PI / 2], [5.3, 0.8, 0x26a69a, -Math.PI / 2],
+      [-3.2, -3.7, 0xff7043, 0], [3.4, -3.7, 0xfdd835, 0]].forEach(([x, z, c, r]) => lounger(S.moreLoungers, x, z, c, r));
     S.parasol = new Group(); S.parasol.position.set(1.6, 0, -3.9); S.props.add(S.parasol);
     cyl(.04, .04, 2.3, mat.white, S.parasol, 0, 1.15, 0, 8); cyl(.3, .35, .12, mat.concrete, S.parasol, 0, .06, 0, 12);
     const stripes = tex(256, 16, (g) => { for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#f57c00'; g.fillRect(i * 16, 0, 16, 16); } });
@@ -512,7 +594,7 @@ export function createScene({ container, mobile, speed, steps, titleOf, signRang
     S.builder = person({ shirt: 0x1e88e5, vest: 0xf9e04b, tool: 'hammer' }); S.builder.g.position.set(14, 0, 12);
     S.crew = person({ shirt: 0x546e7a, vest: 0xff7a1a, hat: 0xffffff }); S.crew.g.position.set(-20, 0, 2);
     S.installer = person({ shirt: 0x8e24aa, vest: 0xb2ff59, hat: 0xff5252 }); S.installer.g.position.set(17, 0, -9); face(S.installer, 0, 0);
-    S.owner = person({ shirt: 0x2e7d32, hat: null, hair: 0x4e342e, tool: 'phone' }); S.owner.g.position.set(-10, 0, -4.4); face(S.owner, 0, 0);
+    S.owner = person({ shirt: 0x2e7d32, hat: null, hair: 0x4e342e, tool: 'phone' }); S.owner.g.position.set(-10, 0, -3.7); face(S.owner, 0, 0); // in front of the porch step (z -4.9 to -4.3), never in it
     S.installer2 = person({ shirt: 0x00897b, vest: 0xffeb3b, hat: 0x00897b, tool: 'hammer' }); S.installer2.g.position.set(17.2, 0, 12.3); S.installer2.g.visible = false;
     S.people = [S.builder, S.crew, S.installer, S.owner, S.installer2];
     // Equipment fitted by the new heating installer: filter tank, pump, heat pump with a fan; two pipes to the pool.
@@ -535,6 +617,11 @@ export function createScene({ container, mobile, speed, steps, titleOf, signRang
     const from = { yaw: ex.turret.rotation.y, b: ex.boom.rotation.z, s: ex.stick.rotation.z, k: ex.bucket.rotation.z };
     return tween(ms, k => { const e = ease(k); const p = {}; for (const key in to) p[key] = lerp(from[key], to[key], e); setPose(ex, p); });
   }
+  // The party dance (dance.js): everyone on the beat set every frame by setBeat (the party music's clock when it
+  // plays, otherwise the same tempo on the page clock). dance(p) for a figure in 'dance' mode, stopDance(p) otherwise.
+  let beatNow = 0;
+  const setBeat = (b) => { beatNow = b; };
+  const dance = (p) => danceFrame(p, beatNow);
   const pop = (o, ms = 500, target = 1) => tween(ms, k => o.scale.setScalar(Math.max(.001, back(k) * target)));
   const dustMat = M(0xa1887f, { transparent: true, opacity: .8 });
   function dust(at, n = 10) {
@@ -542,10 +629,11 @@ export function createScene({ container, mobile, speed, steps, titleOf, signRang
   }
   const drive = (veh, x0, x1, ms, f = ease) => { veh.moving = true; return tween(ms, k => { const x = lerp(x0, x1, f(k)); const dx = x - veh.position.x; veh.position.x = x; veh.wheels?.forEach(w => w.rotation.z -= dx / .42); }).then(() => { veh.moving = false; }); };
 
+  setDusk(0);
   return {
     THREE, V, renderer, scene, camera, controls, HOME, tex, rnd, M, mat, mesh, box, rbox, cyl, label,
     ease, back, lerp, tweens, tween, wait, particles, spawn, stepParticles, windU, trees, clouds, birds, falling,
-    dropLeaf, streaks, puffs, puff, vaultPos, ingotGeo, posts, setLamp, person, walk, face, buildSite, setPose, pose,
-    pop, dust, drive, rippleTex, PW, PD, DEPTH, buildTruck, materials, sun, sign, wheel,
+    dropLeaf, streaks, puffs, puff, vaultPos, ingotGeo, posts, setLamp, person, peopleReady, partyReady, syncPeople, walk, face, dance, stopDance, setBeat, buildSite, setPose, pose,
+    pop, dust, drive, rippleTex, PW, PD, DEPTH, buildTruck, materials, sun, sign, wheel, setDusk,
   };
 }

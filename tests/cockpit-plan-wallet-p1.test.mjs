@@ -10,7 +10,7 @@ import {
 import { POOL_PRESET, POOL_SHORT_DEADLINE_MINUTES, presetById, presetToForm } from '../apps/web/src/logic/plan-preset.js';
 import { parseRoute, planNewRoute, PLAN_NEW, routeHash } from '../apps/web/src/logic/routes.js';
 import { COPY } from '../apps/web/src/copy/en.js';
-import { homeHeroLinks } from '../apps/web/src/logic/hero-routes.js';
+import { heroCards } from '../apps/web/src/logic/hero-routes.js';
 import { read } from './cockpit-scenario-helpers.mjs';
 
 const ESC = new ethers.utils.Interface(JSON.parse(read('packages', 'contracts', 'abi', 'DAOEscrow.json')));
@@ -109,10 +109,11 @@ test('"Your wallet" of P1 and "Test with your wallet" of the home page open the 
   assert.match(screen, /showWallet=\{Boolean\(onOpenWallet\)\}/);
   assert.match(screen, /next === 'wallet'[\s\S]{0,40}onOpenWallet\?\.\(plan\.id\)/);
   const hero = read('apps', 'web', 'src', 'components', 'HomeHero.jsx');
-  // The hero's secondary action, now 'Try it with your wallet', opens the same pre-filled form.
-  assert.match(hero, /href=\{links\.secondary\.href\}/);
-  assert.equal(homeHeroLinks({}).secondary.href, routeHash(planNewRoute('P1')));
-  assert.equal(COPY[homeHeroLinks({}).secondary.labelKey], 'Try it with your wallet');
+  // The P1 card's 'Try with your wallet' button opens the same pre-filled form.
+  assert.match(hero, /card\.links\.map\(/);
+  const wallet = heroCards({})[0].links.find((l) => l.key === 'wallet');
+  assert.equal(wallet.href, routeHash(planNewRoute('P1')));
+  assert.equal(COPY[wallet.labelKey], 'Try with your wallet');
   const builder = read('apps', 'web', 'src', 'components', 'PlanBuilder.jsx');
   assert.match(builder, /presetToForm\(/);
 });

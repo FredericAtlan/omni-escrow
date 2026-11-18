@@ -3558,6 +3558,18 @@
       "value": "0xc32d5b6c30b375a311b03e3a14a9657d695a261f378cdb6c2b3122a6b341c7d5",
       "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
       "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0xc32d5b6c30b375a311b03e3a14a9657d695a261f378cdb6c2b3122a6b341c7d5"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0x53e8a05e56ddff7dd91ad763a6a7e15d905deff44cb4aeaac2f57af9efd1dec7",
+      "reason": "public value: Ethereum Sepolia transaction (Reactive cron refund of an E4 escrow, dedicated stack), receipt verified on-chain (status 1)",
+      "source": "config/subgraph-snapshot.json (refundTxHash); https://sepolia.etherscan.io/tx/0x53e8a05e56ddff7dd91ad763a6a7e15d905deff44cb4aeaac2f57af9efd1dec7"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0x42361ac9b611ae7667c051234623216269d0923fecad36820d9d370d9cf72bd5",
+      "reason": "public value: Ethereum Sepolia transaction (Reactive cron refund of an E4 escrow, dedicated stack), receipt verified on-chain (status 1)",
+      "source": "config/subgraph-snapshot.json (refundTxHash); https://sepolia.etherscan.io/tx/0x42361ac9b611ae7667c051234623216269d0923fecad36820d9d370d9cf72bd5"
     }
   ]
 }

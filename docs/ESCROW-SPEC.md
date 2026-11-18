@@ -96,6 +96,7 @@ Conventions:
 **`lock(address,uint256,address,uint64)`** — frozen v1.
 - Caller: the DAO (EOA or multisig), recorded as owner.
 - Conditions: non-zero beneficiary (`ZeroBeneficiary`) different from the escrow itself (`InvalidBeneficiary`, resync review F4), amount > 0 (`ZeroAmount`), non-zero signer (`ZeroSigner`), `deadline > block.timestamp` (`DeadlineInPast`). The `transferFrom` must succeed (`TransferFailed`).
+- Anti-spam (B13, audit fix M7): `amount >= minLockAmount()` (`AmountBelowMinimum(uint256 amount, uint256 minimum)`; `InvalidAmount` is kept for `amount == 0`), and `deadline <= block.timestamp + MAX_LOCK_DURATION()` (365 days; `DeadlineTooFar(uint64 deadline, uint64 maxDeadline)`). Every escrow is a reaction billed to the reactive relay: these bounds stop dust escrows and deadlines that keep an entry watched for ever.
 - Transition: → LOCKED. The milestone is registered with the verifier.
 - Events: `FundsLocked(uint256,address,address,uint256)` and `EscrowTermsSet(uint256,address,uint64)`. Together they carry escrowId, dao, beneficiary, signer and deadline.
 
@@ -144,7 +145,7 @@ Conventions:
 
 **`extendDeadline(uint256,uint64)`**
 - Caller: the locking DAO only (`NotEscrowDAO`).
-- Conditions: LOCKED (`NotLocked`), `newDeadline > deadline` (`DeadlineNotExtended`) and `newDeadline > block.timestamp` (`DeadlineInPast`). An extension only moves the deadline later.
+- Conditions: LOCKED (`NotLocked`), `newDeadline > deadline` (`DeadlineNotExtended`) and `newDeadline > block.timestamp` (`DeadlineInPast`). An extension only moves the deadline later, and never beyond `block.timestamp + MAX_LOCK_DURATION()` (`DeadlineTooFar`, B13).
 - Event: `DeadlineExtended(uint256,uint64,uint64)`.
 
 **`resyncTerms(uint256)`** (v2)
@@ -229,6 +230,7 @@ Frozen v1 surface kept (status *confirmed*, frozen ABI `DAOEscrow.json`): `withd
 
 Implemented settings (owner, bounded):
 - `setFallbackDelay(uint64)` sets the fallback claim delay between `MIN_FALLBACK_DELAY()` (1 minute) and `MAX_FALLBACK_DELAY()` (30 days); initial value `DEFAULT_FALLBACK_DELAY()` (1 day). Event `FallbackDelaySet(uint64,uint64)`. For the demo: a few minutes.
+- `setMinLockAmount(uint256)` sets `minLockAmount()`, the smallest amount `lock` accepts, between the hard-coded bounds `MIN_LOCK_AMOUNT_FLOOR()` (1,000 base units, i.e. 0.001 test USDC with 6 decimals, read from `config/token.json`) and `MIN_LOCK_AMOUNT_CEILING()` (1,000,000 tokens); initial value = the floor, at or below every amount of the existing scenarios. Out of bounds: `MinLockAmountOutOfRange(uint256)`; non-owner: `NotOwner`. Event `MinLockAmountSet(uint256,uint256)` (old, new). Only later locks are affected. `MAX_LOCK_DURATION()` (365 days) is a constant (B13, audit fix M7).
 - `setGasAlertThreshold(uint256)` and `gasAlertThreshold()`: alert threshold of the ETH gas balance, read by `gasStatus()` (balance, debt reported by the proxy, threshold).
 
 No function of this interface touches the signer, the deadline, the beneficiary or the tokens of an escrow.

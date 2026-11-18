@@ -46,6 +46,12 @@ contract DAOEscrow is AbstractCallback {
     ///         is enough to re-register it after a missed event; the bound caps the reactions an escrow can bill to the
     ///         reactive contract, whatever the number of escrows opened by the same account.
     uint8 public constant MAX_RESYNCS = 3;
+    /// @notice Hard bounds of the owner-adjustable lock minimum (token base units; with the 6-decimal test token:
+    ///         0.001 and 1,000,000 tokens). Anti-spam (audit fix M7): each escrow is a reaction billed to the relay.
+    uint256 public constant MIN_LOCK_AMOUNT_FLOOR = 1_000;
+    uint256 public constant MIN_LOCK_AMOUNT_CEILING = 1_000_000e6;
+    /// @notice Longest time between now and a deadline accepted by lock / extendDeadline (audit fix M7).
+    uint64 public constant MAX_LOCK_DURATION = 365 days;
 
     struct EscrowRecord {
         address dao;
@@ -75,6 +81,8 @@ contract DAOEscrow is AbstractCallback {
     uint64 public fallbackDelay = DEFAULT_FALLBACK_DELAY;
     /// @notice Alert threshold for the gas ETH balance (0 = no alert).
     uint256 public gasAlertThreshold;
+    /// @notice Smallest amount lock() accepts; set by the owner within [MIN_LOCK_AMOUNT_FLOOR, MIN_LOCK_AMOUNT_CEILING].
+    uint256 public minLockAmount = MIN_LOCK_AMOUNT_FLOOR;
 
     event FundsLocked(uint256 indexed escrowId, address indexed dao, address indexed beneficiary, uint256 amount);
     event EscrowTermsSet(uint256 indexed escrowId, address indexed signer, uint64 deadline);
@@ -91,7 +99,15 @@ contract DAOEscrow is AbstractCallback {
     /// @notice Re-announcement of an open escrow's terms to the reactive contract (resyncTerms): status, current
     ///         deadline and proofHash (non-zero if VERIFIED). `by`: the party that requested it.
     event EscrowResynced(uint256 indexed escrowId, address indexed by, uint8 status, uint64 deadline, bytes32 proofHash);
+    /// @notice The owner changed the lock minimum.
+    event MinLockAmountSet(uint256 oldMin, uint256 newMin);
 
+    /// @notice setMinLockAmount outside [MIN_LOCK_AMOUNT_FLOOR, MIN_LOCK_AMOUNT_CEILING].
+    error MinLockAmountOutOfRange(uint256 newMin);
+    /// @notice lock with 0 < amount < minLockAmount.
+    error AmountBelowMinimum(uint256 amount, uint256 minimum);
+    /// @notice Deadline later than block.timestamp + MAX_LOCK_DURATION.
+    error DeadlineTooFar(uint64 deadline, uint64 maxDeadline);
     error InvalidEscrowStatus(uint256 escrowId);
     error NotOwner();
     error ZeroAddress();
@@ -163,8 +179,11 @@ contract DAOEscrow is AbstractCallback {
         // Resync review, F4: funds "released" to the escrow itself would remain stuck there.
         if (beneficiary == address(this)) revert InvalidBeneficiary();
         if (amount == 0) revert InvalidAmount();
+        uint256 minimum = minLockAmount;
+        if (amount < minimum) revert AmountBelowMinimum(amount, minimum);
         if (signer == address(0)) revert ZeroSigner();
         if (deadline <= block.timestamp) revert DeadlineInPast();
+        _checkNotTooFar(deadline);
         escrowId = ++escrowCount;
         _escrows[escrowId] = EscrowRecord({
             dao: msg.sender,
@@ -259,6 +278,7 @@ contract DAOEscrow is AbstractCallback {
         if (e.status != STATUS_LOCKED) revert NotLocked();
         if (newDeadline <= e.deadline) revert DeadlineNotExtended();
         if (newDeadline <= block.timestamp) revert DeadlineInPast();
+        _checkNotTooFar(newDeadline);
         uint64 old = e.deadline;
         e.deadline = newDeadline;
         emit DeadlineExtended(escrowId, old, newDeadline);
@@ -351,6 +371,14 @@ contract DAOEscrow is AbstractCallback {
         fallbackDelay = newDelay;
     }
 
+    /// @notice Sets the lock minimum (owner), between MIN_LOCK_AMOUNT_FLOOR and MIN_LOCK_AMOUNT_CEILING. Only affects
+    ///         later locks.
+    function setMinLockAmount(uint256 newMin) external onlyOwner {
+        if (newMin < MIN_LOCK_AMOUNT_FLOOR || newMin > MIN_LOCK_AMOUNT_CEILING) revert MinLockAmountOutOfRange(newMin);
+        emit MinLockAmountSet(minLockAmount, newMin);
+        minLockAmount = newMin;
+    }
+
     /// @notice Sets the alert threshold for the gas ETH balance (owner).
     function setGasAlertThreshold(uint256 newThreshold) external onlyOwner {
         emit GasAlertThresholdSet(gasAlertThreshold, newThreshold);
@@ -364,6 +392,12 @@ contract DAOEscrow is AbstractCallback {
         (bool ok,) = to.call{value: amount}("");
         if (!ok) revert NativeTransferFailed();
         emit GasWithdrawn(to, amount);
+    }
+
+    /// @dev Rejects a deadline later than now + MAX_LOCK_DURATION.
+    function _checkNotTooFar(uint64 deadline) private view {
+        uint256 maxDeadline = block.timestamp + MAX_LOCK_DURATION;
+        if (deadline > maxDeadline) revert DeadlineTooFar(deadline, uint64(maxDeadline));
     }
 
     function _known(uint256 escrowId) private view returns (EscrowRecord storage e) {

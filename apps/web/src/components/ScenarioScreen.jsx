@@ -6,6 +6,8 @@ import ReplayControls from './ReplayControls.jsx';
 import { RecordedNote } from './LiveUnavailable.jsx';
 import { observationsAtCursor, replayReducer } from '../logic/replay.js';
 import { recordedDate } from '../logic/subgraph-snapshot.js';
+import { indexedPlan, stackOf } from '../logic/stacks.js';
+import RunAudit from './RunAudit.jsx';
 import { RECORDED_SNAPSHOT } from '../data/recorded-snapshot.js';
 import StepsLevel from './StepsLevel.jsx';
 import StoryLevel from './StoryLevel.jsx';
@@ -117,7 +119,8 @@ export default function ScenarioScreen({
   // Prove line of level 3: Foundry tests of this scenario (config/scenario-tests.json), resolved once per scenario.
   const prove = useMemo(() => proveLine(scenario.id, scenarioTests), [scenario.id, scenarioTests]);
   // Testnet escrow of this scenario (config/live-scenarios.json): resolved once per scenario, never per frame.
-  const plan = useMemo(() => liveRunPlan(scenario, liveScenarios), [scenario, liveScenarios]);
+  // Ids as the subgraph indexes them: a dedicated stack's escrows (E1, E4) carry its offset (logic/stacks.js).
+  const plan = useMemo(() => indexedPlan(liveRunPlan(scenario, liveScenarios), stackOf(scenario.id)), [scenario, liveScenarios]);
   const notRunOnTestnet = plan.status === 'not-run';
   // In the tour, the next chapter opens at the reading level left by the previous one (steps shown or not).
   const [view, viewDispatch] = useReducer(viewReducer, undefined, () => {
@@ -682,6 +685,7 @@ export default function ScenarioScreen({
         <p className="live-cutoff">{t('live.until', { time: new Date(plan.until * 1000).toISOString().slice(0, 16).replace('T', ' ') })}</p>
       )}
       {view.mode === 'live' && plan.status === 'mapped' && !tour && <div className="live-cutoff"><NotifyToggle /></div>}
+      {view.mode === 'live' && plan.status === 'mapped' && !tour && <div className="run-audit-bar live-cutoff"><RunAudit scenarioId={scenario.id} /></div>}
       {view.mode === 'live' && liveOrigin === 'recorded' && <RecordedNote date={recordedDate(RECORDED_SNAPSHOT)} />}
       <div className="pane-switch" role="tablist" aria-label={t('pane.aria')}>
         {panes.map((p) => (

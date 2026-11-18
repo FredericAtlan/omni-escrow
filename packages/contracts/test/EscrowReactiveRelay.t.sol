@@ -143,8 +143,9 @@ contract EscrowReactiveRelayTest is Test {
     // ——— construction ———
 
     function test_Constructor_SubscribesEscrowEvents_CronAsleep() public view {
-        // 1 (MilestoneVerified, inherited) + 7 escrow events (including CallbackSkipped and EscrowResynced); CRON idle.
-        assertEq(sys.subscriptionCount(), 8);
+        // 1 (MilestoneVerified, inherited) + 8 escrow events (including CallbackSkipped, EscrowResynced and FundsLocked,
+        // followed for the dust filter); CRON idle.
+        assertEq(sys.subscriptionCount(), 9);
         assertEq(sys.subscriptionsTo(relay.ESCROW_RESYNCED_TOPIC0()), 1, "re-announcement tracked (v2)");
         assertEq(sys.subscriptionsTo(CRON100), 0, "no tick paid without an open escrow");
         assertFalse(relay.cronActive());

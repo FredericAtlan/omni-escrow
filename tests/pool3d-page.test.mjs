@@ -90,7 +90,7 @@ test('plan view of P1: the six rows of the real run with their 17 proof links fr
   assert.equal(links.filter((h) => h.startsWith(EXPLORERS.lasna)).length, 6, 'one Reactive callback per escrow');
   const flat = renderPlanView('P1', { webgl: false });
   assert.match(flat, /id="plan-start" disabled/, 'no WebGL: the 3D button is disabled');
-  assert.equal([...flat.matchAll(/<a href=/g)].length, 17, 'no WebGL: the same proofs');
+  assert.equal([...flat.matchAll(/<a href=[^>]*data-proof-link=/g)].length, 17, 'no WebGL: the same proofs');
   assert.match(flat, /<svg /, 'no WebGL: the plan is still drawn');
 });
 
@@ -122,7 +122,8 @@ test('P4 plan view: proof links of the recorded run on every step and material, 
   const html = renderPlanView('P4');
   assert.doesNotMatch(html, /Simulated/);
   assert.ok([...html.matchAll(/data-proof-link=/g)].length >= 8 + 8, 'every step and every material has a proof link');
-  assert.doesNotMatch(html.replace(/https:\/\/[^"]+/g, ''), /0x[0-9a-fA-F]{40}/, 'no address shown');
+  // Full addresses only in the Addresses block (explorer links and their title), never in the steps or materials.
+  assert.doesNotMatch(html.replace(/<table class="addresses"[\s\S]*?<\/table>/, '').replace(/https:\/\/[^"]+/g, ''), /0x[0-9a-fA-F]{40}/, 'no address outside the Addresses block');
   for (const { name, text } of [...sources(), { name: 'pool-3d.html', text: HTML }]) assert.ok(!text.includes('2D view'), `${name}: 2D view left`);
 });
 
@@ -182,9 +183,9 @@ test('replay.js reads prefers-reduced-motion, ?auto and ?speed=N; Best view and 
   assert.match(HTML, /⌖ Best view/);
   const options = readReplayOptions;
   assert.match(replay, /import\('\.\/scene\.js'\)/, 'the scene (and three) loads with the replay');
-  assert.deepEqual({ ...options({ search: '?auto&speed=1.5', matchMedia: () => ({ matches: false }) }) }, { auto: true, speed: 1.5, reduced: false });
-  assert.deepEqual({ ...options({ search: '', matchMedia: () => ({ matches: false }) }) }, { auto: false, speed: 1, reduced: false });
-  assert.deepEqual({ ...options({ search: '?speed=-3', matchMedia: () => ({ matches: false }) }) }, { auto: false, speed: 1, reduced: false });
+  assert.deepEqual({ ...options({ search: '?auto&speed=1.5', matchMedia: () => ({ matches: false }) }) }, { auto: true, speed: 1.5, reduced: false, music: 'afro' });
+  assert.deepEqual({ ...options({ search: '', matchMedia: () => ({ matches: false }) }) }, { auto: false, speed: 1, reduced: false, music: 'afro' });
+  assert.deepEqual({ ...options({ search: '?speed=-3', matchMedia: () => ({ matches: false }) }) }, { auto: false, speed: 1, reduced: false, music: 'afro' });
   const reduced = options({ search: '?auto&speed=1.5', matchMedia: (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' }) });
   assert.equal(reduced.reduced, true);
   assert.ok(reduced.speed >= 20, 'reduced motion: the replay jumps through');
@@ -244,4 +245,12 @@ test('P4 narration: the next step says its own payment mode (by the day for a st
   assert.match(narrate, /next\.mode === 'by-the-day'/);
   assert.match(narrate, /is paid by the day \(\$\{next\.amountLabel\}\)/);
   assert.match(narrate, /is paid by the task \(\$\{next\.amountLabel\}\), once it is approved/);
+});
+
+test('the title of the chosen scenario sits under "Omni-Escrow · the pool project", top left', () => {
+  const html = readFileSync(join(ROOT, 'apps', 'web', 'pool-3d.html'), 'utf8');
+  assert.match(html, /<h1>Omni-Escrow · the pool project<small id="hud-scenario" class="hud-scenario"><\/small><\/h1>/);
+  assert.match(html, /\.hud-scenario \{ display:block;/);
+  const main = readFileSync(join(ROOT, 'apps', 'web', 'src', 'pool3d', 'main.js'), 'utf8');
+  assert.match(main, /hudScenario\.textContent = SCENARIOS_3D\[id\]\?\.choiceLabel \?\? ''/);
 });

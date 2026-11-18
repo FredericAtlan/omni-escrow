@@ -9,6 +9,9 @@ against the registry integrity (sha512) when copied. Only the files the 3D pool 
 | `examples/jsm/controls/OrbitControls.js` | camera orbit and zoom |
 | `examples/jsm/geometries/RoundedBoxGeometry.js` | rounded boxes (house, vault, signs) |
 | `examples/jsm/environments/RoomEnvironment.js` | soft environment lighting |
+| `examples/jsm/loaders/GLTFLoader.js` | loads the people of the site (`apps/web/assets/people/*.glb`) |
+| `examples/jsm/utils/BufferGeometryUtils.js` | imported by GLTFLoader |
+| `examples/jsm/utils/SkeletonUtils.js` | clones a rigged person (each clone gets its own skeleton) |
 
 The `examples/jsm` files import from the bare specifier `three`: the Vite configuration resolves it to
 `build/three.module.js` with an alias, so the page is bundled with no import map and no CDN. Nothing here is a

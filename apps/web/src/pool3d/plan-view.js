@@ -1,11 +1,12 @@
 // Plan view of the 3D page: the screen shown right after the choice of a scenario, full screen and without 3D. On the
 // left the architect's plan in SVG (blueprint.js); on the right the complete list: steps (number, title, artisan, badge
 // 'By the day' / 'By the task', amount or cap, state, proofs), for P4 the materials (delivered / to order) and the
-// vault in test USDC. Hovering or touching a step lights its groups on the plan. It replaces the old flat table view and is the
+// vault in test USDC. A splitter between the two resizes them (drag or arrow keys). Hovering or touching a step lights its groups on the plan. It replaces the old flat table view and is the
 // fallback without WebGL. Pure module (strings and models, no DOM, no three): importable by node --test.
 // Proof links of P1 and of P4 (once liveScenarios.P4R is recorded) come from the public records through run-data.js,
 // logic/p4-real-run.js and logic/explorers.js; without a recorded P4R, P4 says 'Simulated · no proof yet'.
-import { fixedAmount, p4Run, poolRun } from './run-data.js';
+import { addressesOf, auditOf, fixedAmount, p4Run, poolRun } from './run-data.js';
+import { shortAddress } from '../logic/run-addresses.js';
 import { renderPlanSvg } from './blueprint.js';
 import { groupsForStep, P1_STEPS } from './plan-groups.js';
 import { P4_SOURCE, SCENARIOS_3D } from './scenarios-3d.js';
@@ -19,6 +20,39 @@ export const REPLAY_3D = 'Replay the real run in 3D';
 export const CHANGE_SCENARIO_LABEL = 'Change scenario';
 export const NO_PROOF = 'Simulated · no proof yet';
 export const BY_THE_TASK = 'By the task';
+
+/** Splitter between the plan (left) and the table (right): share of the plan in %, its bounds, its keyboard step. */
+export const PLAN_SPLIT = Object.freeze({ initial: 53, min: 25, max: 75, step: 5, storageKey: 'oe.pool3d.planSplit' });
+export const SPLIT_LABEL = 'Resize the plan and the table';
+
+/** Share of the plan, kept between the bounds; a value that is not a number gives the initial share. */
+export function clampSplit(pct) {
+  const n = Number(pct);
+  if (!Number.isFinite(n)) return PLAN_SPLIT.initial;
+  return Math.min(PLAN_SPLIT.max, Math.max(PLAN_SPLIT.min, Math.round(n)));
+}
+
+/** Share of the plan for a pointer at x inside a box [left, left + width]. */
+export function splitFromPointer(x, left, width) {
+  return width > 0 ? clampSplit(((x - left) / width) * 100) : PLAN_SPLIT.initial;
+}
+
+/** Next share for a key of the splitter (arrows by one step, Home / End to the bounds, Enter back to the initial). */
+export function splitForKey(pct, key) {
+  const { step, min, max, initial } = PLAN_SPLIT;
+  if (key === 'ArrowLeft' || key === 'ArrowDown') return clampSplit(pct - step);
+  if (key === 'ArrowRight' || key === 'ArrowUp') return clampSplit(pct + step);
+  if (key === 'Home') return min;
+  if (key === 'End') return max;
+  if (key === 'Enter') return initial;
+  return null;
+}
+
+/** grid-template-columns of the plan view for a share of the plan: plan, splitter, table. */
+export function splitColumns(pct) {
+  const left = clampSplit(pct);
+  return `minmax(0, ${left}fr) 12px minmax(0, ${100 - left}fr)`;
+}
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const short = (h) => `${String(h).slice(0, 10)}…`;
@@ -119,6 +153,13 @@ export function vaultLabel(leftMicro, budgetMicro) {
 }
 
 /** Label of the main button: replay the real run in 3D (P1, P4 once recorded) or start the 3D simulation (P4). */
+/** Button of the plan view when a scene was left for it: back to the 3D where it was. */
+export const RESUME_3D = 'Back to the 3D';
+export const ADDRESSES_TITLE = 'Addresses';
+export const AUDIT_LABEL = 'Audit this run';
+export const ONE_WALLET_NOTE = 'Testnet run: one wallet plays the homeowner and every trade, so each payment is a transfer between the contracts and that wallet.';
+export const TEST_WALLETS_NOTE = 'Testnet run: test wallets, one for the homeowner and one for every trade and the supplier.';
+
 export function primaryLabel(scenarioId) {
   return scenarioId === 'P4' && p4Run.simulated ? START_3D : REPLAY_3D;
 }
@@ -131,9 +172,9 @@ const proofsHtml = (r) => (Array.isArray(r.proofs)
  * HTML of the plan view of a scenario (plan at the left, list at the right). The rows carry data-groups (lit on hover
  * or touch by main.js), the buttons data-action ('start' or 'changeScenario').
  * @param {string} scenarioId 'P1' | 'P4'
- * @param {{ t?: number, webgl?: boolean, lit?: string[] }} o
+ * @param {{ t?: number, webgl?: boolean, lit?: string[], resume?: boolean }} o
  */
-export function renderPlanView(scenarioId, { t = 0, webgl = true, lit = [] } = {}) {
+export function renderPlanView(scenarioId, { t = 0, webgl = true, lit = [], resume = false } = {}) {
   const sc = SCENARIOS_3D[scenarioId];
   if (!sc) throw new Error(`unknown scenario ${scenarioId}`);
   const rows = planRows(scenarioId, t);
@@ -156,12 +197,52 @@ export function renderPlanView(scenarioId, { t = 0, webgl = true, lit = [] } = {
         + (proofCol ? `<td class="proofs">${m.proof ? proofsHtml({ proofs: [m.proof] }) : '—'}</td>` : '') + '</tr>').join('')
       + `</tbody></table><p class="vault-line" id="plan-vault">${esc(vaultLabel(run.vaultLeft, run.budget))} · ${TEST_UNIT}</p>`;
   }
+  // Addresses of the real run: the contracts and the wallets, to audit the proofs above on the explorers.
+  const addresses = !p4 || p4Run.view ? addressesOf(scenarioId) : [];
+  if (addresses.length) {
+    const one = addresses.filter((a) => a.group === 'wallet').length === 1;
+    extra += `<h3>${ADDRESSES_TITLE}</h3><table class="addresses" id="plan-addresses"><tbody>`
+      + addresses.map((a) => `<tr data-address-group="${esc(a.group)}"><td>${esc(a.label)}</td>`
+        + `<td><a href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.address)}"><code>${esc(shortAddress(a.address))}</code></a> (${a.chain === 'lasna' ? 'Reactscan' : 'Etherscan'})</td></tr>`).join('')
+      + `</tbody></table><p class="note">${one ? ONE_WALLET_NOTE : TEST_WALLETS_NOTE}</p>`
+      + `<p><button type="button" class="audit-open" data-audit="${esc(scenarioId)}">🔍 ${AUDIT_LABEL}</button></p>`;
+  }
+  const real = !p4 || Boolean(p4Run.view);
   const disabled = webgl ? '' : ' disabled aria-describedby="no-webgl"';
   return `<div class="plan-left"><div class="plan-drawing" id="plan-drawing" data-plan-svg>${renderPlanSvg({ variant: 'full', lit })}</div></div>`
+    + `<div class="plan-split" data-plan-split role="separator" tabindex="0" aria-orientation="vertical" aria-label="${SPLIT_LABEL}"`
+    + ` aria-valuemin="${PLAN_SPLIT.min}" aria-valuemax="${PLAN_SPLIT.max}" aria-valuenow="${PLAN_SPLIT.initial}" title="${SPLIT_LABEL} (drag, or arrow keys; double-click to reset)"></div>`
     + `<div class="plan-right" data-plan-list><h2>${esc(sc.choiceLabel)}</h2>${lead}`
-    + `<div class="plan-actions"><button type="button" class="primary" data-action="start" id="plan-start"${disabled}>${esc(primaryLabel(scenarioId))}</button>`
-    + `<button type="button" data-action="changeScenario">${esc(CHANGE_SCENARIO_LABEL)}</button></div>`
+    + `<div class="plan-actions"><button type="button" class="primary" data-action="start" id="plan-start"${disabled}>${esc(resume ? RESUME_3D : primaryLabel(scenarioId))}</button>`
+    + `<button type="button" data-action="changeScenario">${esc(CHANGE_SCENARIO_LABEL)}</button>`
+    + (real ? `<button type="button" class="audit-open" data-audit="${esc(scenarioId)}">🔍 ${AUDIT_LABEL}</button>` : '') + '</div>'
     + (webgl ? '' : '<p class="note" id="no-webgl">3D needs WebGL, which this browser does not offer: the plan view shows the whole project.</p>')
     + `<table class="steps"><thead><tr><th scope="col">#</th><th scope="col">Stage</th><th scope="col">Pay</th><th scope="col">Amount</th><th scope="col">State</th><th scope="col">Proofs</th></tr></thead>`
     + `<tbody id="rows">${list}</tbody></table>${extra}</div>`;
+}
+
+/**
+ * Inner HTML of the 'Audit this run' window: who's who, then step by step who locked, who proved, who decided and where
+ * the money went (each link to its explorer), the purchases (P4), how to check it yourself, and the JSON download.
+ * @param {ReturnType<typeof auditOf>} a
+ */
+export function renderAudit(a) {
+  if (!a) return '';
+  const lk = (l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener" data-audit-link="${esc(l.chain)}">${esc(short(l.hash))}</a> <small>${esc(l.explorer)}</small>`;
+  const who = a.who.map((w) => `<li><span>${esc(w.label)}</span> <a href="${esc(w.url)}" target="_blank" rel="noopener"><code>${esc(w.address)}</code></a>`
+    + ` <button type="button" class="audit-copy" data-copy="${esc(w.address)}" aria-label="Copy the address of ${esc(w.label)}">Copy</button></li>`).join('');
+  const steps = a.steps.map((s) => `<li class="audit-step is-${esc(s.outcome)}"><div class="audit-step-head"><span class="audit-dot" aria-hidden="true"></span>`
+    + `<b>${s.n}. ${esc(s.title)}</b> · ${esc(s.trade)} · ${esc(s.amount)}</div>`
+    + `<ol class="audit-chain">${s.links.map((l) => `<li><span class="audit-role">${esc(l.role)}</span> <span class="audit-actor">by ${esc(l.actor)}</span> ${lk(l)}</li>`).join('')}</ol>`
+    + `<p class="audit-result">${esc(s.result)}</p></li>`).join('');
+  const buys = a.purchases.length
+    ? `<h3>Materials bought directly</h3><ul class="audit-buys">${a.purchases.map((p) => `<li>${esc(p.label)} · ${esc(p.amount)} ${p.link ? lk(p.link) : ''}</li>`).join('')}</ul>` : '';
+  const checks = a.checks.map((c) => `<li><b>${esc(c.title)}</b>: ${esc(c.text)}${c.url ? ` <a href="${esc(c.url)}" target="_blank" rel="noopener">Open</a>` : ''}</li>`).join('');
+  return `<div class="audit-head"><h2 id="audit-title">${AUDIT_LABEL}</h2><button type="button" class="audit-close" data-audit-close aria-label="Close">✕</button></div>`
+    + `<p class="audit-lead">Real testnet run${runDate(a.date) ? ` of ${esc(runDate(a.date))}` : ''} · ${a.chains.map(esc).join(' · ')}. `
+    + 'Everything below is public: you can check it on the explorers without trusting us.</p>'
+    + `<h3>Who's who</h3><ul class="audit-who">${who}</ul>`
+    + `<h3>Step by step</h3><ol class="audit-steps">${steps}</ol>${buys}`
+    + `<h3>How to check it yourself</h3><ol class="audit-checks">${checks}</ol>`
+    + `<p><button type="button" class="primary" data-audit-download>Download the proofs (JSON)</button> <small>${esc(a.file.name)}</small></p>`;
 }

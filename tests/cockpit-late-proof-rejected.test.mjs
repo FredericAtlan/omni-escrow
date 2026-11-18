@@ -233,6 +233,9 @@ test('frozen ABI intact (without git): exact signatures of the events and functi
       'function recordVerification(uint256)', 'function refund(uint256)', 'function refundExpired(address,uint256)',
       'function releaseFunds(address,uint256,bytes32)', 'function setFallbackDelay(uint64)', 'function setGasAlertThreshold(uint256)',
       'function token()', 'function verifier()', 'function withdrawGas(address,uint256)',
+      // B13 (audit M7, ABI unfrozen by the owner for additions only): lock minimum and maximum deadline.
+      'event MinLockAmountSet(uint256,uint256)', 'function MIN_LOCK_AMOUNT_FLOOR()', 'function MIN_LOCK_AMOUNT_CEILING()',
+      'function MAX_LOCK_DURATION()', 'function minLockAmount()', 'function setMinLockAmount(uint256)',
     ],
     ProofVerifier: [
       'event MilestoneRegistered(uint256 indexed,address indexed)',

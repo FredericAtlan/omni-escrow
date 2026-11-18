@@ -119,7 +119,9 @@ export default function PlanBuilder({ preset = null, initial = null, onBack, onL
             <button type="button" className="ghost builder-add" onClick={() => setPlan((p) => addStep(p))}>{t('builder.add')}</button>
           )}
           <p className="builder-total" role="status">
-            {t('builder.total', { total: formatTokenAmount(check.totalBaseUnits, token), cap: formatTokenAmount(PLAN_CAP_BASE_UNITS, token) })}
+            {BigInt(check.totalBaseUnits ?? 0) > BigInt(PLAN_CAP_BASE_UNITS)
+              ? t('builder.totalOverCap', { total: formatTokenAmount(check.totalBaseUnits, token), cap: formatTokenAmount(PLAN_CAP_BASE_UNITS, token) })
+              : t('builder.total', { total: formatTokenAmount(check.totalBaseUnits, token) })}
           </p>
           {account && !chainOk && (
             <button type="button" className="ghost builder-switch" onClick={switchToSepolia}>{t('plan.yours.switch')}</button>

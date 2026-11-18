@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { COPY, t } from '../apps/web/src/copy/en.js';
+import { heroCards } from '../apps/web/src/logic/hero-routes.js';
 import { isPlayed } from '../apps/web/src/logic/picker.js';
 import { HOME, parseRoute, PLAN_NEW, planRoute, routeHash } from '../apps/web/src/logic/routes.js';
 import {
@@ -13,16 +14,16 @@ import {
 const read = (...p) => readFileSync(new URL(`../${p.join('/')}`, import.meta.url), 'utf8');
 const CONFIG = JSON.parse(read('config', 'live-scenarios.json'));
 
-test('P1 is the main scenario of the home page, opened by "Watch the pool project"', () => {
+test('P1 is the main scenario of the home page, first card of the hero', () => {
   assert.equal(MAIN_PLAN_ID, 'P1');
   assert.equal(planById(MAIN_PLAN_ID), PLAN_P1);
-  assert.equal(t('home.hero.watch'), 'Watch the pool project');
   const app = read('apps', 'web', 'src', 'App.jsx');
   assert.match(app, /<HomeHero\b/);
   assert.match(app, /<WhatIfSection\b/);
-  assert.match(app, /planRoute\(MAIN_PLAN_ID/);
+  assert.match(read('apps', 'web', 'src', 'logic', 'hero-routes.js'), /export const HERO_PLAN_ID = 'P1';/);
   assert.ok(app.indexOf('<HomeHero') < app.indexOf('<WhatIfSection'), 'hero first, then What if…?');
-  assert.ok(app.indexOf('<WhatIfSection') < app.indexOf("t('home.hood.title')"), "'Under the hood' at the bottom");
+  assert.ok(app.indexOf('<WhatIfSection') < app.indexOf('<section className="home-hood"'), 'boards and measures at the bottom');
+  assert.doesNotMatch(app, /home\.hood\.lead|hood-title/, 'no heading nor lead over the boards');
   assert.match(app, /<BoardsBar \/>/);
   assert.match(app, /<MeasuredHero \/>/);
 });
@@ -49,7 +50,7 @@ test('"Simulated" badge for a scenario without testnet association', () => {
   assert.equal(isPlayed(SCENARIOS[0], {}), false);
 });
 
-test('"Plan your own" is visible on #/ and routes to the form #/plan/new', () => {
+test('"Plan your own": the form #/plan/new, reached from the hero pre-filled with the pool plan', () => {
   assert.equal(PLAN_YOUR_OWN_ENABLED, true, 'Plan your own enabled');
   assert.equal(t('home.hero.planOwn'), 'Plan your own');
   // Rendered list of hero buttons: 'Watch the pool project' then 'Plan your own'.
@@ -58,16 +59,15 @@ test('"Plan your own" is visible on #/ and routes to the form #/plan/new', () =>
   assert.equal(routeHash(PLAN_NEW), '#/plan/new');
   assert.equal(parseRoute('#/plan/new'), PLAN_NEW);
   const app = read('apps', 'web', 'src', 'App.jsx');
-  assert.match(app, /onPlanOwn=\{[^}]*\}/, 'the hero gets its "Plan your own" handler');
-  assert.match(app, /go\(PLAN_NEW\)/, 'the handler opens the form');
+  assert.equal(heroCards(null)[0].links.find((l) => l.key === 'wallet').href, '#/plan/new?preset=P1', 'the form, pre-filled, from the P1 card');
   assert.match(app, /<PlanBuilder\b/);
   assert.deepEqual(homeHeroActions({ planYourOwnEnabled: true }).map((a) => a.key), ['watch', 'planOwn'], 'Plan your own switch');
   assert.equal(t(homeHeroActions({ planYourOwnEnabled: true })[1].labelKey), 'Plan your own');
   const hero = read('apps', 'web', 'src', 'components', 'HomeHero.jsx');
-  // The hero has one button (the primary action); 'Plan your own' is a discreet link to the form, no figure at all.
+  // The hero has no button element (its card actions are links) and no empty-form link: 'Try with your wallet' opens it pre-filled.
   const code = hero.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-  assert.equal((code.match(/<button\b/g) ?? []).length, 1, 'one button element: the primary action');
-  assert.match(code, /href=\{links\.planOwn\.href\}/);
+  assert.equal((code.match(/<button\b/g) ?? []).length, 0, 'no button element: links styled as buttons');
+  assert.doesNotMatch(code, /planOwn/, 'no empty-form link in the hero');
   assert.doesNotMatch(code, /PLAN_YOUR_OWN_ENABLED|heroStats/);
 });
 

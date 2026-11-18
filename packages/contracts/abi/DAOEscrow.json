@@ -30,6 +30,51 @@
   },
   {
     "type": "function",
+    "name": "MAX_LOCK_DURATION",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "uint64", "internalType": "uint64" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MIN_LOCK_AMOUNT_CEILING",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "uint256", "internalType": "uint256" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MIN_LOCK_AMOUNT_FLOOR",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "uint256", "internalType": "uint256" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "minLockAmount",
+    "inputs": [],
+    "outputs": [
+      { "name": "", "type": "uint256", "internalType": "uint256" }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "setMinLockAmount",
+    "inputs": [
+      { "name": "newMin", "type": "uint256", "internalType": "uint256" }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "MAX_RESYNCS",
     "inputs": [],
     "outputs": [
@@ -450,6 +495,15 @@
   },
   {
     "type": "event",
+    "name": "MinLockAmountSet",
+    "inputs": [
+      { "name": "oldMin", "type": "uint256", "indexed": false, "internalType": "uint256" },
+      { "name": "newMin", "type": "uint256", "indexed": false, "internalType": "uint256" }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "FundsLocked",
     "inputs": [
       { "name": "escrowId", "type": "uint256", "indexed": true, "internalType": "uint256" },
@@ -554,6 +608,29 @@
     "name": "FallbackDelayOutOfRange",
     "inputs": [
       { "name": "delay", "type": "uint64", "internalType": "uint64" }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "MinLockAmountOutOfRange",
+    "inputs": [
+      { "name": "newMin", "type": "uint256", "internalType": "uint256" }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "AmountBelowMinimum",
+    "inputs": [
+      { "name": "amount", "type": "uint256", "internalType": "uint256" },
+      { "name": "minimum", "type": "uint256", "internalType": "uint256" }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "DeadlineTooFar",
+    "inputs": [
+      { "name": "deadline", "type": "uint64", "internalType": "uint64" },
+      { "name": "maxDeadline", "type": "uint64", "internalType": "uint64" }
     ]
   },
   {

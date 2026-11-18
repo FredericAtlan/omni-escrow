@@ -1,0 +1,10 @@
+{
+  "name": "paid-on-merge-script",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Dependencies of the paid-on-merge proof script, installed in CI with npm ci from package-lock.json.",
+  "license": "MIT",
+  "dependencies": {
+    "ethers": "5.8.0"
+  }
+}

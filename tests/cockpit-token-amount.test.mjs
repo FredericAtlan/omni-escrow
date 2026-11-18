@@ -56,26 +56,26 @@ test('the decimals are those declared by the deployment scripts and recorded in 
     assert.equal(d.humanSymbol, TOKEN.symbol, `${ref}: symbol of the human amount`);
     assert.equal(d.decimals, TOKEN.decimals, `${ref}: decimals`);
     // The script's own example: default raw amount ↔ human amount, with these decimals.
-    assert.equal(formatTokenAmount(d.raw), `${d.human} ${TOKEN.symbol}`, `${ref}: default amount`);
+    assert.equal(formatTokenAmount(d.raw), `${d.human} test ${TOKEN.symbol}`, `${ref}: default amount`);
   }
   // Recorded by scripts/proof-run.sh: amountUsdc = PROOF_AMOUNT / 10^decimals (default PROOF_AMOUNT locked).
   const [proofRef, budgetRef] = TOKEN.decimalsRecordedIn;
   const proofRun = scriptDeclaration('scripts/proof-run.sh#PROOF_AMOUNT');
   const recorded = resolveRef(proofRef);
   assert.equal(typeof recorded, 'string', `${proofRef}: present`);
-  assert.equal(formatTokenAmount(proofRun.raw), `${recorded} ${TOKEN.symbol}`, `${proofRef}: recorded human amount`);
+  assert.equal(formatTokenAmount(proofRun.raw), `${recorded} test ${TOKEN.symbol}`, `${proofRef}: recorded human amount`);
   // P1 budget (scripts/live-scenarios.sh POOL_BUDGET, '1 USDC'), sum of its stages.
   const budget = resolveRef(budgetRef);
   assert.match(String(budget), /^\d+$/, `${budgetRef}: raw amount present`);
   const pool = readFileSync(join(ROOT, 'scripts', 'live-scenarios.sh'), 'utf8').match(/POOL_BUDGET .*default (\d+) \(([\d.]+) (\w+)\)/);
   assert.ok(pool, 'POOL_BUDGET declaration');
   assert.equal(pool[1], String(budget));
-  assert.equal(formatTokenAmount(budget), `${pool[2]} ${pool[3]}`);
+  assert.equal(formatTokenAmount(budget), `${pool[2]} test ${pool[3]}`);
   const stages = DEPLOYMENT.liveScenarios.P1.stages;
   assert.equal(stages.reduce((s, x) => s + BigInt(x.amount), 0n), BigInt(budget), 'stages add up to the budget');
   // Owner decision of 15/11.
   assert.match(TOKEN.ownerDecision, /850000 base units read 0\.85 USDC/);
-  assert.equal(formatTokenAmount('850000'), '0.85 USDC');
+  assert.equal(formatTokenAmount('850000'), '0.85 test USDC');
 });
 
 test('the on-chain confirmation stays an explicit owner step (runbook), never claimed by the code', () => {
@@ -102,16 +102,16 @@ test('a divergence or a missing field is detected (readToken refuses a malformed
   assert.equal(resolveRef('deployments/testnet.json#nope.missing'), undefined);
 });
 
-test('formatTokenAmount — 850000 → 0.85 USDC, BigInt, no trailing zeros, fallback without token', () => {
-  assert.equal(formatTokenAmount('850000'), '0.85 USDC');
-  assert.equal(formatTokenAmount(850000n), '0.85 USDC');
-  assert.equal(formatTokenAmount('1000000'), '1 USDC');
-  assert.equal(formatTokenAmount('150000'), '0.15 USDC');
-  assert.equal(formatTokenAmount('123456789012345678901234567890'), '123,456,789,012,345,678,901,234.56789 USDC', 'no float rounding');
-  assert.equal(formatTokenAmount('5', { symbol: 'TKN', decimals: 0 }), '5 TKN');
+test('formatTokenAmount — 850000 → 0.85 test USDC, BigInt, no trailing zeros, fallback without token', () => {
+  assert.equal(formatTokenAmount('850000'), '0.85 test USDC');
+  assert.equal(formatTokenAmount(850000n), '0.85 test USDC');
+  assert.equal(formatTokenAmount('1000000'), '1 test USDC');
+  assert.equal(formatTokenAmount('150000'), '0.15 test USDC');
+  assert.equal(formatTokenAmount('123456789012345678901234567890'), '123,456,789,012,345,678,901,234.56789 test USDC', 'no float rounding');
+  assert.equal(formatTokenAmount('5', { symbol: 'TKN', decimals: 0 }), '5 test TKN');
   assert.equal(formatTokenAmount('850000', null), '850000 base units (token decimals not indexed)', 'fallback only without token');
   assert.equal(formatTokenAmount('abc'), '—');
-  assert.equal(formatPlanAmount(850000n, { live: true, ...tokenOptions() }), '0.85 USDC');
+  assert.equal(formatPlanAmount(850000n, { live: true, ...tokenOptions() }), '0.85 test USDC');
 });
 
 test('every P1 stage amount of deployments/testnet.json formats without "base units"', () => {
@@ -120,9 +120,9 @@ test('every P1 stage amount of deployments/testnet.json formats without "base un
   for (const s of stages) {
     const label = formatTokenAmount(s.amount);
     assert.doesNotMatch(label, /base units/, s.stage);
-    assert.match(label, /^\d+(\.\d+)? USDC$/, s.stage);
+    assert.match(label, /^\d+(\.\d+)? test USDC$/, s.stage);
   }
-  assert.deepEqual(stages.map((s) => formatTokenAmount(s.amount)), ['0.3 USDC', '0.2 USDC', '0.25 USDC', '0.15 USDC', '0.1 USDC']);
+  assert.deepEqual(stages.map((s) => formatTokenAmount(s.amount)), ['0.3 test USDC', '0.2 test USDC', '0.25 test USDC', '0.15 test USDC', '0.1 test USDC']);
 });
 
 test('"base units" only on the no-token fallback path; no decimals hard-coded in the token and plan code', () => {
@@ -180,9 +180,9 @@ test('with the token known, every amount the plan components render (Real run) h
   for (const v of values) {
     const label = formatPlanAmount(v, { live: true, ...tokenOptions() });
     assert.doesNotMatch(label, /base units/, String(v));
-    assert.match(label, /^\d+(\.\d+)? USDC$/);
+    assert.match(label, /^\d+(\.\d+)? test USDC$/);
   }
-  assert.equal(formatPlanAmount(paid, { live: true, ...tokenOptions() }), '0.85 USDC', 'paid to the trades in P1');
+  assert.equal(formatPlanAmount(paid, { live: true, ...tokenOptions() }), '0.85 test USDC', 'paid to the trades in P1');
   assert.doesNotMatch(readFileSync(join(ROOT, 'apps', 'web', 'src', 'components', 'HomeHero.jsx'), 'utf8'), /formatPlanAmount|USDC/, 'no amount in the hero');
   for (const c of ['PlanSummary.jsx', 'BudgetVault.jsx', 'PlanStepCard.jsx']) {
     const code = readFileSync(join(ROOT, 'apps', 'web', 'src', 'components', c), 'utf8');

@@ -107,7 +107,8 @@ test('a label that looks like an address is never displayed', () => {
 
 test('cockpit screen switches to the recorded run when P4R exists; the 3D page reads run-data.js', () => {
   const screen = read('apps/web/src/components/StreamPlanScreen.jsx');
-  assert.match(screen, /p4RealRunView\(p4RecordOf\(deployment, config\)\)/);
+  assert.match(screen, /const record = useMemo\(\(\) => p4RecordOf\(deployment, config\)/);
+  assert.match(screen, /p4RealRunView\(record\)/);
   assert.match(screen, /if \(recorded\) return <StreamPlanRecorded /);
   assert.doesNotMatch(screen.slice(screen.indexOf('function StreamPlanRecorded'), screen.indexOf('export default')), /Simulated|plan\.P4\.badge'/);
   const streams3d = read('apps/web/src/pool3d/streams-3d.js');

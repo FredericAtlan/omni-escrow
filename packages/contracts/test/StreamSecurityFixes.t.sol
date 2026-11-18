@@ -33,7 +33,7 @@ contract StreamSecurityFixesTest is StreamTestBase {
 
     // ——— late check-in -> cap reached by time -> CapReached -> stop gives the retention back ———
 
-    function test_C1_LateCheckIns_CapReached_ThenStop_RetentionBackToPayer() public {
+    function test_C1_LateCheckIns_CapReached_ThenStop_RetentionHeld() public {
         uint256 id = _openDefault();
         // The artisan checks in late every day: the seconds past each due time are never paid.
         for (uint256 d; d < 3; ++d) {
@@ -41,7 +41,7 @@ contract StreamSecurityFixesTest is StreamTestBase {
             vm.prank(artisan);
             stream.checkIn(id);
         }
-        assertEq(stream.owedNow(id), DEPOSIT + RATE * 3 * WINDOW, "late hours unpaid");
+        assertEq(stream.owedNow(id), _net(DEPOSIT + RATE * 3 * WINDOW), "late hours unpaid");
         // Keep checking in on time until time alone reaches cap - retention.
         while (_state(id) == _code(StreamState.Active)) {
             _warp(WINDOW - 1);
@@ -67,13 +67,39 @@ contract StreamSecurityFixesTest is StreamTestBase {
         vm.expectRevert(abi.encodeWithSelector(IStreamEscrow.InvalidStreamState.selector, id, _code(StreamState.CapReached)));
         stream.claimRetention(id);
 
-        // stop: the artisan keeps what flowed (cap - retention), the retention goes back to the payer.
+        // stop (M1): the whole cap was earned; the artisan keeps cap - retention, the retention stays held for the
+        // warranty counted from the stop, and the payer gets nothing back.
         _asPayer();
         stream.stop(id);
         assertEq(usdc.balanceOf(artisan), LIMIT);
-        assertEq(usdc.balanceOf(payer), FUNDS - CAP + RETENTION);
-        assertEq(usdc.balanceOf(address(stream)), 0);
+        assertEq(usdc.balanceOf(payer), FUNDS - CAP);
+        assertEq(usdc.balanceOf(address(stream)), RETENTION);
         assertEq(_state(id), _code(StreamState.Stopped));
+        _conserved(id);
+        // Before the end of the warranty the held retention is NOT payable to the artisan (relay nor fallback).
+        uint64 endsAt = stream.warrantyEndsAt(id);
+        assertEq(endsAt, uint64(block.timestamp) + WARRANTY, "warranty counted from the stop");
+        uint64 claimAt = stream.retentionClaimableAt(id);
+        vm.prank(address(proxy));
+        vm.expectRevert(abi.encodeWithSelector(IStreamEscrow.WarrantyNotElapsed.selector, endsAt));
+        stream.settleRetention(reactiveContract, id);
+        vm.prank(artisan);
+        vm.expectRevert(abi.encodeWithSelector(IStreamEscrow.RetentionFallbackNotElapsed.selector, claimAt));
+        stream.claimRetention(id);
+        _warp(WARRANTY - 1);
+        vm.prank(address(proxy));
+        vm.expectRevert(abi.encodeWithSelector(IStreamEscrow.WarrantyNotElapsed.selector, endsAt));
+        stream.settleRetention(reactiveContract, id);
+        vm.prank(artisan);
+        vm.expectRevert(abi.encodeWithSelector(IStreamEscrow.RetentionFallbackNotElapsed.selector, claimAt));
+        stream.claimRetention(id);
+        assertEq(usdc.balanceOf(artisan), LIMIT, "retention still held before the warranty end");
+        assertEq(usdc.balanceOf(address(stream)), RETENTION);
+        _conserved(id);
+        _warp(1);
+        _relaySettle(id);
+        assertEq(usdc.balanceOf(artisan), CAP);
+        assertEq(_state(id), _code(StreamState.Settled));
         _conserved(id);
     }
 
@@ -155,11 +181,11 @@ contract StreamSecurityFixesTest is StreamTestBase {
         assertEq(stream.owedNow(id), LIMIT, "idle time at the cap is not paid");
 
         _warp(10 hours);
-        assertEq(stream.owedNow(id), LIMIT + RATE * 10 hours, "the stream flows again");
+        assertEq(stream.owedNow(id), _net(CAP + RATE * 10 hours), "the stream flows again");
         uint256 before = usdc.balanceOf(artisan);
         uint256 got = _withdraw(id);
-        assertEq(got, LIMIT + RATE * 10 hours - before);
-        assertEq(usdc.balanceOf(artisan), LIMIT + RATE * 10 hours, "artisan paid beyond the former cap");
+        assertEq(got, _net(CAP + RATE * 10 hours) - before);
+        assertEq(usdc.balanceOf(artisan), _net(CAP + RATE * 10 hours), "artisan paid beyond the former cap");
         _conserved(id);
 
         // Then accept and settle: the artisan ends with exactly the new cap.
@@ -297,7 +323,9 @@ contract StreamSecurityFixesTest is StreamTestBase {
         _asPayer();
         stream.stop(id);
         _conserved(id);
-        assertEq(usdc.balanceOf(address(stream)), 0);
+        // Earned 360 + 500 = 860: 5 % of it (43) stays held for the warranty.
+        assertEq(usdc.balanceOf(address(stream)), 43e6);
+        _settleHeld(id);
     }
 
     function test_C4_Conservation_StopCapReached() public {
@@ -306,7 +334,9 @@ contract StreamSecurityFixesTest is StreamTestBase {
         _asPayer();
         stream.stop(id);
         _conserved(id);
-        assertEq(usdc.balanceOf(payer), FUNDS - LIMIT);
+        assertEq(usdc.balanceOf(payer), FUNDS - CAP, "the whole cap was earned: nothing back");
+        assertEq(usdc.balanceOf(address(stream)), RETENTION);
+        _settleHeld(id);
     }
 
     function test_C4_Conservation_Extend() public {
@@ -319,6 +349,16 @@ contract StreamSecurityFixesTest is StreamTestBase {
         _asPayer();
         stream.stop(id);
         _conserved(id);
+        _settleHeld(id);
+    }
+
+    /// @dev A stopped stream holding an earned retention: settled after the warranty, then nothing is held.
+    function _settleHeld(uint256 id) internal {
+        if (stream.warrantyEndsAt(id) != 0) {
+            vm.warp(stream.warrantyEndsAt(id));
+            _relaySettle(id);
+            _conserved(id);
+        }
         assertEq(usdc.balanceOf(address(stream)), 0);
     }
 
@@ -371,6 +411,7 @@ contract StreamSecurityFixesTest is StreamTestBase {
             }
         }
         _conserved(id);
+        if (p <= 1) _settleHeld(id);
         assertEq(usdc.balanceOf(address(stream)), 0, "every path ends with nothing held");
     }
 }

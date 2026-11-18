@@ -99,9 +99,12 @@ export const TRADE_NODE = Object.freeze({
 /** Trades always drawn; a trade of a re-locked escrow (New heating installer) is added when the plan holds one. */
 const TRADE_ORDER = Object.freeze(['excavation-crew', 'pool-builder', 'heating-installer']);
 
-const ROW = PLAN_NODE_HEIGHT + PLAN_ROW_GAP;
+/** Height of one row of the graph (node and gap). */
+export const PLAN_ROW = PLAN_NODE_HEIGHT + PLAN_ROW_GAP;
+const ROW = PLAN_ROW;
 
-const node = (id, data, x, y, width) => Object.freeze({
+/** A compact node of the plan graph (also used by the P4 graph, logic/p4-replay.js). */
+export const planNode = (id, data, x, y, width) => Object.freeze({
   id,
   type: NODE_TYPE,
   position: Object.freeze({ x, y }),
@@ -114,7 +117,8 @@ const node = (id, data, x, y, width) => Object.freeze({
   }),
 });
 
-const edge = (id, source, target, data = {}, handles = {}) => ({
+/** An edge of the plan graph (source handle 'out' and target handle 'in' by default). */
+export const planEdge = (id, source, target, data = {}, handles = {}) => ({
   id, source, target, type: EDGE_TYPE, sourceHandle: handles.out ?? 'out', targetHandle: handles.in ?? 'in',
   data: { label: '', active: false, done: false, activeSince: 0, duration: 900, ...data },
 });
@@ -226,40 +230,40 @@ export function planGraphFromEscrows(plan, escrows, { escrowIds = null } = {}) {
   const sideTop = (height - ((side.length - 1) * sideStep + PLAN_NODE_HEIGHT)) / 2;
   const tradeTop = (height - (tradeOrder.length * ROW - PLAN_ROW_GAP)) / 2;
 
-  const nodes = side.map(([id, d], i) => node(id, d, 0, sideTop + i * sideStep, sideWidth));
-  const edges = [edge('you-vault', 'you', 'vault', { label: t('plan.graph.edge.lock'), done: anyLocked }, { out: 'out-bottom', in: 'in-top' })];
+  const nodes = side.map(([id, d], i) => planNode(id, d, 0, sideTop + i * sideStep, sideWidth));
+  const edges = [planEdge('you-vault', 'you', 'vault', { label: t('plan.graph.edge.lock'), done: anyLocked }, { out: 'out-bottom', in: 'in-top' })];
 
   rowsOf.forEach((r, row) => {
     const { e, i, step: s } = r;
     const state = e?.state ?? null;
     const id = `escrow-${ids[i] ?? e?.escrowId ?? String(i + 1)}`;
     const tradeKey = tradeOf(r);
-    nodes.push(node(id, {
+    nodes.push(planNode(id, {
       kind: 'escrow', label: s.label ?? t(s.labelKey), chain: 'sepolia', role: t(`plan.trade.${tradeKey}`),
       escrowId: state === null ? null : (ids[i] ?? e?.escrowId ?? null), state, badge: state === null ? null : stateBadgeText(state),
       stepKey: s.key, replaces: e?.replaces ?? null,
     }, colEscrow, row * ROW, escrowWidth));
-    edges.push(edge(`vault-${id}`, 'vault', id, { done: state !== null }));
+    edges.push(planEdge(`vault-${id}`, 'vault', id, { done: state !== null }));
     const verified = state === STATE.VERIFIED;
     const released = state === STATE.RELEASED;
     const refunded = state === STATE.REFUNDED;
-    edges.push(edge(`reactive-${id}`, 'reactive', id, {
+    edges.push(planEdge(`reactive-${id}`, 'reactive', id, {
       active: verified, done: released, activeSince: e?.verifiedAt ?? 0,
     }));
     if ((s.expected === 'REFUNDED' && !(e?.replaces)) || refunded) {
       const byCron = refunded && (e?.manualRefunds ?? 0) === 0;
-      edges.push(edge(`cron-${id}`, 'cron', id, {
+      edges.push(planEdge(`cron-${id}`, 'cron', id, {
         label: t('plan.graph.edge.refund'), active: byCron, done: byCron, activeSince: e?.closedAt ?? 0,
       }));
-      edges.push(edge(`${id}-you`, id, 'you', { done: refunded }, { out: 'out-top', in: 'in-right' }));
+      edges.push(planEdge(`${id}-you`, id, 'you', { done: refunded }, { out: 'out-top', in: 'in-right' }));
     }
     const trade = TRADE_NODE[tradeKey];
-    if (trade) edges.push(edge(`${id}-${trade}`, id, trade, { done: released, active: released, activeSince: e?.closedAt ?? 0 }));
+    if (trade) edges.push(planEdge(`${id}-${trade}`, id, trade, { done: released, active: released, activeSince: e?.closedAt ?? 0 }));
   });
 
   tradeOrder.forEach((key, i) => {
     const paid = rowsOf.some((r) => tradeOf(r) === key && r.e?.state === STATE.RELEASED);
-    nodes.push(node(TRADE_NODE[key], {
+    nodes.push(planNode(TRADE_NODE[key], {
       kind: 'beneficiary', label: t(`plan.trade.${key}`), chain: 'sepolia', role: t('plan.graph.trade.role'), active: paid,
     }, colTrades, tradeTop + i * ROW, tradeWidth));
   });

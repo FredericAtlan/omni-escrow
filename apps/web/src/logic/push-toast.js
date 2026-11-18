@@ -2,6 +2,7 @@
 // buildNotification: the level-2 step annotation and the level-3 Push preview show the notification Push would
 // send (kind, recipients, amount, escrow, explorer link). The visible title and body are the English copy keys
 // push.<kind>.* filled with these fields (pushPreview). Pure module (node --test): no network call, no key.
+import { shownEscrowId } from './stacks.js';
 import { buildNotification } from '../../../../packages/notifier/src/message.mjs';
 import { CHANNEL_NAME } from '../../../../packages/notifier/src/message.mjs';
 import { isNotifiable } from '../../../../packages/notifier/src/events.mjs';
@@ -99,14 +100,16 @@ export function pushPreview(notification) {
   const keys = PREVIEW_KEYS[notification.kind] ?? { title: null, body: null };
   const params = {
     channel: CHANNEL_NAME,
-    id: notification.escrowId,
+    id: shownEscrowId(notification.escrowId), // the id on its own stack (E1 #4, not 1000004)
     amount: notification.amount,
     to: shortHex(notification.recipients?.[0] ?? ''),
     ...(notification.dates ?? {}),
   };
   return {
     kind: notification.kind,
-    title: keys.title ? t(keys.title, params) : notification.title,
+    // The notifier's own title names the indexed id: shown with the id on its own stack, like the copy keys.
+    title: keys.title ? t(keys.title, params)
+      : String(notification.title ?? '').replace(`#${notification.escrowId}`, `#${params.id}`),
     body: keys.body ? t(keys.body, params) : '',
     amount: notification.amount,
     escrowId: notification.escrowId,

@@ -7,7 +7,6 @@ import PlanScreen from './components/PlanScreen.jsx';
 import ScenarioScreen from './components/ScenarioScreen.jsx';
 import StreamPlanScreen from './components/StreamPlanScreen.jsx';
 import { streamPlanById } from './logic/stream-plan.js';
-import { SIMULATED_LABEL, sourceLabel } from './logic/stream-scenarios.js';
 import './stream-plan.css';
 import WhatIfSection from './components/WhatIfSection.jsx';
 import TopBar from './components/TopBar.jsx';
@@ -16,8 +15,8 @@ import { t } from './copy/en.js';
 import { ABI_PROBLEMS } from './logic/abi.js';
 import { liveUrlFrom } from './logic/live-availability.js';
 import { WalletProvider } from './hooks/wallet-connection.jsx';
-import { HOME, parseRoute, PLAN_NEW, planNewRoute, planRoute, routeHash, scenarioRoute, streamPlanRoute } from './logic/routes.js';
-import { MAIN_PLAN_ID, planById, scenarioById } from './logic/scenarios.js';
+import { HOME, parseRoute, planNewRoute, planRoute, routeHash, scenarioRoute } from './logic/routes.js';
+import { planById, scenarioById } from './logic/scenarios.js';
 // HUD layer ('Obsidian Telemetry'): loaded after styles.css (main.jsx), same tokens, layout heights unchanged.
 import './hud.css';
 
@@ -95,9 +94,7 @@ function Cockpit() {
     if (here.screen === 'scenario') window.history.replaceState(null, '', routeHash(scenarioRoute(here.id, next)));
     if (here.screen === 'plan') window.history.replaceState(null, '', routeHash(planRoute(here.id, next)));
   }, []);
-  const watchPlan = useCallback(() => go(planRoute(MAIN_PLAN_ID, mode === 'live' ? 'live' : 'simulate')), [go, mode]);
   // 'Plan your own': the form, then the page of the locked plan (its tracking address).
-  const planOwn = useCallback(() => go(PLAN_NEW), [go]);
   // 'Your wallet' of P1 and 'Test with your wallet' of the home page: the same form, pre-filled with the pool plan.
   const planWithPreset = useCallback((id) => go(planNewRoute(id)), [go]);
   const openYourPlan = useCallback((hash) => go(parseRoute(hash)), [go]);
@@ -178,26 +175,17 @@ function Cockpit() {
     );
   }
   // Home: the pool hero (main scenario P1), 'What if…?' (the existing scenarios in a list, with the detail panel and
-  // its loop animation) and 'Under the hood' (architecture boards and measured loop figures only).
+  // its loop animation) and, at the bottom, the architecture boards and measured loop figures (no heading).
   return (
     <div className="home">
       <TopBar />
       {abiAlert}
       <main className="launchpad home-main">
-        <HomeHero liveScenarios={LIVE_SCENARIOS} onWatch={watchPlan} onPlanOwn={planOwn} />
-        <section className="home-stream" aria-label={t('plan.P4.name')}>
-          <button type="button" onClick={() => go(streamPlanRoute('P4'))}>
-            <strong>{t('plan.P4.open')}</strong>
-            <br />
-            <small>{t(sourceLabel('P4') === SIMULATED_LABEL ? 'plan.P4.openNote' : 'plan.P4.openNoteReal')}</small>
-          </button>
-        </section>
+        <HomeHero liveScenarios={LIVE_SCENARIOS} />
         <div className="lp-inner">
           <WhatIfSection liveScenarios={LIVE_SCENARIOS} onOpen={openScenario} onSelect={setHeroId} selectedId={heroId} focusId={lastId} />
         </div>
-        <section className="home-hood" aria-labelledby="home-hood-title">
-          <h2 id="home-hood-title" className="hood-title">{t('home.hood.title')}</h2>
-          <p className="hood-lead">{t('home.hood.lead')}</p>
+        <section className="home-hood" aria-label={t('home.hood.title')}>
           <div className="home-hood-row">
             <BoardsBar />
             <MeasuredHero />

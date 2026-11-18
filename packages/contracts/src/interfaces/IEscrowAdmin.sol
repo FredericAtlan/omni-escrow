@@ -77,6 +77,30 @@ interface IEscrowAdmin {
     /// @param newDelay new delay in seconds
     function setFallbackDelay(uint64 newDelay) external;
 
+    /// @notice Lock minimum changed by the owner (anti-spam, audit fix M7).
+    /// @param oldMin previous minimum
+    /// @param newMin new minimum
+    event MinLockAmountSet(uint256 oldMin, uint256 newMin);
+
+    /// @notice setMinLockAmount outside [MIN_LOCK_AMOUNT_FLOOR, MIN_LOCK_AMOUNT_CEILING].
+    error MinLockAmountOutOfRange(uint256 newMin);
+
+    /// @notice Sets the smallest amount lock() accepts. Caller: owner. Bounds: MIN_LOCK_AMOUNT_FLOOR..CEILING.
+    /// @param newMin new minimum in token base units
+    function setMinLockAmount(uint256 newMin) external;
+
+    /// @notice Smallest amount lock() accepts (token base units).
+    /// @return minimum current minimum
+    function minLockAmount() external view returns (uint256 minimum);
+
+    /// @notice Hard lower bound of minLockAmount (1,000 base units).
+    /// @return floor bound
+    function MIN_LOCK_AMOUNT_FLOOR() external view returns (uint256 floor);
+
+    /// @notice Hard upper bound of minLockAmount (1,000,000 tokens of 6 decimals).
+    /// @return ceiling bound
+    function MIN_LOCK_AMOUNT_CEILING() external view returns (uint256 ceiling);
+
     /// @notice Alert threshold for the gas ETH balance (0 = no alert).
     /// @return threshold threshold in wei
     function gasAlertThreshold() external view returns (uint256 threshold);

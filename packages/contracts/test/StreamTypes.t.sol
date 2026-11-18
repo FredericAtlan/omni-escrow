@@ -24,12 +24,14 @@ contract StreamTypesTest is Test {
         if (f == 0) return t == 1 || t == 2 || t == 3 || t == 5;
         if (f == 1) return t == 0 || t == 2 || t == 3;
         if (f == 3) return t == 4;
+        if (f == 2) return t == 4; // M1: Stopped holding an earned retention -> Settled after the warranty.
         if (f == 5) return t == 3 || t == 2 || t == 0;
         return false;
     }
 
-    /// @notice All 36 pairs: exactly the 11 allowed transitions, everything else (any exit from Stopped or Settled,
-    ///         self-loops, Completed -> Stopped, Paused -> CapReached, CapReached -> Settled|Paused) refused.
+    /// @notice All 36 pairs: exactly the 12 allowed transitions, everything else (any exit from Settled, any exit
+    ///         from Stopped but Settled, self-loops, Completed -> Stopped, Paused -> CapReached,
+    ///         CapReached -> Settled|Paused) refused.
     function test_TransitionTable_IsExact() public pure {
         uint256 allowedCount;
         for (uint8 f; f < 6; ++f) {
@@ -39,7 +41,7 @@ contract StreamTypesTest is Test {
                 if (got) ++allowedCount;
             }
         }
-        assertEq(allowedCount, 11);
+        assertEq(allowedCount, 12);
     }
 
     /// @notice B10 security fix: the cap reached by time is not a reception.
@@ -58,7 +60,8 @@ contract StreamTypesTest is Test {
 
     function test_Transitions_TerminalStatesHaveNoExit() public pure {
         for (uint8 t; t < 6; ++t) {
-            assertFalse(StreamTypes.canTransition(StreamState.Stopped, StreamState(t)));
+            // M1: the only exit from Stopped is the settlement of an earned retention after the warranty.
+            assertEq(StreamTypes.canTransition(StreamState.Stopped, StreamState(t)), t == uint8(StreamState.Settled));
             assertFalse(StreamTypes.canTransition(StreamState.Settled, StreamState(t)));
         }
         assertFalse(StreamTypes.canTransition(StreamState.Completed, StreamState.Stopped));

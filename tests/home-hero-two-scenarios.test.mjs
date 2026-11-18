@@ -1,6 +1,6 @@
 // Home hero: the home hero shows the two ways to build the pool side by side: 'I pay each trade when its step is done' (proof line of
 // the real run, 'See the proofs', 'See it in 3D') and 'I buy the kit and hire the trades' (8 steps, 7 trades, 2 paid
-// by the day, materials bought directly, 'Simulated', 'Plan it' and 'See it in 3D' to pool-3d.html?scenario=P4).
+// by the day, materials bought directly, 'Simulated' until its run is recorded, 'The plan', 'Replay in 3D' and 'On-chain proofs').
 // The title no longer speaks of one mode; pool-3d.html?scenario=P4 opens scenario 2 without the entry card.
 // Cross-checks (part): no 0x value, English only, stacked on phones.
 import test from 'node:test';
@@ -39,7 +39,7 @@ test('two cards, side by side, with the labels of the 3D entry card', () => {
   assert.match(CSS, /@media \(max-width: 760px\) \{\s*\.home-hero-cards \{ grid-template-columns: minmax\(0, 1fr\); \}/, 'stacked on phones');
 });
 
-test('P1 card: fact line of the real run, See the proofs and See it in 3D as card links', () => {
+test('P1 card: fact line of the real run, On-chain proofs and Replay in 3D as card buttons', () => {
   const links = homeHeroLinks(CONFIG);
   assert.equal(t(links.proof.textKey), 'Tested for real on Ethereum Sepolia: 6 escrows, 5 trades paid, 1 refund by the cron, re-assigned to a new trade.');
   assert.equal(t(links.proof.linkKey), 'See the proofs');
@@ -47,25 +47,30 @@ test('P1 card: fact line of the real run, See the proofs and See it in 3D as car
   assert.deepEqual([...p1.facts], [t(links.proof.textKey)]);
   assert.equal(p1.live, true);
   const byKey = Object.fromEntries(p1.links.map((l) => [l.key, l]));
-  assert.equal(byKey.proofs.label, 'See the proofs');
+  assert.equal(byKey.proofs.label, 'On-chain proofs');
   assert.equal(byKey.proofs.href, links.proof.href);
-  assert.equal(byKey.see3d.label, 'See it in 3D');
+  assert.equal(byKey.see3d.label, 'Replay in 3D');
   assert.equal(byKey.see3d.href, './pool-3d.html?scenario=P1&view=3d');
-  assert.match(CODE, /<a className=\{l\.className\} href=\{l\.href\}>\{l\.label\}<\/a>/);
+  assert.match(CODE, /className=\{`\$\{HERO_CARD_LINK_CLASS\}\$\{l\.primary \? ' is-primary' : ''\}`\} href=\{l\.href\}>\{l\.label\}<\/a>/);
 });
 
-test('P4 card: 8 steps, 7 trades, 2 paid by the day, materials bought directly, no badge once run, Plan it and See it in 3D', () => {
+test('P4 card: 8 steps, 7 trades, 2 paid by the day, materials bought directly, no badge once run, proof line first, The plan, Replay in 3D and On-chain proofs', () => {
   const p4 = heroCards(CONFIG)[1];
   assert.deepEqual({ ...heroCardCounts() }, { steps: 8, trades: 7, byDay: 2 });
   assert.equal(t('home.hero.p4.facts', heroCardCounts()), '8 steps, 7 trades, 2 paid by the day (money flows every second), materials bought directly.');
-  assert.deepEqual([...p4.facts], ['8 steps, 7 trades, 2 paid by the day (money flows every second), materials bought directly.']);
+  assert.deepEqual([...p4.facts], [
+    'Tested for real on Ethereum Sepolia: 6 escrows, 3 streams paid by the second, 8 purchases; Reactive paused a landscaper who stopped checking in, a second one finished the job.',
+    '8 steps, 7 trades, 2 paid by the day (money flows every second), materials bought directly.',
+  ]);
+  assert.equal(p4.live, true, 'the live dot on the proof line');
   // Recorded run P4R (run 9 on Sepolia, 17/11): the 'Simulated' badge is gone; it comes back only without P4R.
   assert.equal(p4.simulated, false);
   assert.equal(t('home.hero.p4.badge'), 'Simulated');
   assert.equal('badge' in p4, false);
   assert.deepEqual(p4.links.map((l) => [t(l.labelKey), l.href]), [
-    ['Plan it', './pool-3d.html?scenario=P4'],
-    ['See it in 3D', './pool-3d.html?scenario=P4&view=3d'],
+    ['The plan', './pool-3d.html?scenario=P4'],
+    ['Replay in 3D', './pool-3d.html?scenario=P4&view=3d'],
+    ['On-chain proofs', '#/scenario/P4/simulate'],
   ]);
   assert.equal(P4_PLAN_HREF, './pool-3d.html?scenario=P4');
   assert.equal(P4_3D_HREF, './pool-3d.html?scenario=P4&view=3d');

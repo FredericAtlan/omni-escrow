@@ -54,6 +54,13 @@ interface IEscrowCore {
     error NotSingleMilestone();
     /// @notice The token transfer failed.
     error TransferFailed();
+    /// @notice lock with 0 < amount < minLockAmount (anti-spam, audit fix M7).
+    error AmountBelowMinimum(uint256 amount, uint256 minimum);
+    /// @notice Deadline later than block.timestamp + MAX_LOCK_DURATION (lock or extendDeadline, audit fix M7).
+    error DeadlineTooFar(uint64 deadline, uint64 maxDeadline);
+
+    /// @notice Longest time between now and a deadline accepted by lock / extendDeadline (365 days).
+    function MAX_LOCK_DURATION() external view returns (uint64);
 
     /// @notice Lock of an escrow (frozen v1).
     /// @param escrowId escrow identifier

@@ -23,8 +23,8 @@ test('Real run: the paid line shows the value and the per-trade detail as two di
   const lines = await realLines();
   const paid = lines.find((l) => l.key === 'paid');
   assert.equal(paid.label, 'Paid to the trades');
-  assert.equal(paid.value, '1 USDC');
-  assert.equal(paid.detail, 'of which 0.15 USDC to the New heating installer');
+  assert.equal(paid.value, '1 test USDC');
+  assert.equal(paid.detail, 'of which 0.15 test USDC to the New heating installer');
   const text = renderedText(lines);
   assert.doesNotMatch(text, /USDCof/);
   assert.doesNotMatch(text, /USDCthen/);
@@ -33,12 +33,12 @@ test('Real run: the paid line shows the value and the per-trade detail as two di
   }
 });
 
-test('Real run: the returned line separates 0.15 USDC from the re-locked amount; the actions line is unchanged', async () => {
+test('Real run: the returned line separates 0.15 test USDC from the re-locked amount; the actions line is unchanged', async () => {
   const lines = await realLines();
   const returned = lines.find((l) => l.key === 'returned');
   assert.equal(returned.label, 'Returned to you');
-  assert.equal(returned.value, '0.15 USDC');
-  assert.equal(returned.detail, 'then re-locked: 0.15 USDC');
+  assert.equal(returned.value, '0.15 test USDC');
+  assert.equal(returned.detail, 'then re-locked: 0.15 test USDC');
   const actions = lines.find((l) => l.key === 'actions');
   assert.equal(actions.value, '5 approvals · 1 re-lock · nothing else to do');
   assert.equal(actions.detail, undefined);

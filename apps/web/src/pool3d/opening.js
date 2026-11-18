@@ -90,6 +90,8 @@ export function createSceneChrome({ medallion, medalToggle, camera, controls, ho
     controls.enabled = false;
   }
   function hide() { medallion.hidden = true; flight.active = false; }
+  /** Back from the plan view to a scene left mid-way: the medallion again, the camera where it was. */
+  function show() { medallion.hidden = false; }
 
   /** Per-frame camera flight (damped on every axis; lambda tuned for about two seconds). */
   function update(dt) {
@@ -105,7 +107,7 @@ export function createSceneChrome({ medallion, medalToggle, camera, controls, ho
   }
 
   return {
-    setPlan, descend, hide, update,
+    setPlan, descend, hide, show, update,
     flying: () => flight.active,
     medalOpen: () => !medallion.hidden && !medallion.classList.contains('folded'),
   };

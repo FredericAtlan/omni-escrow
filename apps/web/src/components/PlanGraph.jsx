@@ -25,9 +25,9 @@ function ApplyViewport({ viewport }) {
 /**
  * Workflow graph of a plan: nodes and edges of logic/plan-graph.js, rebuilt by the screen only when a state
  * changes (the cursor alone does not create new objects), fitted inside the panel width (no horizontal scroll), no
- * pan nor zoom: the page scrolls as usual.
+ * pan nor zoom: the page scrolls as usual. height: taller panel for a plan with more rows (P4, logic/p4-replay.js).
  */
-function PlanGraph({ graph }) {
+function PlanGraph({ graph, height = PLAN_GRAPH_HEIGHT, ariaLabel = null }) {
   const ref = useRef(null);
   const [width, setWidth] = useState(() => planGraphPanel(typeof window !== 'undefined' ? window.innerWidth : 1280).width);
   useEffect(() => {
@@ -40,10 +40,10 @@ function PlanGraph({ graph }) {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const viewport = useMemo(() => fitPlanGraph(graph.nodes, { width, height: PLAN_GRAPH_HEIGHT }), [graph.nodes, width]);
+  const viewport = useMemo(() => fitPlanGraph(graph.nodes, { width, height }), [graph.nodes, width, height]);
   const [initial] = useState(() => ({ x: viewport.x, y: viewport.y, zoom: viewport.zoom }));
   return (
-    <div className="plan-graph" ref={ref} role="img" aria-label={t('plan.graph.aria')}>
+    <div className="plan-graph" ref={ref} role="img" aria-label={ariaLabel ?? t('plan.graph.aria')} style={height === PLAN_GRAPH_HEIGHT ? undefined : { height }}>
       <ReactFlow
         className="cockpit-flow"
         colorMode="dark"

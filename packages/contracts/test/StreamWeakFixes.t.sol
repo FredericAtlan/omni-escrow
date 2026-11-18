@@ -71,23 +71,24 @@ contract StreamWeakFixesTest is StreamTestBase {
         _blSetup();
         bl.blockAddress(artisan);
         vm.expectEmit(true, true, false, true, address(bs));
-        emit PaymentCredited(1, artisan, DEPOSIT);
+        emit PaymentCredited(1, artisan, _net(DEPOSIT));
         uint256 id = _blOpen();
         _warp(36_000);
+        uint256 earned = DEPOSIT + RATE * 36_000;
         uint256 flowed = bs.owedNow(id);
-        assertEq(flowed, DEPOSIT + RATE * 36_000);
+        assertEq(flowed, _net(earned));
 
         vm.expectEmit(true, true, false, true, address(bs));
-        emit PaymentCredited(id, artisan, flowed - DEPOSIT);
+        emit PaymentCredited(id, artisan, flowed - _net(DEPOSIT));
         vm.expectEmit(true, false, false, true, address(bs));
-        emit StreamStopped(id, flowed - DEPOSIT, CAP - flowed);
+        emit StreamStopped(id, flowed - _net(DEPOSIT), CAP - earned);
         vm.prank(payer);
         bs.stop(id);
 
         assertEq(uint256(bs.streamOf(id).state), uint256(StreamState.Stopped));
-        assertEq(bl.balanceOf(payer), FUNDS - flowed, "payer got the unearned part, retention included");
+        assertEq(bl.balanceOf(payer), FUNDS - earned, "payer got the unearned part only");
         assertEq(bl.balanceOf(artisan), 0);
-        assertEq(bs.credits(artisan), flowed, "credit == exactly what had flowed");
+        assertEq(bs.credits(artisan), flowed, "credit == exactly the withdrawable part of what was earned");
         _blConserved(_one(id));
 
         // Still blocked: withdrawCredit reverts and leaves the credit untouched.
@@ -103,7 +104,7 @@ contract StreamWeakFixesTest is StreamTestBase {
         bs.withdrawCredit();
         assertEq(bl.balanceOf(artisan), flowed);
         assertEq(bs.credits(artisan), 0);
-        assertEq(bl.balanceOf(address(bs)), 0);
+        assertEq(bl.balanceOf(address(bs)), earned - flowed, "only the earned retention is still held");
 
         // No double payment.
         vm.prank(artisan);
@@ -119,27 +120,27 @@ contract StreamWeakFixesTest is StreamTestBase {
         uint256 id = _blOpen();
         _warp(1_000);
         uint256 owed = bs.owedNow(id);
+        uint256 earned = DEPOSIT + RATE * 1_000;
         bl.blockAddress(payer);
         vm.expectEmit(true, true, false, true, address(bs));
-        emit PaymentCredited(id, payer, CAP - owed);
+        emit PaymentCredited(id, payer, CAP - earned);
         vm.prank(payer);
         bs.stop(id);
         assertEq(bl.balanceOf(artisan), owed, "artisan paid");
         assertEq(bl.balanceOf(payer), FUNDS - CAP);
-        assertEq(bs.credits(payer), CAP - owed, "unearned part, retention included, credited to the payer");
-        assertGe(bs.credits(payer), RETENTION);
+        assertEq(bs.credits(payer), CAP - earned, "unearned part credited to the payer");
         _blConserved(_one(id));
 
         vm.prank(payer);
         vm.expectRevert(IStreamEscrow.TokenTransferFailed.selector);
         bs.withdrawCredit();
-        assertEq(bs.credits(payer), CAP - owed, "failed withdrawal keeps the credit");
+        assertEq(bs.credits(payer), CAP - earned, "failed withdrawal keeps the credit");
 
         bl.unblockAddress(payer);
         vm.prank(payer);
         bs.withdrawCredit();
-        assertEq(bl.balanceOf(payer), FUNDS - owed);
-        assertEq(bl.balanceOf(address(bs)), 0);
+        assertEq(bl.balanceOf(payer), FUNDS - earned);
+        assertEq(bl.balanceOf(address(bs)), earned - owed, "earned retention held for the warranty");
     }
 
     function test_C5_ArtisanBlocked_AcceptAndSettleSucceed_Credited() public {
@@ -150,7 +151,7 @@ contract StreamWeakFixesTest is StreamTestBase {
         vm.prank(payer);
         bs.accept(id);
         assertEq(uint256(bs.streamOf(id).state), uint256(StreamState.Completed));
-        assertEq(bs.credits(artisan), CAP - RETENTION - DEPOSIT);
+        assertEq(bs.credits(artisan), CAP - RETENTION - _net(DEPOSIT));
         _blConserved(_one(id));
 
         _warp(WARRANTY);
@@ -159,13 +160,13 @@ contract StreamWeakFixesTest is StreamTestBase {
         vm.prank(address(proxy));
         bs.settleRetention(reactiveContract, id);
         assertEq(uint256(bs.streamOf(id).state), uint256(StreamState.Settled));
-        assertEq(bs.credits(artisan), CAP - DEPOSIT);
+        assertEq(bs.credits(artisan), CAP - _net(DEPOSIT));
         _blConserved(_one(id));
 
         vm.prank(artisan);
         vm.expectRevert(IStreamEscrow.TokenTransferFailed.selector);
         bs.withdrawCredit();
-        assertEq(bs.credits(artisan), CAP - DEPOSIT);
+        assertEq(bs.credits(artisan), CAP - _net(DEPOSIT));
 
         bl.unblockAddress(artisan);
         vm.prank(artisan);
@@ -181,15 +182,15 @@ contract StreamWeakFixesTest is StreamTestBase {
         bl.blockAddress(artisan);
         vm.prank(artisan);
         uint256 w = bs.withdraw(id);
-        assertEq(w, RATE * 1_000);
-        assertEq(bs.credits(artisan), DEPOSIT + RATE * 1_000 - DEPOSIT);
+        assertEq(w, _net(DEPOSIT + RATE * 1_000) - _net(DEPOSIT));
+        assertEq(bs.credits(artisan), w);
         vm.prank(payer);
         bs.accept(id);
         _warp(WARRANTY + bs.retentionDelayOf(id));
         vm.prank(artisan);
         bs.claimRetention(id);
-        assertEq(bs.credits(artisan), CAP - DEPOSIT);
-        assertEq(bl.balanceOf(artisan), DEPOSIT);
+        assertEq(bs.credits(artisan), CAP - _net(DEPOSIT));
+        assertEq(bl.balanceOf(artisan), _net(DEPOSIT));
         _blConserved(_one(id));
     }
 
@@ -201,13 +202,14 @@ contract StreamWeakFixesTest is StreamTestBase {
         bl.blockAddress(artisan);
         vm.prank(payer);
         bs.stop(id);
-        assertEq(bs.credits(artisan), RATE * 1_000);
-        assertEq(bl.balanceOf(artisan), DEPOSIT);
+        uint256 due = _net(DEPOSIT + RATE * 1_000) - _net(DEPOSIT);
+        assertEq(bs.credits(artisan), due);
+        assertEq(bl.balanceOf(artisan), _net(DEPOSIT));
         _blConserved(_one(id));
         vm.prank(artisan);
         vm.expectRevert(IStreamEscrow.TokenTransferFailed.selector);
         bs.withdrawCredit();
-        assertEq(bs.credits(artisan), RATE * 1_000);
+        assertEq(bs.credits(artisan), due);
     }
 
     function test_C5_CreditsAddUpAcrossStreams() public {
@@ -220,7 +222,8 @@ contract StreamWeakFixesTest is StreamTestBase {
         bs.stop(id1);
         vm.prank(payer);
         bs.stop(id2);
-        assertEq(bs.credits(artisan), 2 * RATE * 500);
+        uint256 earned = DEPOSIT + RATE * 500;
+        assertEq(bs.credits(artisan), 2 * (_net(earned) - _net(DEPOSIT)));
         uint256[] memory both = new uint256[](2);
         both[0] = id1;
         both[1] = id2;
@@ -228,8 +231,8 @@ contract StreamWeakFixesTest is StreamTestBase {
         bl.unblockAddress(artisan);
         vm.prank(artisan);
         bs.withdrawCredit();
-        assertEq(bl.balanceOf(artisan), 2 * (DEPOSIT + RATE * 500));
-        assertEq(bl.balanceOf(address(bs)), 0);
+        assertEq(bl.balanceOf(artisan), 2 * _net(earned));
+        assertEq(bl.balanceOf(address(bs)), 2 * (earned - _net(earned)), "earned retentions held");
     }
 
     function test_C5_NoCredit_Reverts() public {
@@ -261,7 +264,8 @@ contract StreamWeakFixesTest is StreamTestBase {
         vm.prank(payer);
         rs.stop(id);
         uint256 credit = rs.credits(address(thief));
-        assertEq(credit, DEPOSIT + RATE * 1_000);
+        assertEq(credit, _net(DEPOSIT + RATE * 1_000));
+        uint256 retained = DEPOSIT + RATE * 1_000 - credit;
         rt.unblockAddress(address(thief));
 
         rt.arm(address(thief), abi.encodeCall(CreditThief.attack, ()));
@@ -271,7 +275,7 @@ contract StreamWeakFixesTest is StreamTestBase {
         assertEq(rt.revertData(), abi.encodeWithSelector(IStreamEscrow.Reentrancy.selector));
         assertEq(rt.balanceOf(address(thief)), credit, "withdrawn total == credit, never more");
         assertEq(rs.credits(address(thief)), 0);
-        assertEq(rt.balanceOf(address(rs)), CAP, "the other stream's funds are untouched");
+        assertEq(rt.balanceOf(address(rs)), CAP + retained, "the other stream's funds are untouched");
 
         vm.expectRevert(IStreamEscrow.NoCredit.selector);
         thief.pull();
@@ -371,7 +375,8 @@ contract StreamWeakFixesTest is StreamTestBase {
         uint256 owed0 = stream.owedNow(id);
         _warp(10);
         uint256 owed1 = stream.owedNow(id);
-        assertEq(owed1, owed0 + RATE * 10, "flows again");
+        assertEq(owed0, _net(CAP));
+        assertEq(owed1, _net(CAP + RATE * 10), "flows again");
         _warp(10);
         assertGt(stream.owedNow(id), owed1, "owed grows with time");
         assertLe(stream.owedNow(id), _s(id).cap - _s(id).retention);

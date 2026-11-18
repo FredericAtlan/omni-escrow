@@ -456,40 +456,77 @@
 .what-if-row-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .what-if-row-outcome { grid-column: 2 / span 2; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .what-if-row .what-if-sim { grid-column: 3; grid-row: 1; font-size: var(--oe-fs-xs); color: var(--oe-text-muted); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-pill); padding: 0 var(--oe-space-2); }
+/* Animated architecture: a band right under the title, sticky at the top; the panel sticks just under it. */
+.what-if { --what-if-dock-h: 232px; }
+.what-if-dock {
+  position: sticky; top: 0; z-index: 5; margin: 0 0 var(--oe-space-4); padding: var(--oe-space-2) 0;
+  background: linear-gradient(180deg, var(--oe-surface), var(--oe-bg)); border-bottom: 1px solid var(--oe-border); box-shadow: 0 8px 18px -10px var(--oe-bg);
+}
+.what-if-dock .lp-loop { max-width: 640px; margin: 0 auto; }
+.what-if-dock .lp-loop-svg { max-height: 180px; }
 .what-if-panel {
-  position: sticky; top: var(--oe-space-4); display: flex; flex-direction: column; gap: var(--oe-space-3);
+  position: sticky; top: calc(var(--what-if-dock-h) + var(--oe-space-3)); display: flex; flex-direction: column; gap: var(--oe-space-3);
   padding: var(--oe-space-4); background: var(--oe-surface); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg);
 }
 .what-if-panel-title { margin: 0; font-size: var(--oe-fs-lg); color: var(--oe-text); }
-.what-if-panel-story { margin: 0; color: var(--oe-text-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.what-if-actions { display: flex; flex-wrap: wrap; gap: var(--oe-space-2); align-items: center; }
+.what-if-panel-story { margin: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-lg); line-height: 1.45; }
+/* The three ways in, stacked full width: label and one-line hint, an arrow on the right. The wallet one is the primary
+   (violet), the real run is outlined in the accent colour, the simulation is the quietest (dashed outline). */
+.what-if-actions { display: flex; flex-direction: column; gap: var(--oe-space-2); }
 .what-if-action {
-  display: inline-flex; align-items: center; min-height: var(--oe-target); padding: 0 var(--oe-space-4);
-  border: 1px solid var(--oe-border); border-radius: var(--oe-radius-md); color: var(--oe-text); text-decoration: none;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--oe-space-3); min-height: var(--oe-target);
+  padding: var(--oe-space-2) var(--oe-space-4); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-md);
+  color: var(--oe-text); text-decoration: none; background: var(--oe-surface); transition: transform var(--oe-dur-fast) var(--oe-ease);
 }
-.what-if-action.is-wallet { background: var(--oe-accent); color: var(--oe-accent-contrast); border-color: var(--oe-accent); font-weight: 600; }
-.what-if-action.is-sim { border-color: transparent; color: var(--oe-text-muted); }
+.what-if-action:hover { transform: translateY(-1px); }
+.what-if-action:hover .what-if-action-arrow { transform: translateX(3px); }
+.what-if-action-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.what-if-action-label { font-weight: 700; font-size: var(--oe-fs-lg); }
+.what-if-action-hint { font-size: var(--oe-fs-md); color: var(--oe-text-muted); }
+.what-if-action-arrow { font-size: var(--oe-fs-lg); transition: transform var(--oe-dur-fast) var(--oe-ease); }
+.what-if-action.is-wallet { background: var(--oe-primary-bg); color: var(--oe-primary-text); border-color: transparent; box-shadow: var(--oe-primary-halo); }
+.what-if-action.is-wallet .what-if-action-hint { color: var(--oe-primary-text); opacity: .8; }
+.what-if-action.is-run { border-color: var(--oe-accent); }
+.what-if-action.is-run .what-if-action-arrow { color: var(--oe-accent); }
+.what-if-action.is-sim { border-style: dashed; background: transparent; }
 @media (max-width: 760px) {
   .what-if-layout { grid-template-columns: minmax(0, 1fr); }
   /* Accordion: the panel opens under the selected row and scrolls with the list. */
   .what-if-panel.is-accordion { position: static; margin: var(--oe-space-2) 0 var(--oe-space-3); }
+  .what-if-dock .lp-loop-svg { max-height: 120px; }
 }
 
 /* ---------- Home hero: the two ways to build the pool, side by side and at the same level (stacked on phones) ---------- */
 .home-hero-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--oe-space-3); margin: var(--oe-space-4) 0; }
 .home-hero-card {
   display: flex; flex-direction: column; gap: var(--oe-space-2); padding: var(--oe-space-4);
-  border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: var(--oe-surface);
+  border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: linear-gradient(180deg, var(--oe-surface-2) 0%, var(--oe-surface) 100%);
 }
-.home-hero-card-title { margin: 0; font-size: var(--oe-fs-lg); line-height: 1.3; color: var(--oe-text); }
+.home-hero-card-title { margin: 0; font-size: var(--oe-fs-lg); line-height: 1.3; color: var(--oe-text); text-transform: uppercase; letter-spacing: 0.02em; }
 .home-hero-card-mode, .home-hero-card-facts { margin: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); line-height: 1.45; }
+/* The description says how you pay: it reads first (body size, full contrast); the proof that it ran comes next, as a
+   green-edged callout; the last fact line stays small and muted. */
+.home-hero-card-mode { color: var(--oe-text); font-size: var(--oe-fs-lg); font-weight: 500; }
+.home-hero-card-mode + .home-hero-card-facts {
+  padding: var(--oe-space-2) var(--oe-space-3); border-left: 3px solid var(--oe-state-released);
+  border-radius: var(--oe-radius-sm); background: var(--oe-state-released-soft); color: var(--oe-text);
+}
 .home-hero-card-facts .lp-live-dot { vertical-align: 1px; }
-.home-hero-card-links { margin: auto 0 0; color: var(--oe-text-muted); }
-/* The one link class of both cards (P1 and P4): same size, same style, same place under the text. */
-/* 14 px at least on every screen (readable), 44 px touch target on phones. */
-.home-hero-card-link { display: inline-flex; align-items: center; min-height: var(--oe-target); color: var(--oe-accent); font-size: 14px; font-weight: 600; }
+/* The buttons of both cards (P1 and P4): one class, same size, same order, two per row; 'Replay in 3D' is the primary. */
+/* 14 px at least on every screen (readable), 44 px touch target. */
+.home-hero-card-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--oe-space-2); margin: auto 0 0; padding-top: var(--oe-space-2); }
+.home-hero-card-link {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 var(--oe-space-3);
+  border: 1px solid var(--oe-border); border-radius: var(--oe-radius-md); color: var(--oe-text); font-size: 14px;
+  font-weight: 600; text-align: center; text-decoration: none;
+}
+.home-hero-card-link:hover, .home-hero-card-link:focus-visible { border-color: var(--oe-accent); }
+.home-hero-card-link.is-primary { background: var(--oe-primary-bg); border-color: transparent; color: var(--oe-primary-text); box-shadow: var(--oe-primary-halo); }
 @media (max-width: 480px), (pointer: coarse) {
-  .home-hero-card-link { min-height: 44px; padding: 0 2px; }
+  .home-hero-card-link { min-height: 44px; }
+}
+@media (max-width: 380px) {
+  .home-hero-card-actions { grid-template-columns: minmax(0, 1fr); }
 }
 .home-hero-card-badge {
   display: inline-block; margin-left: var(--oe-space-2); padding: 0 var(--oe-space-2); vertical-align: middle;

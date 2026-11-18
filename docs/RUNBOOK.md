@@ -151,14 +151,46 @@ Checks:
 Run by the maintainer only. The workflow `.github/workflows/paid-on-merge.yml` ships **disabled**: it only runs
 when a PR is merged into main **and** the repository variable `PAID_ON_MERGE_ENABLED` is `true`.
 It computes `proofHash = keccak256(merge commit SHA)`, signs the ProofVerifier EIP-712 digest and calls
-`submitProof` (`scripts/paid-on-merge/submit-proof.mjs --live`). Versions of the GitHub actions used
-(`actions/checkout@v4`, `actions/setup-node@v4`): assumption to confirm before enabling.
+`submitProof` (`scripts/paid-on-merge/submit-proof.mjs --live`).
+
+Security design (audit fix M11, checked by `tests/paid-on-merge-workflow.test.mjs`):
+
+- Trigger `pull_request_target` (types `closed`) and job condition `github.event.pull_request.merged == true`.
+  Per the GitHub documentation, secrets are not passed to `pull_request` runs from a fork, while
+  `pull_request_target` runs with secrets in the base repository context: the workflow therefore never checks out
+  or runs PR code. The checkout is the default branch (`github.event.repository.default_branch`), never the PR head,
+  the merge commit or `refs/pull/*`; the merge commit SHA is only hashed, passed through `env`, never interpolated
+  into a `run:` line.
+- Protected environment `paid-on-merge`: the job only gets the signer key after a human approval.
+- Least privilege: `permissions: {}` at workflow level, `contents: read` and `pull-requests: read` for the job,
+  `persist-credentials: false` on the checkout.
+- Dependencies installed with `npm ci` in `scripts/paid-on-merge` from its `package-lock.json`.
+
+GitHub actions pinned by commit SHA (in both `paid-on-merge.yml` and `cockpit-pages.yml`), read from the
+actions' repositories (`git ls-remote`) on 2026-11-17, when the `v4` tag pointed to `v4.4.0`:
+
+| Action | Tag | Commit |
+|---|---|---|
+| actions/checkout | v4.4.0 | `11d5960a326750d5838078e36cf38b85af677262` |
+| actions/setup-node | v4.4.0 | `49933ea5288caeca8642d1e84afbd3f7d6820020` |
+
+To upgrade, read the new tag's commit (`git ls-remote https://github.com/actions/checkout refs/tags/<tag>`) and
+update both workflows together.
+
+Lockfile: `scripts/paid-on-merge/package-lock.json` is committed (generated with
+`npm install --package-lock-only --ignore-scripts`); regenerate it the same way after any dependency change.
+Known advisory: `npm audit` reports GHSA-848j-6mx2-7j84 on `elliptic`, a dependency of ethers v5 with no v5 fix;
+the only fix is a migration of the script to ethers v6 (a separate decision).
+
+Protected environment (Settings → Environments → New environment): name `paid-on-merge`, **Required reviewers** = the
+maintainer (and nobody who can push unreviewed to main), deployment branches = `main` only. Store the signer key as an
+**environment** secret of `paid-on-merge`, not as a repository secret.
 
 GitHub secret and variables to create (names only; no value in the repository):
 
 | Name | Type | Expected value |
 |---|---|---|
-| `PROOF_SIGNER_PRIVATE_KEY` | secret | key of the signer designated by the DAO for escrow `ESCROW_ID` (dedicated test account) |
+| `PROOF_SIGNER_PRIVATE_KEY` | environment secret (`paid-on-merge`) | key of the signer designated by the DAO for escrow `ESCROW_ID` (dedicated test account) |
 | `RPC_URL` | variable | RPC endpoint of the ProofVerifier chain (same value as `SEPOLIA_RPC_URL`) |
 | `PROOF_VERIFIER_ADDRESS` | variable | ProofVerifier address (same value as `PROOF_VERIFIER_ADDR`) |
 | `ESCROW_ID` | variable | number of the demo escrow |
@@ -168,7 +200,7 @@ Commands (the `gh` CLI prompts for the secret value interactively: it appears ne
 shell history):
 
 ```bash
-gh secret set PROOF_SIGNER_PRIVATE_KEY
+gh secret set PROOF_SIGNER_PRIVATE_KEY --env paid-on-merge
 gh variable set RPC_URL
 gh variable set PROOF_VERIFIER_ADDRESS
 gh variable set ESCROW_ID

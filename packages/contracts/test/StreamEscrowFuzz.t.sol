@@ -16,36 +16,45 @@ contract StreamEscrowFuzzTest is StreamTestBase {
         uint256 limit;
     }
 
+    /// @dev Smallest cap accepted by open (StreamEscrow.MIN_CAP, anti-spam M7).
+    uint256 internal constant MIN_CAP_ = 1_000;
+
     function _params(uint256 deposit, uint256 rate, uint256 cap, uint16 bps) internal pure returns (P memory p) {
         // Up to 1,000,000 test USDC per stream (payer funds: FUNDS = 10,000,000).
-        p.cap = bound(cap, 1, 1_000_000e6);
+        p.cap = bound(cap, MIN_CAP_, 1_000_000e6);
         p.bps = uint16(bound(bps, 0, 2_000));
         p.ret = StreamTypes.retentionOf(p.cap, p.bps);
         p.limit = p.cap - p.ret;
-        p.deposit = bound(deposit, 0, p.limit);
+        p.deposit = bound(deposit, 0, p.cap);
         p.rate = bound(rate, 0, 1e9);
     }
 
-    function _expected(P memory p, uint256 secs) internal pure returns (uint256) {
+    /// @dev Earned after `secs` active seconds: min(deposit + rate * secs, cap) (M1: the whole cap can be earned).
+    function _earned(P memory p, uint256 secs) internal pure returns (uint256) {
         uint256 raw = p.deposit + p.rate * secs;
-        return raw < p.limit ? raw : p.limit;
+        return raw < p.cap ? raw : p.cap;
     }
 
-    /// @dev Like _params, but the stream always has room to flow (cap >= 10, deposit < cap - retention), so a pause
-    ///      is always possible right after opening.
+    /// @dev Cumulative withdrawable after `secs`: floor(earned * (10000 - bps) / 10000).
+    function _expected(P memory p, uint256 secs) internal pure returns (uint256) {
+        return StreamTypes.withdrawableOf(_earned(p, secs), p.bps);
+    }
+
+    /// @dev Like _params, but the stream always has room to flow (deposit < cap), so a pause is always possible right
+    ///      after opening.
     function _roomyParams(uint256 deposit, uint256 rate, uint256 cap, uint16 bps) internal pure returns (P memory p) {
-        p.cap = bound(cap, 10, 1_000_000e6);
+        p.cap = bound(cap, MIN_CAP_, 1_000_000e6);
         p.bps = uint16(bound(bps, 0, 2_000));
         p.ret = StreamTypes.retentionOf(p.cap, p.bps);
         p.limit = p.cap - p.ret;
-        p.deposit = bound(deposit, 0, p.limit - 1);
+        p.deposit = bound(deposit, 0, p.cap - 1);
         p.rate = bound(rate, 0, 1e9);
     }
 
     /// @dev Last active second strictly before the cap is reached (bounded at `maxSecs`).
     function _lastSecondBeforeCap(P memory p, uint256 maxSecs) internal pure returns (uint256) {
         if (p.rate == 0) return maxSecs;
-        uint256 room = p.limit - p.deposit;
+        uint256 room = p.cap - p.deposit;
         uint256 need = room / p.rate + (room % p.rate == 0 ? 0 : 1);
         return need - 1 < maxSecs ? need - 1 : maxSecs;
     }
@@ -67,14 +76,15 @@ contract StreamEscrowFuzzTest is StreamTestBase {
         uint256 tp = bound(pauseLen, 1, 60 days);
         uint256 t2 = bound(d2, 0, 60 days);
         uint256 id = _open(p.deposit, p.rate, p.cap, p.bps, WARRANTY, 0);
-        assertEq(usdc.balanceOf(artisan), p.deposit);
+        assertEq(usdc.balanceOf(artisan), StreamTypes.withdrawableOf(p.deposit, p.bps));
         assertEq(_s(id).retention, p.ret);
 
         _warp(t1);
         uint256 o1 = stream.owedNow(id);
         assertEq(o1, _expected(p, t1));
-        assertEq(o1, StreamTypes.owed(p.deposit, p.rate, t1, p.cap, p.ret));
-        assertLt(o1, p.limit, "still below the cap before the pause");
+        assertEq(stream.earnedNow(id), StreamTypes.owed(p.deposit, p.rate, t1, p.cap, 0));
+        assertEq(stream.retainedNow(id), stream.earnedNow(id) - o1, "earned == withdrawable + retained");
+        assertLt(stream.earnedNow(id), p.cap, "still below the cap before the pause");
         assertEq(_state(id), uint8(StreamState.Active));
 
         // The pause always happens.
@@ -94,7 +104,7 @@ contract StreamEscrowFuzzTest is StreamTestBase {
         assertEq(o2, _expected(p, t1 + t2));
         assertLe(o2, p.limit);
 
-        assertEq(_withdraw(id), o2 - p.deposit);
+        assertEq(_withdraw(id), o2 - StreamTypes.withdrawableOf(p.deposit, p.bps));
         assertEq(usdc.balanceOf(artisan), o2);
         assertEq(_held(id), p.cap - o2);
         assertEq(usdc.balanceOf(address(stream)), p.cap - o2);
@@ -107,10 +117,17 @@ contract StreamEscrowFuzzTest is StreamTestBase {
             assertEq(usdc.balanceOf(artisan), p.cap);
             assertEq(usdc.balanceOf(payer), FUNDS - p.cap);
         } else {
+            uint256 e2 = _earned(p, t1 + t2);
             _asPayer();
             stream.stop(id);
             assertEq(usdc.balanceOf(artisan), o2);
-            assertEq(usdc.balanceOf(payer), FUNDS - o2, "cap - owed back to the payer");
+            assertEq(usdc.balanceOf(payer), FUNDS - e2, "cap - earned back to the payer");
+            assertEq(usdc.balanceOf(address(stream)), e2 - o2, "earned retention held");
+            if (stream.warrantyEndsAt(id) != 0) {
+                vm.warp(stream.warrantyEndsAt(id));
+                _relaySettle(id);
+            }
+            assertEq(usdc.balanceOf(artisan), e2, "artisan ends with exactly what was earned");
         }
         assertEq(usdc.balanceOf(address(stream)), 0);
         assertEq(usdc.balanceOf(artisan) + usdc.balanceOf(payer), FUNDS, "no wei lost");
@@ -130,7 +147,7 @@ contract StreamEscrowFuzzTest is StreamTestBase {
         bool relayPauses
     ) public {
         P memory p = _params(deposit, rate, cap, bps);
-        uint64 w = uint64(bound(window, 1, 7 days));
+        uint64 w = uint64(bound(window, stream.MIN_CHECKIN_WINDOW(), 7 days));
         uint256 t1 = bound(d1, 0, 30 days);
         uint256 id = _open(p.deposit, p.rate, p.cap, p.bps, WARRANTY, w);
         _warp(t1);

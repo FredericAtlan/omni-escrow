@@ -73,12 +73,13 @@ contract StreamHandler is Test {
         if (n >= MAX_STREAMS) return;
         address p = payerAt(n);
         address a = artisanAt(n);
-        cap = bound(cap, 1, 1_000_000e6);
-        bps = uint16(bound(bps, 0, 2_000));
-        deposit = bound(deposit, 0, cap - StreamTypes.retentionOf(cap, bps));
+        cap = bound(cap, stream.MIN_CAP(), 1_000_000e6);
+        bps = uint16(bound(bps, 0, StreamTypes.MAX_RETENTION_BPS));
+        // Mostly partial deposits; a deposit equal to the cap (opens in CapReached) now and then.
+        deposit = seed % 7 == 1 ? cap : bound(deposit, 0, cap);
         rate = bound(rate, 0, 100e6);
         warranty = uint64(bound(warranty, 0, 30 days));
-        window = seed % 3 == 0 ? 0 : uint64(bound(window, 1 hours, 3 days));
+        window = seed % 3 == 0 ? 0 : uint64(bound(window, stream.MIN_CHECKIN_WINDOW(), 3 days));
         usdc.mint(p, FUND_EACH);
         vm.prank(p);
         usdc.approve(address(stream), type(uint256).max);
@@ -97,6 +98,17 @@ contract StreamHandler is Test {
 
     function warp(uint256 dt) external {
         vm.warp(block.timestamp + bound(dt, 1, 2 days));
+    }
+
+    /// @notice Long jump (up to 10 days) so the tacit-acceptance delay and warranties can elapse.
+    function warpLong(uint256 dt) external {
+        vm.warp(block.timestamp + bound(dt, 1 days, 10 days));
+    }
+
+    /// @notice M1: the artisan completes a stream left in CapReached past TACIT_ACCEPTANCE_DELAY.
+    function completeByTacitAcceptance(uint256 i) external {
+        (bool has, uint256 id,, address a) = _pick(i);
+        if (has) _act(id, a, abi.encodeCall(stream.completeByTacitAcceptance, (id)));
     }
 
     function withdraw(uint256 i) external {

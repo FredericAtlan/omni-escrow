@@ -88,3 +88,14 @@ test('HeroLoop is rendered by the panel of "What if…?" and no longer by "Under
   assert.match(css, /\.what-if-panel \{[^}]*position: sticky;/);
   assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*?\.what-if-panel\.is-accordion \{[^}]*position: static;/);
 });
+
+test('What if…?: the animated architecture right under the title, sticky; three actions with a hint each', () => {
+  const section = read('apps', 'web', 'src', 'components', 'WhatIfSection.jsx');
+  const dock = section.indexOf('<div className="what-if-dock">');
+  assert.ok(dock > section.indexOf("t('whatIf.lead')") && dock < section.indexOf('<div className="what-if-layout">'), 'title, loop, then the list');
+  assert.ok(section.indexOf('<HeroLoop') > dock && section.indexOf('<HeroLoop') < section.indexOf('<div className="what-if-layout">'));
+  assert.match(section, /<span className="what-if-action-hint">\{a\.hint\}<\/span>/);
+  const css = read('apps', 'web', 'src', 'launchpad.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /\.what-if-dock \{\n\s*position: sticky; top: 0;/);
+  for (const a of panelFor('S1', {}).actions) assert.ok(a.hint, a.kind);
+});

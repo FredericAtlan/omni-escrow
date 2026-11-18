@@ -36,6 +36,7 @@ contract StreamReactiveRelay is AbstractReactive {
     uint256 public immutable STREAM_ACCEPTED_TOPIC0 = uint256(IStreamEscrow.StreamAccepted.selector);
     uint256 public immutable STREAM_EXTENDED_TOPIC0 = uint256(IStreamEscrow.StreamExtended.selector);
     uint256 public immutable RETENTION_SETTLED_TOPIC0 = uint256(IStreamEscrow.RetentionSettled.selector);
+    uint256 public immutable RETENTION_HELD_TOPIC0 = uint256(IStreamEscrow.RetentionHeld.selector);
 
     uint64 public constant MIN_CALLBACK_GAS = 100_000;
     /// @notice A request with no visible effect is re-issued after this number of reactive blocks.
@@ -43,6 +44,9 @@ contract StreamReactiveRelay is AbstractReactive {
     /// @notice Maximum number of requests per stream and per action.
     uint8 public constant MAX_ATTEMPTS = 3;
     uint16 public constant MAX_PER_TICK_LIMIT = 50;
+    /// @notice Dust threshold (audit fix M7): mirror of StreamEscrow.MIN_CAP (the relay lives on another chain and does
+    ///         not read the escrow). A stream whose cap is below it is never listed and never triggers a callback.
+    uint256 public constant DUST_THRESHOLD = 1_000;
 
     struct Entry {
         uint64 lastCheckIn;
@@ -55,6 +59,8 @@ contract StreamReactiveRelay is AbstractReactive {
         uint8 absenceAttempts;
         uint8 settleAttempts;
         uint64 lastRequestBlock;
+        /// @notice Opened with a cap below DUST_THRESHOLD: ignored for its whole life.
+        bool dust;
     }
 
     uint256 public immutable streamChainId;
@@ -86,6 +92,14 @@ contract StreamReactiveRelay is AbstractReactive {
     event DuplicateLogIgnored(bytes32 indexed key);
     event CronSwitched(bool indexed on, uint256 openStreams);
     event CronSwitchFailed(bool indexed on);
+    /// @notice Audit fix M3: an entry whose attempts are exhausted left the watch list (`attempts` = exhausted counter).
+    event EntryUnlisted(uint256 indexed id, uint8 attempts);
+    /// @notice An entry joined the watch list (first listing or re-listing after a relevant event).
+    event EntryListed(uint256 indexed id);
+    /// @notice The CRON subscription was switched on or off (successful call to the system contract).
+    event CronSubscriptionChanged(bool active);
+    /// @notice A stream below DUST_THRESHOLD was ignored (never listed, no callback).
+    event DustIgnored(uint256 indexed id, uint256 cap);
 
     constructor(
         uint256 streamChainId_,
@@ -113,6 +127,7 @@ contract StreamReactiveRelay is AbstractReactive {
         _subscribe(STREAM_ACCEPTED_TOPIC0);
         _subscribe(STREAM_EXTENDED_TOPIC0);
         _subscribe(RETENTION_SETTLED_TOPIC0);
+        _subscribe(RETENTION_HELD_TOPIC0);
     }
 
     /// @notice Reaction to each tracked log: CRON tick or stream event. Each log is processed once.
@@ -151,6 +166,11 @@ contract StreamReactiveRelay is AbstractReactive {
         return _open.length;
     }
 
+    /// @notice Number of streams currently watched (the CRON is subscribed only while it is non-zero).
+    function listedCount() external view returns (uint256) {
+        return _open.length;
+    }
+
     function openAt(uint256 index) external view returns (uint256) {
         return _open[index];
     }
@@ -165,9 +185,16 @@ contract StreamReactiveRelay is AbstractReactive {
         uint256 id = log_.topic1;
         Entry storage e = _entries[id];
         uint256 t0 = log_.topic0;
+        if (e.dust) return; // dust stream: every later event is ignored
         if (t0 == STREAM_OPENED_TOPIC0) {
-            (,,,,, uint64 window) = abi.decode(log_.data, (uint256, uint256, uint256, uint256, uint64, uint64));
+            (uint256 cap,,,,, uint64 window) =
+                abi.decode(log_.data, (uint256, uint256, uint256, uint256, uint64, uint64));
             if (e.terminal) return;
+            if (cap < DUST_THRESHOLD) {
+                e.dust = true;
+                emit DustIgnored(id, cap);
+                return;
+            }
             e.checkInWindow = window;
             if (e.lastCheckIn == 0) e.lastCheckIn = uint64(block.timestamp);
             // Watched only when there is something to watch: a check-in window now, or a warranty once accepted.
@@ -178,13 +205,16 @@ contract StreamReactiveRelay is AbstractReactive {
             }
         } else if (t0 == CHECKED_IN_TOPIC0) {
             _seen(e, abi.decode(log_.data, (uint64)));
+            _relist(id, e);
         } else if (t0 == STREAM_PAUSED_TOPIC0) {
             e.paused = true;
         } else if (t0 == STREAM_RESUMED_TOPIC0) {
             e.paused = false;
             _seen(e, abi.decode(log_.data, (uint64)));
+            _relist(id, e);
         } else if (t0 == STREAM_EXTENDED_TOPIC0) {
             e.absenceAttempts = 0;
+            _relist(id, e);
         } else if (t0 == STREAM_ACCEPTED_TOPIC0) {
             (, uint64 endsAt) = abi.decode(log_.data, (uint256, uint64));
             e.accepted = true;
@@ -195,6 +225,20 @@ contract StreamReactiveRelay is AbstractReactive {
                 _list(id, e);
                 emit StreamTracked(id, e.checkInWindow);
             }
+        } else if (t0 == RETENTION_HELD_TOPIC0) {
+            // M1: stop() kept an earned retention under warranty; it is settled like an accepted stream.
+            (, uint64 endsAt) = abi.decode(log_.data, (uint256, uint64));
+            e.accepted = true;
+            e.paused = false;
+            e.warrantyEndsAt = endsAt;
+            e.lastRequestBlock = 0;
+            if (!e.terminal && !e.listed) {
+                _list(id, e);
+                emit StreamTracked(id, e.checkInWindow);
+            }
+        } else if (t0 == STREAM_STOPPED_TOPIC0 && e.accepted) {
+            // Stopped with a held retention (RetentionHeld came first): still watched until RetentionSettled.
+            return;
         } else if (t0 == STREAM_STOPPED_TOPIC0 || t0 == RETENTION_SETTLED_TOPIC0) {
             if (!e.terminal) {
                 e.terminal = true;
@@ -213,7 +257,16 @@ contract StreamReactiveRelay is AbstractReactive {
         e.lastRequestBlock = 0;
     }
 
-    /// @dev Examines at most maxPerTick watched streams, round-robin.
+    /// @dev Re-lists a stream unlisted after exhausted attempts, when an event makes it watchable again.
+    function _relist(uint256 id, Entry storage e) private {
+        if (e.listed || e.terminal) return;
+        if (e.checkInWindow == 0 && !e.accepted) return;
+        _list(id, e);
+    }
+
+    /// @dev Examines at most maxPerTick watched streams, round-robin. A stream whose attempts are exhausted (and whose
+    ///      last request had RETRY_BLOCKS to show an effect) is unlisted (M3); when nothing is listed any more, the CRON
+    ///      is unsubscribed.
     function _tick() private {
         uint256 len = _open.length;
         if (len == 0) {
@@ -222,14 +275,20 @@ contract StreamReactiveRelay is AbstractReactive {
         }
         uint256 n = len < maxPerTick ? len : maxPerTick;
         uint256 c = cursor;
+        uint256[] memory exhausted = new uint256[](n);
+        uint256 nExhausted;
         for (uint256 i = 0; i < n; i++) {
             uint256 id = _open[(c + i) % len];
             Entry storage e = _entries[id];
             if (e.terminal) continue;
             bool due = e.lastRequestBlock == 0 || block.number >= uint256(e.lastRequestBlock) + RETRY_BLOCKS;
             if (!due) continue;
+            if (e.accepted ? e.settleAttempts >= MAX_ATTEMPTS : (!e.paused && e.absenceAttempts >= MAX_ATTEMPTS)) {
+                exhausted[nExhausted++] = id;
+                continue;
+            }
             if (e.accepted) {
-                if (block.timestamp < e.warrantyEndsAt || e.settleAttempts >= MAX_ATTEMPTS) continue;
+                if (block.timestamp < e.warrantyEndsAt) continue;
                 e.settleAttempts++;
                 e.lastRequestBlock = uint64(block.number);
                 _requestCallback(abi.encodeWithSignature("settleRetention(address,uint256)", address(0), id));
@@ -244,7 +303,15 @@ contract StreamReactiveRelay is AbstractReactive {
                 emit AbsencePauseRequested(id, e.absenceAttempts);
             }
         }
-        cursor = (c + n) % len;
+        for (uint256 k = 0; k < nExhausted; k++) {
+            uint256 id = exhausted[k];
+            Entry storage e = _entries[id];
+            _unlist(id);
+            emit EntryUnlisted(id, e.accepted ? e.settleAttempts : e.absenceAttempts);
+        }
+        uint256 left = _open.length;
+        cursor = left == 0 ? 0 : (c + n) % left;
+        if (nExhausted != 0) _syncCron();
     }
 
     /// @dev The network replaces the first payload argument (address(0)) with this contract's address (rvmId).
@@ -264,6 +331,7 @@ contract StreamReactiveRelay is AbstractReactive {
         e.listed = true;
         _open.push(id);
         _openIndex[id] = _open.length;
+        emit EntryListed(id);
     }
 
     function _unlist(uint256 id) private {
@@ -287,6 +355,7 @@ contract StreamReactiveRelay is AbstractReactive {
             try SYSTEM.subscribe(reactiveChainId, CRON_EMITTER, cronTopic, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE) {
                 cronActive = true;
                 emit CronSwitched(true, _open.length);
+                emit CronSubscriptionChanged(true);
             } catch {
                 emit CronSwitchFailed(true);
             }
@@ -294,6 +363,7 @@ contract StreamReactiveRelay is AbstractReactive {
             try SYSTEM.unsubscribe(reactiveChainId, CRON_EMITTER, cronTopic, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE) {
                 cronActive = false;
                 emit CronSwitched(false, 0);
+                emit CronSubscriptionChanged(false);
             } catch {
                 emit CronSwitchFailed(false);
             }

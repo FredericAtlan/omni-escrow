@@ -8,13 +8,15 @@ import {IStreamEscrow} from "./interfaces/IStreamEscrow.sol";
 import {StreamState, PauseReason, StreamTypes} from "./StreamTypes.sol";
 
 /// @title StreamEscrow
-/// @notice Generic continuous payment: a payer locks a cap, the artisan is paid by the second.
-///         Owed = deposit + ratePerSecond * active seconds, capped at cap - retention. Paused seconds and seconds past
-///         the check-in due time do not count. Nothing runs per second: amounts are computed on each write or read.
-/// @dev Separate from DAOEscrow (milestone escrow), which is unchanged. The relay callbacks (pauseForAbsence,
-///      settleRetention) use the same guard as DAOEscrow.releaseFunds / refundExpired: the official reactive-lib-omni
-///      AbstractCallback (onlyServiceProvider + onlyCallbackSender(rvmId)). Checks-effects-interactions everywhere,
-///      plus a reentrancy lock. Every rounding favours the payer.
+/// @notice Generic continuous payment: a payer locks a cap, the artisan earns by the second.
+///         earned = deposit + ratePerSecond * active seconds, capped at cap. Paused seconds and seconds past the
+///         check-in due time do not count. Pro-rata retention (audit fix M1): the artisan may withdraw
+///         floor(earned * (10000 - retentionBps) / 10000); the rest of what is earned is retained until the end of the
+///         warranty. Nothing runs per second: amounts are computed on each write or read.
+/// @dev Separate from DAOEscrow (milestone escrow). The relay callbacks (pauseForAbsence, settleRetention) use the
+///      same guard as DAOEscrow.releaseFunds / refundExpired: the official reactive-lib-omni AbstractCallback
+///      (onlyServiceProvider + onlyCallbackSender(rvmId)). Checks-effects-interactions everywhere, plus a reentrancy
+///      lock. Retention rounding always favours the retention (never the withdrawal).
 contract StreamEscrow is AbstractCallback, IStreamEscrow {
     /// @notice Retention fallback delay bounds and default: same values as DAOEscrow's claimFallback delay.
     uint64 public constant DEFAULT_RETENTION_FALLBACK_DELAY = 1 days;
@@ -23,6 +25,14 @@ contract StreamEscrow is AbstractCallback, IStreamEscrow {
     /// @notice Minimum flowing time an amendment must fund: extend refuses addedCap < ratePerSecond * 60 s
     ///         (ExtendTooSmall). Prevents dust amendments that would restart a CapReached stream for a few seconds.
     uint64 public constant MIN_EXTEND_SECONDS = 60;
+    /// @notice Smallest cap accepted by open (token base units: 0.001 test USDC with 6 decimals). Anti-spam (M7).
+    uint256 public constant MIN_CAP = 1_000;
+    /// @notice Shortest non-zero check-in window accepted by open (M2). 0 still disables check-in.
+    uint64 public constant MIN_CHECKIN_WINDOW = 60;
+    /// @notice Longest warranty accepted by open (M4).
+    uint64 public constant MAX_WARRANTY = 730 days;
+    /// @notice Delay after CapReached after which the artisan may complete the stream by tacit acceptance (M1).
+    uint64 public constant TACIT_ACCEPTANCE_DELAY = 7 days;
 
     address public immutable token;
     /// @notice Deployer; may only tune the retention fallback delay within its bounds (no access to any fund).
@@ -87,9 +97,10 @@ contract StreamEscrow is AbstractCallback, IStreamEscrow {
 
     // ——— payer ———
 
-    /// @notice Opens a stream. The payer transfers exactly `cap` (deposit included); the deposit goes to the artisan
-    ///         at once. retention = ceil(cap * retentionBps / 10000), retentionBps <= 2000, deposit <= cap - retention.
-    ///         A deposit equal to cap - retention opens the stream directly in CapReached (the warranty waits for accept).
+    /// @notice Opens a stream. The payer transfers exactly `cap` (deposit included). The deposit counts as earned at
+    ///         once: its withdrawable part (deposit minus its pro-rata retention) goes to the artisan now.
+    ///         Bounds: MIN_CAP <= cap, deposit <= cap, retentionBps <= 2000, warranty <= MAX_WARRANTY,
+    ///         checkInWindow == 0 or >= MIN_CHECKIN_WINDOW. A deposit equal to cap opens directly in CapReached.
     function open(
         address artisan,
         uint256 deposit,
@@ -103,11 +114,17 @@ contract StreamEscrow is AbstractCallback, IStreamEscrow {
         if (artisan == msg.sender || artisan == address(this)) revert InvalidArtisan();
         if (retentionBps > StreamTypes.MAX_RETENTION_BPS) revert RetentionTooHigh(retentionBps);
         if (cap == 0) revert InvalidAmount();
+        if (cap < MIN_CAP) revert CapTooSmall(cap, MIN_CAP);
+        if (deposit > cap) revert InvalidAmount();
+        if (warranty > MAX_WARRANTY) revert WarrantyTooLong(warranty, MAX_WARRANTY);
+        if (checkInWindow != 0 && checkInWindow < MIN_CHECKIN_WINDOW) {
+            revert CheckInWindowTooShort(checkInWindow, MIN_CHECKIN_WINDOW);
+        }
         uint256 retention = StreamTypes.retentionOf(cap, retentionBps);
-        if (deposit > cap - retention) revert InvalidAmount();
+        uint256 paidNow = StreamTypes.withdrawableOf(deposit, retentionBps);
 
         uint64 nowTs = uint64(block.timestamp);
-        bool full = deposit == cap - retention;
+        bool full = deposit == cap;
         streamId = ++streamCount;
         _streams[streamId] = Stream({
             payer: msg.sender,
@@ -124,19 +141,20 @@ contract StreamEscrow is AbstractCallback, IStreamEscrow {
             accruedActive: 0,
             lastCheckInAt: nowTs,
             completedAt: 0,
-            withdrawn: deposit,
+            withdrawn: paidNow,
             refunded: 0,
             state: uint8(full ? StreamState.CapReached : StreamState.Active),
-            pauseReason: uint8(PauseReason.None)
+            pauseReason: uint8(PauseReason.None),
+            capReachedAt: full ? nowTs : 0
         });
         _retentionDelay[streamId] = retentionFallbackDelay;
 
         _pull(cap);
-        if (deposit > 0) _pushOrCredit(streamId, artisan, deposit);
+        if (paidNow > 0) _pushOrCredit(streamId, artisan, paidNow);
         emit StreamOpened(
             streamId, msg.sender, artisan, cap, deposit, ratePerSecond, retention, warranty, checkInWindow
         );
-        if (deposit > 0) emit Withdrawn(streamId, artisan, deposit);
+        if (paidNow > 0) emit Withdrawn(streamId, artisan, paidNow);
     }
 
     /// @notice Payer pause: Active -> Paused(ByPayer). Paused seconds are not paid.
@@ -156,37 +174,49 @@ contract StreamEscrow is AbstractCallback, IStreamEscrow {
         emit StreamResumed(streamId, uint64(block.timestamp));
     }
 
-    /// @notice Payer stop (Active, Paused or CapReached before accept): the artisan receives what has flowed and is
-    ///         not withdrawn yet, the rest (retention included) goes back to the payer. Terminal. Never blocked by a
-    ///         recipient: a payment the token refuses is credited (PaymentCredited) and withdrawn later.
+    /// @notice Payer stop (Active, Paused or CapReached before acceptance). The payer gets back only the unearned
+    ///         part (cap - earned). The artisan receives the withdrawable part of what was earned and not withdrawn
+    ///         yet. The retention already earned stays held for the warranty, counted from now (RetentionHeld), and is
+    ///         then paid to the artisan by settleRetention / claimRetention. Never blocked by a recipient: a payment
+    ///         the token refuses is credited (PaymentCredited) and withdrawn later.
     function stop(uint256 streamId) external nonReentrant {
         Stream storage s = _asPayer(streamId);
         _accrue(s);
         _transition(streamId, s, StreamState.Stopped);
-        uint256 owedAmount = s.deposit + s.accruedActive;
-        uint256 toArtisan = owedAmount - s.withdrawn;
-        uint256 toPayer = s.cap - owedAmount;
-        s.withdrawn = owedAmount;
+        uint256 earned = s.deposit + s.accruedActive;
+        uint256 payableTotal = StreamTypes.withdrawableOf(earned, s.retentionBps);
+        uint256 toArtisan = payableTotal - s.withdrawn;
+        uint256 toPayer = s.cap - earned;
+        uint256 retained = earned - payableTotal;
+        s.withdrawn = payableTotal;
         s.refunded = toPayer;
         s.pauseReason = uint8(PauseReason.None);
+        if (retained > 0) s.completedAt = uint64(block.timestamp);
         if (toArtisan > 0) _pushOrCredit(streamId, s.artisan, toArtisan);
         if (toPayer > 0) _pushOrCredit(streamId, s.payer, toPayer);
+        if (retained > 0) emit RetentionHeld(streamId, retained, _warrantyEnd(s));
         emit StreamStopped(streamId, toArtisan, toPayer);
     }
 
     /// @notice Acceptance by the payer (Active, Paused or CapReached): the artisan receives everything except the
-    ///         retention; the warranty starts now. The ONLY way into Completed.
+    ///         retention; the warranty starts now.
     function accept(uint256 streamId) external nonReentrant {
         Stream storage s = _asPayer(streamId);
         _accrue(s);
-        _transition(streamId, s, StreamState.Completed);
-        uint256 limit = s.cap - s.retention;
-        uint256 toArtisan = limit - s.withdrawn;
-        s.accruedActive = limit - s.deposit;
-        s.withdrawn = limit;
-        s.completedAt = uint64(block.timestamp);
-        s.pauseReason = uint8(PauseReason.None);
-        if (toArtisan > 0) _pushOrCredit(streamId, s.artisan, toArtisan);
+        uint256 toArtisan = _complete(streamId, s);
+        emit StreamAccepted(streamId, toArtisan, _warrantyEnd(s));
+    }
+
+    /// @notice Tacit acceptance: once a stream has stayed in CapReached for TACIT_ACCEPTANCE_DELAY with neither
+    ///         accept() nor stop(), the artisan completes it. Same effects as accept() (warranty starts now).
+    function completeByTacitAcceptance(uint256 streamId) external nonReentrant {
+        Stream storage s = _asArtisan(streamId);
+        _accrue(s);
+        if (s.state != uint8(StreamState.CapReached)) revert InvalidStreamState(streamId, s.state);
+        uint64 readyAt = _saturatedEnd(s.capReachedAt, TACIT_ACCEPTANCE_DELAY);
+        if (block.timestamp < readyAt) revert TacitAcceptanceNotReady(readyAt);
+        uint256 toArtisan = _complete(streamId, s);
+        emit TacitlyAccepted(streamId, uint64(block.timestamp));
         emit StreamAccepted(streamId, toArtisan, _warrantyEnd(s));
     }
 
@@ -214,6 +244,7 @@ contract StreamEscrow is AbstractCallback, IStreamEscrow {
         if (resumed) {
             _transition(streamId, s, StreamState.Active);
             _restart(s);
+            s.capReachedAt = 0;
         }
         _pull(addedCap);
         emit StreamExtended(streamId, oldCap, newCap);
@@ -222,7 +253,8 @@ contract StreamEscrow is AbstractCallback, IStreamEscrow {
 
     // ——— artisan ———
 
-    /// @notice The artisan withdraws what has flowed and is not withdrawn yet. Returns 0 when nothing is due.
+    /// @notice The artisan withdraws floor(earned * (10000 - retentionBps) / 10000) minus what was already withdrawn.
+    ///         Returns 0 when nothing is due.
     function withdraw(uint256 streamId) external nonReentrant returns (uint256 amount) {
         Stream storage s = _asArtisan(streamId);
         _accrue(s);
@@ -230,10 +262,10 @@ contract StreamEscrow is AbstractCallback, IStreamEscrow {
         if (st == uint8(StreamState.Stopped) || st == uint8(StreamState.Settled)) {
             revert InvalidStreamState(streamId, st);
         }
-        uint256 owedAmount = s.deposit + s.accruedActive;
-        amount = owedAmount - s.withdrawn;
+        uint256 payableTotal = StreamTypes.withdrawableOf(s.deposit + s.accruedActive, s.retentionBps);
+        amount = payableTotal - s.withdrawn;
         if (amount == 0) return 0;
-        s.withdrawn = owedAmount;
+        s.withdrawn = payableTotal;
         _pushOrCredit(streamId, s.artisan, amount);
         emit Withdrawn(streamId, s.artisan, amount);
     }
@@ -293,7 +325,8 @@ contract StreamEscrow is AbstractCallback, IStreamEscrow {
         emit StreamPaused(streamId, uint8(PauseReason.ForAbsence), uint64(block.timestamp));
     }
 
-    /// @notice Relay: after the warranty of a completed stream, pays the retention and any leftover to the artisan.
+    /// @notice Relay: after the warranty of a completed stream (or of a stopped stream holding a retention), pays the
+    ///         held retention to the artisan.
     function settleRetention(address rvmId, uint256 streamId)
         external
         nonReentrant
@@ -302,20 +335,20 @@ contract StreamEscrow is AbstractCallback, IStreamEscrow {
     {
         Stream storage s = _known(streamId);
         _accrue(s);
-        if (s.state != uint8(StreamState.Completed)) revert InvalidStreamState(streamId, s.state);
+        if (!_settleable(s)) revert InvalidStreamState(streamId, s.state);
         uint64 endsAt = _warrantyEnd(s);
         if (block.timestamp < endsAt) revert WarrantyNotElapsed(endsAt);
         uint256 amount = _settle(streamId, s);
         emit RetentionSettled(streamId, s.artisan, amount);
     }
 
-    /// @notice Artisan fallback: if the relay has not settled, the artisan claims the retention (and any leftover)
-    ///         once warrantyEnd + retentionDelayOf(streamId) (delay frozen at open) has passed. Settles exactly once,
+    /// @notice Artisan fallback: if the relay has not settled, the artisan claims the held retention once
+    ///         warrantyEnd + retentionDelayOf(streamId) (delay frozen at open) has passed. Settles exactly once,
     ///         whoever comes first (claimRetention or settleRetention): the second call reverts and moves no funds.
     function claimRetention(uint256 streamId) external nonReentrant {
         Stream storage s = _asArtisan(streamId);
         _accrue(s);
-        if (s.state != uint8(StreamState.Completed)) revert InvalidStreamState(streamId, s.state);
+        if (!_settleable(s)) revert InvalidStreamState(streamId, s.state);
         uint64 at = _claimableAt(streamId, s);
         if (block.timestamp < at) revert RetentionFallbackNotElapsed(at);
         uint256 amount = _settle(streamId, s);
@@ -325,10 +358,10 @@ contract StreamEscrow is AbstractCallback, IStreamEscrow {
 
     // ——— views ———
 
-    /// @notice First second at which claimRetention succeeds (0 while the stream is not Completed).
+    /// @notice First second at which claimRetention succeeds (0 while no retention is under warranty).
     function retentionClaimableAt(uint256 streamId) external view returns (uint64) {
         Stream storage s = _known(streamId);
-        return s.state == uint8(StreamState.Completed) ? _claimableAt(streamId, s) : 0;
+        return _settleable(s) ? _claimableAt(streamId, s) : 0;
     }
 
     /// @notice Retention fallback delay frozen in the stream at open.
@@ -342,29 +375,49 @@ contract StreamEscrow is AbstractCallback, IStreamEscrow {
         return _known(streamId);
     }
 
-    /// @notice Cumulative amount due to the artisan now (withdrawn part included). Stopped: frozen at the stop;
-    ///         Settled: the whole cap.
+    /// @notice Cumulative amount the artisan may have withdrawn by now (withdrawn part included):
+    ///         floor(earned * (10000 - retentionBps) / 10000). Stopped: frozen at the stop; Settled: all paid.
     function owedNow(uint256 streamId) external view returns (uint256) {
         Stream storage s = _known(streamId);
-        uint8 st = s.state;
-        if (st == uint8(StreamState.Stopped)) return s.withdrawn;
-        if (st == uint8(StreamState.Settled)) return s.cap;
-        (uint256 streamed,,) = _preview(s);
-        return s.deposit + streamed;
+        if (s.state == uint8(StreamState.Settled)) return s.withdrawn;
+        return StreamTypes.withdrawableOf(_earned(s), s.retentionBps);
     }
 
-    /// @notice Derived state: CapReached as soon as time alone has reached cap - retention (never Completed: only
-    ///         accept() completes a stream).
+    /// @notice Cumulative amount earned by the artisan now (deposit included, retention included), capped at cap.
+    function earnedNow(uint256 streamId) external view returns (uint256) {
+        Stream storage s = _known(streamId);
+        if (s.state == uint8(StreamState.Settled)) return s.withdrawn;
+        return _earned(s);
+    }
+
+    /// @notice Earned amount currently retained (earned - withdrawable); 0 once settled.
+    function retainedNow(uint256 streamId) external view returns (uint256) {
+        Stream storage s = _known(streamId);
+        if (s.state == uint8(StreamState.Settled)) return 0;
+        uint256 earned = _earned(s);
+        return earned - StreamTypes.withdrawableOf(earned, s.retentionBps);
+    }
+
+    /// @notice First second at which completeByTacitAcceptance succeeds (0 while the stream is not in CapReached).
+    function tacitAcceptanceAt(uint256 streamId) external view returns (uint64) {
+        Stream storage s = _known(streamId);
+        if (s.state == uint8(StreamState.CapReached)) return _saturatedEnd(s.capReachedAt, TACIT_ACCEPTANCE_DELAY);
+        (, bool reached, uint64 at) = _preview(s);
+        return reached ? _saturatedEnd(at, TACIT_ACCEPTANCE_DELAY) : 0;
+    }
+
+    /// @notice Derived state: CapReached as soon as time alone has earned the whole cap (never Completed: only
+    ///         accept() or tacit acceptance complete a stream).
     function state(uint256 streamId) external view returns (uint8) {
         Stream storage s = _known(streamId);
         (, bool reached,) = _preview(s);
         return reached ? uint8(StreamState.CapReached) : s.state;
     }
 
-    /// @notice End of the warranty (0 while the stream has not been accepted).
+    /// @notice End of the warranty (0 while no warranty runs: not accepted, or stopped with nothing retained).
     function warrantyEndsAt(uint256 streamId) external view returns (uint64) {
         Stream storage s = _known(streamId);
-        if (s.state == uint8(StreamState.Completed) || s.state == uint8(StreamState.Settled)) return _warrantyEnd(s);
+        if (s.completedAt != 0) return _warrantyEnd(s);
         return 0;
     }
 
@@ -398,8 +451,14 @@ contract StreamEscrow is AbstractCallback, IStreamEscrow {
         s.lastCheckInAt = nowTs;
     }
 
+    /// @dev Room left to stream (deposit excluded): the whole cap can be earned.
     function _room(Stream storage s) private view returns (uint256) {
-        return s.cap - s.retention - s.deposit;
+        return s.cap - s.deposit;
+    }
+
+    function _earned(Stream storage s) private view returns (uint256) {
+        (uint256 streamed,,) = _preview(s);
+        return s.deposit + streamed;
     }
 
     /// @dev Streamed amount at this instant, without writing.
@@ -409,24 +468,43 @@ contract StreamEscrow is AbstractCallback, IStreamEscrow {
         return StreamTypes.accrued(s.accruedActive, _room(s), s.ratePerSecond, s.lastAccrualAt, end);
     }
 
-    /// @dev Writes the streamed amount up to now; materializes CapReached when time alone reached the cap
-    ///      (nothing flows any more; the warranty does not start).
+    /// @dev Writes the streamed amount up to now; materializes CapReached (and its time) when time alone earned the
+    ///      whole cap (nothing flows any more; the warranty does not start).
     function _accrue(Stream storage s) private {
         if (s.state != uint8(StreamState.Active)) return;
-        (uint256 streamed, bool reached,) = _preview(s);
+        (uint256 streamed, bool reached, uint64 reachedAt) = _preview(s);
         s.accruedActive = streamed;
         s.lastAccrualAt = uint64(block.timestamp);
         if (reached) {
             s.state = uint8(StreamState.CapReached);
             s.pauseReason = uint8(PauseReason.None);
+            s.capReachedAt = reachedAt;
         }
     }
 
-    /// @dev Completed -> Settled; pays the retention and any leftover to the artisan. Checks-effects-interactions.
+    /// @dev Moves to Completed (accept or tacit acceptance): the whole cap counts as earned, everything but the
+    ///      retention is paid, the warranty starts now.
+    function _complete(uint256 streamId, Stream storage s) private returns (uint256 toArtisan) {
+        _transition(streamId, s, StreamState.Completed);
+        uint256 limit = s.cap - s.retention;
+        toArtisan = limit - s.withdrawn;
+        s.accruedActive = s.cap - s.deposit;
+        s.withdrawn = limit;
+        s.completedAt = uint64(block.timestamp);
+        s.pauseReason = uint8(PauseReason.None);
+        if (toArtisan > 0) _pushOrCredit(streamId, s.artisan, toArtisan);
+    }
+
+    /// @dev A retention is under warranty: Completed, or Stopped with an earned retention held.
+    function _settleable(Stream storage s) private view returns (bool) {
+        return s.state == uint8(StreamState.Completed) || (s.state == uint8(StreamState.Stopped) && s.completedAt != 0);
+    }
+
+    /// @dev -> Settled; pays the held retention (cap - refunded - withdrawn) to the artisan. Checks-effects-interactions.
     function _settle(uint256 streamId, Stream storage s) private returns (uint256 amount) {
         _transition(streamId, s, StreamState.Settled);
-        amount = s.cap - s.withdrawn;
-        s.withdrawn = s.cap;
+        amount = s.cap - s.refunded - s.withdrawn;
+        s.withdrawn += amount;
         if (amount > 0) _pushOrCredit(streamId, s.artisan, amount);
     }
 
@@ -438,8 +516,8 @@ contract StreamEscrow is AbstractCallback, IStreamEscrow {
         return _saturatedEnd(s.completedAt, s.warranty);
     }
 
-    function _saturatedEnd(uint64 from, uint64 warranty) private pure returns (uint64) {
-        uint256 end = uint256(from) + warranty;
+    function _saturatedEnd(uint64 from, uint64 delay) private pure returns (uint64) {
+        uint256 end = uint256(from) + delay;
         return end > type(uint64).max ? type(uint64).max : uint64(end);
     }
 

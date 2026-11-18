@@ -1,0 +1,71 @@
+// 'Audit this run' (logic/run-audit.js, plan-view.js renderAudit, main.js): built from deployments/testnet.json only.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runAudit } from '../apps/web/src/logic/run-audit.js';
+import { renderAudit, renderPlanView } from '../apps/web/src/pool3d/plan-view.js';
+
+const DEP = JSON.parse(readFileSync(new URL('../deployments/testnet.json', import.meta.url), 'utf8'));
+const SRC = (...p) => readFileSync(new URL(`../apps/web/${p.join('/')}`, import.meta.url), 'utf8');
+
+test('P1 audit: six steps, lock → approval → Reactive decision on Lasna; the refunded one goes back home', () => {
+  const a = runAudit(DEP, 'P1');
+  const stages = DEP.liveScenarios.P1R.stages;
+  assert.equal(a.steps.length, stages.length);
+  stages.forEach((s, i) => {
+    const step = a.steps[i];
+    assert.equal(step.links[0].hash, s.lockTx);
+    assert.equal(step.links.at(-1).hash, s.reactiveTx);
+    assert.equal(step.links.at(-1).chain, 'lasna');
+    assert.equal(step.to, s.outcome === 'REFUNDED' ? 'homeowner' : 'trade');
+  });
+  const refunded = a.steps.find((s) => s.outcome === 'refunded');
+  assert.match(refunded.result, /Refunded to the homeowner by the Reactive cron.*then locked again/);
+  assert.equal(a.who.length, 5, 'four contracts and one wallet');
+});
+
+test('P4 audit: tasks released by the callback on Sepolia; stream 9 paused by Reactive and stopped; purchases', () => {
+  const a = runAudit(DEP, 'P4');
+  const run = DEP.liveScenarios.P4R;
+  const task = a.steps.find((s) => s.mode === 'task');
+  assert.deepEqual(task.links.map((l) => l.role), ['Locked', 'Approved (proof)', 'Released (Reactive callback)']);
+  assert.ok(task.links.every((l) => l.chain === 'sepolia'));
+  const stopped = a.steps.find((s) => s.outcome === 'stopped');
+  assert.deepEqual(stopped.links.map((l) => l.role), ['Stream opened', 'Checked in', 'Paused (Reactive callback)', 'Stopped']);
+  assert.match(stopped.result, /0\.066 test USDC paid for the time worked, 0\.034 test USDC back to the budget/);
+  assert.equal(a.steps.length, run.stages.filter((s) => s.mode === 'task').length + run.streams.length);
+  assert.equal(a.purchases.length, run.purchases.length);
+  assert.ok(a.purchases.every((p) => p.link?.hash));
+  assert.equal(a.file.data.run, run, 'the JSON is the public record itself');
+});
+
+test('no recorded run: no audit, no button; every link of the window opens an explorer', () => {
+  assert.equal(runAudit({ liveScenarios: {} }, 'P4'), null);
+  assert.equal(renderAudit(null), '');
+  for (const id of ['P1', 'P4']) {
+    const html = renderAudit(runAudit(DEP, id));
+    for (const m of html.matchAll(/<a href="([^"]+)"/g)) assert.match(m[1], /^https:\/\/(sepolia\.etherscan\.io|lasna\.reactscan\.net)\//);
+    assert.match(html, /Who's who[\s\S]*Step by step[\s\S]*How to check it yourself[\s\S]*Download the proofs \(JSON\)/);
+    assert.match(renderPlanView(id), /data-audit="/);
+  }
+});
+
+test('page: a modal dialog, opened from the plan view, closed by ✕, Escape or the backdrop', () => {
+  assert.match(SRC('pool-3d.html'), /<dialog id="audit" aria-labelledby="audit-title">/);
+  const main = SRC('src', 'pool3d', 'main.js');
+  assert.match(main, /button\[data-audit\]'\)\) b\.onclick = \(\) => openAudit/);
+  assert.match(main, /auditBox\.showModal\(\);/);
+  assert.match(main, /if \(e\.target === auditBox\) auditBox\.close\(\);/);
+  assert.doesNotMatch(SRC('src', 'logic', 'run-audit.js'), /0x[0-9a-fA-F]{40}/);
+});
+
+test('cockpit: the same audit window on the P1 real run and the P4 recorded run', () => {
+  const comp = SRC('src', 'components', 'RunAudit.jsx');
+  assert.match(comp, /runAudit\(TESTNET_DEPLOYMENT, scenarioId\)/);
+  assert.match(comp, /<dialog ref=\{dialog\} className="help-dialog run-audit"/);
+  assert.match(comp, /onCancel=\{\(e\) => \{ e\.preventDefault\(\); close\(\); \}\}/);
+  const plan = SRC('src', 'components', 'PlanScreen.jsx');
+  assert.match(plan, /live && plan\.id === MAIN_PLAN_ID && <div className="run-audit-bar"><RunAudit scenarioId="P1" \/><\/div>/);
+  assert.doesNotMatch(plan, /<p[^>]*><RunAudit/, 'a dialog never sits in a paragraph');
+  assert.match(SRC('src', 'components', 'StreamPlanScreen.jsx'), /<RunAudit scenarioId="P4" \/>/);
+});

@@ -13,15 +13,21 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cockpitQuery } from '../apps/web/src/logic/queries.js';
 import { escrowIdsFor } from '../apps/web/src/logic/live-scenarios.js';
+import { indexedEscrowId, stackOf } from '../apps/web/src/logic/stacks.js';
 import { deploymentBlock, SNAPSHOT_QUERY_KEY } from '../apps/web/src/logic/subgraph-snapshot.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const OUTPUT = 'config/subgraph-snapshot.json';
 
-/** Every escrow id of the live record (scenarios and plans), as numbers, sorted, without duplicates. */
+/**
+ * Every escrow id of the live record (scenarios and plans), as the subgraph indexes them (a dedicated stack's escrows,
+ * E1 and E4, carry its offset: logic/stacks.js), as numbers, sorted, without duplicates.
+ */
 export function recordEscrowIds(liveScenarios) {
   const ids = new Set();
-  for (const key of Object.keys(liveScenarios ?? {})) for (const id of escrowIdsFor(key, liveScenarios) ?? []) ids.add(Number(id));
+  for (const key of Object.keys(liveScenarios ?? {})) {
+    for (const id of escrowIdsFor(key, liveScenarios) ?? []) ids.add(Number(indexedEscrowId(id, stackOf(key))));
+  }
   return [...ids].sort((a, b) => a - b);
 }
 

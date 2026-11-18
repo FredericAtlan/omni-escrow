@@ -60,9 +60,9 @@ export function panelFor(id, liveScenarios = null) {
   if (!scenario) return null;
   const copy = cardCopy(scenario);
   const actions = [];
-  if (walletScriptFor(scenario)) actions.push(Object.freeze({ kind: 'wallet', label: t('whatIf.action.wallet'), href: openRouteFor(id, 'wallet'), mode: 'wallet' }));
-  if (scenario.live && hasLiveRun(id, liveScenarios)) actions.push(Object.freeze({ kind: 'run', label: t('whatIf.action.run'), href: openRouteFor(id, 'live'), mode: 'live' }));
-  actions.push(Object.freeze({ kind: 'sim', label: t('whatIf.action.sim'), href: openRouteFor(id, 'simulate'), mode: 'simulate' }));
+  if (walletScriptFor(scenario)) actions.push(Object.freeze({ kind: 'wallet', label: t('whatIf.action.wallet'), hint: t('whatIf.action.wallet.hint'), href: openRouteFor(id, 'wallet'), mode: 'wallet' }));
+  if (scenario.live && hasLiveRun(id, liveScenarios)) actions.push(Object.freeze({ kind: 'run', label: t('whatIf.action.run'), hint: t('whatIf.action.run.hint'), href: openRouteFor(id, 'live'), mode: 'live' }));
+  actions.push(Object.freeze({ kind: 'sim', label: t('whatIf.action.sim'), hint: t('whatIf.action.sim.hint'), href: openRouteFor(id, 'simulate'), mode: 'simulate' }));
   return Object.freeze({
     id, title: copy.name, story: copy.story, outcome: copy.outcome, loop: id, actions: Object.freeze(actions),
   });

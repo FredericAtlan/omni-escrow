@@ -65,9 +65,12 @@ test('the script stops with a message when SUBGRAPH_URL is absent, writes nothin
   assert.doesNotMatch(src, /https?:\/\//, 'no URL in the script');
   assert.match(src, /process\.env\.SUBGRAPH_URL/);
   assert.match(src, /config\/subgraph-snapshot\.json/);
-  // Every escrow of the record (scenarios and the pool plan) is asked.
+  // Every escrow of the record (scenarios and the pool plan) is asked, under its subgraph id: a dedicated stack's
+  // escrows (E1, E4) carry its offset, never the bare id (the main stack's escrow with the same number).
   const ids = recordEscrowIds(LIVE);
-  for (const key of Object.keys(LIVE)) for (const id of escrowIdsFor(key, LIVE) ?? []) assert.ok(ids.includes(Number(id)), `${key}: ${id}`);
+  const offset = { E1: 1_000_000, E4: 2_000_000 };
+  for (const key of Object.keys(LIVE)) for (const id of escrowIdsFor(key, LIVE) ?? []) assert.ok(ids.includes(Number(id) + (offset[key] ?? 0)), `${key}: ${id}`);
+  for (const id of [4, 8, 9]) assert.ok(!ids.includes(id), `bare id ${id} of a dedicated stack not asked`);
 });
 
 test('fallback: a failed read (rejected fetch, HTTP error, GraphQL errors) serves the snapshot with origin "recorded"', async () => {

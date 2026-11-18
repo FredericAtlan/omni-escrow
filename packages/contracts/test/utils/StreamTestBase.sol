@@ -4,7 +4,7 @@ pragma solidity ^0.8.29;
 import {Test} from "forge-std/Test.sol";
 import {StreamEscrow} from "../../src/StreamEscrow.sol";
 import {IStreamEscrow} from "../../src/interfaces/IStreamEscrow.sol";
-import {StreamState, PauseReason} from "../../src/StreamTypes.sol";
+import {StreamState, PauseReason, StreamTypes} from "../../src/StreamTypes.sol";
 import {MockUSDC} from "../mocks/MockUSDC.sol";
 import {MockCallbackProxy} from "../mocks/MockCallbackProxy.sol";
 
@@ -20,8 +20,13 @@ abstract contract StreamTestBase is Test {
     uint256 internal constant RETENTION = 180e6;
     uint64 internal constant WARRANTY = 30 days;
     uint64 internal constant WINDOW = 1 days;
-    /// @dev Seconds of active time needed to stream cap - retention - deposit at RATE.
-    uint256 internal constant FULL_SECONDS = 306_000;
+    /// @dev Seconds of active time needed to earn cap - deposit at RATE (pro-rata retention: the whole cap is earned).
+    uint256 internal constant FULL_SECONDS = 324_000;
+
+    /// @dev Withdrawable part of an earned amount with the default retention (RET_BPS), rounded down.
+    function _net(uint256 earned) internal pure returns (uint256) {
+        return StreamTypes.withdrawableOf(earned, RET_BPS);
+    }
 
     MockUSDC internal usdc;
     MockCallbackProxy internal proxy;

@@ -15,8 +15,8 @@ const SRC = join('packages', 'contracts', 'src');
 // B10: CapReached appended last (cap reached by time is not a reception).
 const STATES = ['Active', 'Paused', 'Stopped', 'Completed', 'Settled', 'CapReached'];
 // B10: RetentionClaimed and RetentionFallbackDelaySet added to the 9 events of B9;
-// B10 weak fixes (1C): PaymentCredited and CreditWithdrawn.
-const EVENT_COUNT = 13;
+// B10 weak fixes (1C): PaymentCredited and CreditWithdrawn. B13 (M1): TacitlyAccepted and RetentionHeld.
+const EVENT_COUNT = 15;
 
 /** Allowed transitions read from StreamTypes.canTransition: [[from, to], ...]. */
 function transitionsFromCode() {
@@ -40,13 +40,20 @@ test('STREAM-SPEC: present, with every mandatory section', () => {
 test('STREAM-SPEC: exact formulas with payer-side rounding', () => {
   const md = read(SPEC);
   assert.match(md, /retention\s+= ceil\(cap \* retentionBps \/ 10000\)/);
-  assert.match(md, /owed\s+= min\(deposit \+ ratePerSecond \* activeSeconds, cap - retention\)/);
+  // B13 (M1): pro-rata retention on what is earned; rounding in favour of the retention.
+  assert.match(md, /earned\s+= min\(deposit \+ ratePerSecond \* activeSeconds, cap\)/);
+  assert.match(md, /withdrawable\s+= floor\(earned \* \(10000 - retentionBps\) \/ 10000\) - withdrawn/);
+  assert.match(md, /retained\s+= earned - floor\(earned \* \(10000 - retentionBps\) \/ 10000\)/);
+  assert.match(md, /favours the retention, never the withdrawal/);
+  assert.match(md, /`refunded = cap - earned`/);
   assert.match(md, /lastCheckInAt \+ checkInWindow/);
   assert.match(md, /paid to the artisan \+ refunded to the payer \+ held = locked/);
   assert.match(md, /favour the payer/);
+  for (const c of ['MIN_CAP', 'MIN_CHECKIN_WINDOW', 'MAX_WARRANTY', 'TACIT_ACCEPTANCE_DELAY']) assert.ok(md.includes(`\`${c}\``), `bound ${c} not documented`);
   // Same formulas in the library.
   const lib = read(SRC, 'StreamTypes.sol');
   assert.match(lib, /function retentionOf\(uint256 cap, uint16 retentionBps\)/);
+  assert.match(lib, /function withdrawableOf\(uint256 earned, uint16 retentionBps\)/);
   assert.match(lib, /function owed\(/);
   assert.match(lib, /MAX_RETENTION_BPS = 2_000/);
 });
@@ -54,10 +61,11 @@ test('STREAM-SPEC: exact formulas with payer-side rounding', () => {
 test('STREAM-SPEC: state table matches StreamTypes.canTransition exactly', () => {
   const md = read(SPEC);
   const code = transitionsFromCode();
-  assert.equal(code.length, 11, `11 allowed transitions expected in the code, got ${code.length}`);
+  assert.equal(code.length, 12, `12 allowed transitions expected in the code, got ${code.length}`);
   // B10 security fix: CapReached is left only by accept (Completed), stop or extend (Active); never Settled.
+  // B13 (M1): a stopped stream holding an earned retention is settled after the warranty.
   const key0 = (p) => p.join('->');
-  for (const t of ['Active->CapReached', 'CapReached->Completed', 'CapReached->Stopped', 'CapReached->Active']) {
+  for (const t of ['Active->CapReached', 'CapReached->Completed', 'CapReached->Stopped', 'CapReached->Active', 'Stopped->Settled']) {
     assert.ok(code.map(key0).includes(t), `transition missing: ${t}`);
   }
   assert.ok(!code.map(key0).includes('CapReached->Settled'));
@@ -73,7 +81,9 @@ test('STREAM-SPEC: state table matches StreamTypes.canTransition exactly', () =>
 test('STREAM-SPEC: B10 fixes documented — cap reached, retention recourse, amendment after the cap, pause and check-in, relay', () => {
   const md = read(SPEC);
   assert.match(md, /\*\*Cap reached is not a reception/);
-  assert.match(md, /Only `accept\(\)` by the payer moves the stream to Completed and starts the warranty/);
+  assert.match(md, /Only `accept\(\)` by the payer, or the bounded tacit acceptance below, moves the stream to Completed and starts the warranty/);
+  assert.match(md, /\*\*Tacit acceptance \(M1\)\.\*\*[^\n]*`completeByTacitAcceptance\(streamId\)`[^\n]*`TacitAcceptanceNotReady\(readyAt\)`/);
+  assert.match(md, /\| CapReached \| Completed \|[^\n]*`completeByTacitAcceptance`/);
   assert.match(md, /\*\*Recourse on the retention\.\*\*[^\n]*`claimRetention\(streamId\)`/);
   assert.match(md, /retentionFallbackDelay/);
   assert.match(md, /whichever of `settleRetention` and `claimRetention` comes second reverts/);
@@ -121,12 +131,15 @@ test('STREAM-SPEC: every event of IStreamEscrow is documented', () => {
 
 test('STREAM-SPEC: worked P4 example with the numbers checked by the forge test', () => {
   const md = read(SPEC);
-  for (const n of ['3,600 USDC', '360 USDC', '0.01 USDC per second', '180 USDC', '1,584', '2,016 USDC', '3,420 USDC', '306,000 seconds', '30 days', '24 h']) {
+  for (const n of ['3,600 USDC', '360 USDC', '0.01 USDC per second', '180 USDC', '1,584', '1,504.80 USDC', '79.20 USDC', '2,016 USDC', '3,420 USDC', '324,000 seconds', '30 days', '24 h']) {
     assert.ok(md.includes(n), `P4 number missing: ${n}`);
   }
   const t = read('packages', 'contracts', 'test', 'StreamEscrow.t.sol');
   assert.match(t, /function test_P4Example_NumbersFromSpec\(\)/);
-  for (const n of ['1_584e6', '2_016e6', '3_420e6', '3_600e6']) assert.ok(t.includes(n), `forge test lacks ${n}`);
+  // Same figures in base units in the forge test (1,504.80 = 1_504_800_000, 79.20 = 79_200_000).
+  for (const n of ['1_584e6', '1_504_800_000', '79_200_000', '2_016e6', '3_420e6', '3_600e6']) assert.ok(t.includes(n), `forge test lacks ${n}`);
+  // The base constant used by the forge tests matches the documented time to the cap.
+  assert.match(read('packages', 'contracts', 'test', 'utils', 'StreamTestBase.sol'), /FULL_SECONDS = 324_000;/);
 });
 
 test('ADR: continuous payment alongside the milestone escrow — context, decision, alternatives, consequences', () => {

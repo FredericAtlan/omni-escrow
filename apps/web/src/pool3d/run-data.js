@@ -9,7 +9,10 @@ import { isTxHash, txUrl } from '../logic/explorers.js';
 import { escrowIdsFor, tryNormalizeEscrowId } from '../logic/live-scenarios.js';
 import { formatTokenAmount, readToken } from '../logic/token-amount.js';
 import { p4RealRunView, p4RecordOf } from '../logic/p4-real-run.js';
+import { p4StateAt } from '../logic/p4-replay.js';
 import { SIMULATED_LABEL } from '../logic/stream-scenarios.js';
+import { runAddresses } from '../logic/run-addresses.js';
+import { runAudit } from '../logic/run-audit.js';
 
 /** Plan of the 3D page and the recorded run that holds its escrows. */
 export const POOL_PLAN_ID = 'P1';
@@ -138,10 +141,13 @@ export function idRange(steps, separator = '–') {
  * @returns {{ simulated: boolean, marker: string|null, view: object|null }}
  */
 export function buildP4Run({ deployments = TESTNET_DEPLOYMENT, scenarios = LIVE_SCENARIOS, token = readToken() } = {}) {
-  const view = p4RealRunView(p4RecordOf(deployments, scenarios), token);
+  const record = p4RecordOf(deployments, scenarios);
+  const view = p4RealRunView(record, token);
+  // Contracts of the run (one escrow per task, one stream per trade paid by the day) with their transactions.
+  const contracts = record ? p4StateAt(record, Infinity).rows : Object.freeze([]);
   return Object.freeze(view
-    ? { simulated: false, marker: null, view }
-    : { simulated: true, marker: SIMULATED_LABEL, view: null });
+    ? { simulated: false, marker: null, view, contracts }
+    : { simulated: true, marker: SIMULATED_LABEL, view: null, contracts });
 }
 
 /** P4 as the 3D page reads it from the public records. */
@@ -154,3 +160,9 @@ export const poolRun = buildPoolRun();
 export function getPoolRun() {
   return poolRun;
 }
+
+/** Contracts and wallets of the real run of a scenario (P1, or P4 once recorded), for the audit of its proofs. */
+export const addressesOf = (scenarioId) => runAddresses(TESTNET_DEPLOYMENT, scenarioId);
+
+/** Audit of the real run of a scenario (who's who, step by step links, how to check, JSON), or null. */
+export const auditOf = (scenarioId) => runAudit(TESTNET_DEPLOYMENT, scenarioId);

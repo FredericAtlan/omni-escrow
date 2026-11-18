@@ -39,29 +39,33 @@ contract StreamEscrowTest is StreamTestBase {
     function test_Open_LocksCapAndPaysDeposit() public {
         vm.expectEmit(true, true, true, true, address(stream));
         emit StreamOpened(1, payer, artisan, CAP, DEPOSIT, RATE, RETENTION, WARRANTY, WINDOW);
+        // M1: the deposit is earned at once, its pro-rata retention is held (360 -> 342 paid, 18 retained).
         vm.expectEmit(true, true, false, true, address(stream));
-        emit Withdrawn(1, artisan, DEPOSIT);
+        emit Withdrawn(1, artisan, 342e6);
         uint256 id = _openDefault();
         assertEq(id, 1);
         assertEq(stream.streamCount(), 1);
         assertEq(usdc.balanceOf(payer), FUNDS - CAP);
-        assertEq(usdc.balanceOf(artisan), DEPOSIT);
-        assertEq(usdc.balanceOf(address(stream)), CAP - DEPOSIT);
+        assertEq(usdc.balanceOf(artisan), _net(DEPOSIT));
+        assertEq(usdc.balanceOf(address(stream)), CAP - _net(DEPOSIT));
         IStreamEscrow.Stream memory s = _s(id);
         assertEq(s.payer, payer);
         assertEq(s.artisan, artisan);
         assertEq(s.retention, RETENTION);
-        assertEq(s.withdrawn, DEPOSIT);
+        assertEq(s.withdrawn, _net(DEPOSIT));
         assertEq(s.startedAt, _now());
         assertEq(s.lastCheckInAt, _now());
         assertEq(s.state, _code(StreamState.Active));
-        assertEq(stream.owedNow(id), DEPOSIT);
+        assertEq(stream.owedNow(id), _net(DEPOSIT));
+        assertEq(stream.earnedNow(id), DEPOSIT);
+        assertEq(stream.retainedNow(id), 18e6);
     }
 
-    /// @notice B10: a deposit equal to cap - retention opens in CapReached; the warranty waits for accept.
-    function test_Open_DepositEqualToPayableCap_IsCapReachedAtOnce() public {
-        uint256 id = _open(CAP - RETENTION, RATE, CAP, RET_BPS, WARRANTY, 0);
+    /// @notice A deposit equal to the cap opens in CapReached; the warranty waits for accept.
+    function test_Open_DepositEqualToCap_IsCapReachedAtOnce() public {
+        uint256 id = _open(CAP, RATE, CAP, RET_BPS, WARRANTY, 0);
         assertEq(_state(id), _code(StreamState.CapReached));
+        assertEq(_s(id).capReachedAt, _now());
         assertEq(_s(id).completedAt, 0, "warranty not started");
         assertEq(stream.warrantyEndsAt(id), 0);
         assertEq(usdc.balanceOf(artisan), CAP - RETENTION);
@@ -78,14 +82,14 @@ contract StreamEscrowTest is StreamTestBase {
     function test_Flow1_StreamsUpToCap() public {
         uint256 id = _openNoCheckIn();
         uint64 start = _now();
-        assertEq(usdc.balanceOf(artisan), DEPOSIT);
+        assertEq(usdc.balanceOf(artisan), _net(DEPOSIT));
 
         _warp(1_000);
-        assertEq(stream.owedNow(id), DEPOSIT + RATE * 1_000);
-        assertEq(_withdraw(id), RATE * 1_000);
+        assertEq(stream.owedNow(id), _net(DEPOSIT + RATE * 1_000));
+        assertEq(_withdraw(id), _net(DEPOSIT + RATE * 1_000) - _net(DEPOSIT));
         _warp(500);
-        assertEq(_withdraw(id), RATE * 500);
-        assertEq(usdc.balanceOf(artisan), DEPOSIT + RATE * 1_500);
+        assertEq(_withdraw(id), _net(DEPOSIT + RATE * 1_500) - _net(DEPOSIT + RATE * 1_000));
+        assertEq(usdc.balanceOf(artisan), _net(DEPOSIT + RATE * 1_500));
         assertEq(_withdraw(id), 0, "nothing new in the same second");
 
         // Beyond the cap: owed stays at cap - retention, the derived state is CapReached (not a reception).
@@ -96,7 +100,7 @@ contract StreamEscrowTest is StreamTestBase {
         assertEq(stream.warrantyEndsAt(id), 0, "the warranty does not start on the cap");
         assertTrue(start + FULL_SECONDS > 0);
 
-        assertEq(_withdraw(id), CAP - RETENTION - DEPOSIT - RATE * 1_500);
+        assertEq(_withdraw(id), CAP - RETENTION - _net(DEPOSIT + RATE * 1_500));
         assertEq(usdc.balanceOf(artisan), CAP - RETENTION);
         assertEq(usdc.balanceOf(address(stream)), RETENTION);
         IStreamEscrow.Stream memory s = _s(id);
@@ -124,11 +128,11 @@ contract StreamEscrowTest is StreamTestBase {
         assertEq(_state(id), _code(StreamState.Paused));
         assertEq(_s(id).pauseReason, _reason(PauseReason.ByPayer));
         uint256 atPause = stream.owedNow(id);
-        assertEq(atPause, DEPOSIT + RATE * 100);
+        assertEq(atPause, _net(DEPOSIT + RATE * 100));
 
         _warp(5_000);
         assertEq(stream.owedNow(id), atPause, "paused seconds do not count");
-        assertEq(_withdraw(id), RATE * 100);
+        assertEq(_withdraw(id), _net(DEPOSIT + RATE * 100) - _net(DEPOSIT));
 
         vm.expectEmit(true, false, false, true, address(stream));
         emit StreamResumed(id, _now());
@@ -138,7 +142,7 @@ contract StreamEscrowTest is StreamTestBase {
         assertEq(_s(id).pauseReason, _reason(PauseReason.None));
 
         _warp(200);
-        assertEq(stream.owedNow(id), DEPOSIT + RATE * 300);
+        assertEq(stream.owedNow(id), _net(DEPOSIT + RATE * 300));
     }
 
     function test_Flow2_OnlyPayerPausesAndResumes() public {
@@ -170,27 +174,27 @@ contract StreamEscrowTest is StreamTestBase {
     function test_Flow3_StopMidway_ExactSplit() public {
         uint256 id = _openNoCheckIn();
         _warp(36_000);
-        assertEq(_withdraw(id), 360e6);
+        assertEq(_withdraw(id), 342e6);
         _warp(18_000);
         uint256 owed = stream.owedNow(id);
-        assertEq(owed, 900e6);
+        assertEq(owed, 855e6, "95 % of the 900 earned");
 
         vm.expectEmit(true, false, false, true, address(stream));
-        emit StreamStopped(id, owed - 720e6, CAP - owed);
+        emit StreamStopped(id, owed - 684e6, CAP - 900e6);
         _asPayer();
         stream.stop(id);
 
-        assertEq(usdc.balanceOf(artisan), 900e6);
-        assertEq(usdc.balanceOf(payer), FUNDS - 900e6, "payer gets cap - owed back, retention included");
-        assertEq(usdc.balanceOf(address(stream)), 0);
-        assertEq(_held(id), 0);
+        assertEq(usdc.balanceOf(artisan), 855e6);
+        assertEq(usdc.balanceOf(payer), FUNDS - 900e6, "payer gets back only cap - earned");
+        assertEq(usdc.balanceOf(address(stream)), 45e6, "earned retention held for the warranty");
+        assertEq(_held(id), 45e6);
         assertEq(_state(id), _code(StreamState.Stopped));
         IStreamEscrow.Stream memory s = _s(id);
-        assertEq(s.withdrawn, 900e6);
+        assertEq(s.withdrawn, 855e6);
         assertEq(s.refunded, CAP - 900e6);
 
         _warp(1 days);
-        assertEq(stream.owedNow(id), 900e6, "frozen after stop");
+        assertEq(stream.owedNow(id), 855e6, "frozen after stop");
         vm.prank(artisan);
         vm.expectRevert(abi.encodeWithSelector(IStreamEscrow.InvalidStreamState.selector, id, _code(StreamState.Stopped)));
         stream.withdraw(id);
@@ -207,19 +211,21 @@ contract StreamEscrowTest is StreamTestBase {
         _warp(9_000);
         _asPayer();
         stream.stop(id);
-        assertEq(usdc.balanceOf(artisan), DEPOSIT + RATE * 1_000);
+        assertEq(usdc.balanceOf(artisan), _net(DEPOSIT + RATE * 1_000));
         assertEq(usdc.balanceOf(payer), FUNDS - DEPOSIT - RATE * 1_000);
     }
 
-    /// @notice B10: the cap reached by time is not a reception: stop stays possible before accept, the retention
-    ///         goes back to the payer. After accept, stop is refused.
-    function test_Flow3_StopAfterCapReached_RetentionBackToPayer() public {
+    /// @notice The cap reached by time is not a reception: stop stays possible before accept. M1: the whole cap is
+    ///         earned, so the payer gets nothing back and the retention stays held for the warranty.
+    ///         After accept, stop is refused.
+    function test_Flow3_StopAfterCapReached_RetentionHeld() public {
         uint256 id = _openNoCheckIn();
         _warp(FULL_SECONDS);
         _asPayer();
         stream.stop(id);
         assertEq(usdc.balanceOf(artisan), CAP - RETENTION);
-        assertEq(usdc.balanceOf(payer), FUNDS - CAP + RETENTION);
+        assertEq(usdc.balanceOf(payer), FUNDS - CAP);
+        assertEq(usdc.balanceOf(address(stream)), RETENTION);
         uint256 id2 = _openNoCheckIn();
         _asPayer();
         stream.accept(id2);
@@ -233,11 +239,11 @@ contract StreamEscrowTest is StreamTestBase {
     function test_Flow4_AcceptEarly_PaysAllButRetention() public {
         uint256 id = _openDefault();
         _warp(36_000);
-        assertEq(_withdraw(id), 360e6);
+        assertEq(_withdraw(id), 342e6);
         uint64 endsAt = _now() + WARRANTY;
 
         vm.expectEmit(true, false, false, true, address(stream));
-        emit StreamAccepted(id, 3_420e6 - 720e6, endsAt);
+        emit StreamAccepted(id, 3_420e6 - 684e6, endsAt);
         _asPayer();
         stream.accept(id);
 
@@ -272,7 +278,7 @@ contract StreamEscrowTest is StreamTestBase {
     function test_Flow5_Extend_RaisesCapAndKeepsStreaming() public {
         uint256 id = _openNoCheckIn();
         _warp(100_000);
-        assertEq(stream.owedNow(id), 1_360e6);
+        assertEq(stream.owedNow(id), _net(1_360e6));
 
         vm.expectEmit(true, false, false, true, address(stream));
         emit StreamExtended(id, CAP, CAP + 1_800e6);
@@ -282,12 +288,12 @@ contract StreamEscrowTest is StreamTestBase {
         IStreamEscrow.Stream memory s = _s(id);
         assertEq(s.cap, 5_400e6);
         assertEq(s.retention, 270e6, "retention recomputed on the new cap");
-        assertEq(usdc.balanceOf(address(stream)), 5_400e6 - DEPOSIT);
+        assertEq(usdc.balanceOf(address(stream)), 5_400e6 - _net(DEPOSIT));
         assertEq(usdc.balanceOf(payer), FUNDS - 5_400e6);
 
         // Beyond the former limit (3,420) the stream keeps flowing.
         _warp(300_000);
-        assertEq(stream.owedNow(id), DEPOSIT + RATE * 400_000);
+        assertEq(stream.owedNow(id), _net(DEPOSIT + RATE * 400_000));
         assertGt(stream.owedNow(id), 3_420e6);
         assertEq(_state(id), _code(StreamState.Active));
 
@@ -321,7 +327,7 @@ contract StreamEscrowTest is StreamTestBase {
         stream.pauseForAbsence(reactiveContract, id);
 
         _warp(6 hours);
-        assertEq(stream.owedNow(id), DEPOSIT + RATE * WINDOW, "seconds past the check-in due time are not paid");
+        assertEq(stream.owedNow(id), _net(DEPOSIT + RATE * WINDOW), "seconds past the check-in due time are not paid");
 
         vm.expectEmit(true, false, false, true, address(stream));
         emit StreamPaused(id, _reason(PauseReason.ForAbsence), _now());
@@ -330,7 +336,7 @@ contract StreamEscrowTest is StreamTestBase {
         assertEq(_s(id).pauseReason, _reason(PauseReason.ForAbsence));
 
         _warp(2 hours);
-        assertEq(stream.owedNow(id), DEPOSIT + RATE * WINDOW);
+        assertEq(stream.owedNow(id), _net(DEPOSIT + RATE * WINDOW));
 
         vm.expectEmit(true, true, false, true, address(stream));
         emit CheckedIn(id, artisan, _now());
@@ -342,7 +348,7 @@ contract StreamEscrowTest is StreamTestBase {
         assertEq(_s(id).lastCheckInAt, _now());
 
         _warp(100);
-        assertEq(stream.owedNow(id), DEPOSIT + RATE * (WINDOW + 100));
+        assertEq(stream.owedNow(id), _net(DEPOSIT + RATE * (WINDOW + 100)));
     }
 
     function test_Flow6_CheckInBeforeDue_KeepsStreaming() public {
@@ -351,7 +357,7 @@ contract StreamEscrowTest is StreamTestBase {
         vm.prank(artisan);
         stream.checkIn(id);
         _warp(WINDOW);
-        assertEq(stream.owedNow(id), DEPOSIT + RATE * (2 * WINDOW - 1));
+        assertEq(stream.owedNow(id), _net(DEPOSIT + RATE * (2 * WINDOW - 1)));
         vm.prank(address(proxy));
         vm.expectRevert();
         stream.pauseForAbsence(reactiveContract, id);
@@ -363,7 +369,7 @@ contract StreamEscrowTest is StreamTestBase {
         vm.prank(artisan);
         stream.checkIn(id);
         _warp(1 hours);
-        assertEq(stream.owedNow(id), DEPOSIT + RATE * (WINDOW + 1 hours));
+        assertEq(stream.owedNow(id), _net(DEPOSIT + RATE * (WINDOW + 1 hours)));
     }
 
     /// @notice B10: checkIn is refused while the payer paused the stream (and does not lift the pause).
@@ -387,7 +393,7 @@ contract StreamEscrowTest is StreamTestBase {
         stream.resume(id);
         assertEq(_s(id).lastCheckInAt, _now());
         _warp(100);
-        assertEq(stream.owedNow(id), DEPOSIT + RATE * (WINDOW + 100));
+        assertEq(stream.owedNow(id), _net(DEPOSIT + RATE * (WINDOW + 100)));
     }
 
     /// @notice Check-in disabled (checkInWindow = 0) on a stream still Active and far from its cap: there is no due
@@ -484,7 +490,7 @@ contract StreamEscrowTest is StreamTestBase {
     function test_Flow7_WithdrawThenSettle_PaysExactlyTheRetention() public {
         uint256 id = _openNoCheckIn();
         _warp(FULL_SECONDS);
-        assertEq(_withdraw(id), CAP - RETENTION - DEPOSIT);
+        assertEq(_withdraw(id), CAP - RETENTION - _net(DEPOSIT));
         assertEq(usdc.balanceOf(artisan), CAP - RETENTION);
         assertEq(usdc.balanceOf(address(stream)), RETENTION, "only the retention remains");
         _asPayer();
@@ -497,12 +503,38 @@ contract StreamEscrowTest is StreamTestBase {
         assertEq(usdc.balanceOf(address(stream)), 0);
     }
 
-    function test_Flow7_StoppedStream_RetentionBackToPayer_SettleRefused() public {
+    /// @notice M1: stop keeps the earned retention; it is settled to the artisan after the warranty counted from stop.
+    function test_Flow7_StoppedStream_RetentionHeld_SettledAfterWarranty() public {
         uint256 id = _openDefault();
         _warp(10 hours);
         _asPayer();
         stream.stop(id);
-        assertEq(usdc.balanceOf(payer), FUNDS - 720e6, "retention returned to the payer");
+        assertEq(usdc.balanceOf(payer), FUNDS - 720e6, "only the unearned part back to the payer");
+        assertEq(usdc.balanceOf(artisan), 684e6);
+        assertEq(usdc.balanceOf(address(stream)), 36e6);
+        uint64 endsAt = _now() + WARRANTY;
+        assertEq(stream.warrantyEndsAt(id), endsAt);
+        _warp(WARRANTY - 1);
+        vm.prank(address(proxy));
+        vm.expectRevert(abi.encodeWithSelector(IStreamEscrow.WarrantyNotElapsed.selector, endsAt));
+        stream.settleRetention(reactiveContract, id);
+        _warp(1);
+        vm.expectEmit(true, true, false, true, address(stream));
+        emit RetentionSettled(id, artisan, 36e6);
+        _relaySettle(id);
+        assertEq(usdc.balanceOf(artisan), 720e6);
+        assertEq(usdc.balanceOf(address(stream)), 0);
+        assertEq(_state(id), _code(StreamState.Settled));
+    }
+
+    /// @notice Stopped with nothing retained (retention 0): no warranty, settlement refused, nothing held.
+    function test_Flow7_StoppedWithoutRetention_SettleRefused() public {
+        uint256 id = _open(DEPOSIT, RATE, CAP, 0, WARRANTY, 0);
+        _warp(10 hours);
+        _asPayer();
+        stream.stop(id);
+        assertEq(usdc.balanceOf(address(stream)), 0);
+        assertEq(stream.warrantyEndsAt(id), 0);
         _warp(WARRANTY + 1);
         vm.prank(address(proxy));
         vm.expectRevert(abi.encodeWithSelector(IStreamEscrow.InvalidStreamState.selector, id, _code(StreamState.Stopped)));
@@ -521,32 +553,40 @@ contract StreamEscrowTest is StreamTestBase {
 
     function test_P4Example_NumbersFromSpec() public {
         uint256 id = _openDefault();
-        assertEq(usdc.balanceOf(artisan), 360e6);
+        assertEq(usdc.balanceOf(artisan), 342e6);
         _warp(10 hours);
-        assertEq(stream.owedNow(id), 720e6);
-        assertEq(_withdraw(id), 360e6);
+        assertEq(stream.earnedNow(id), 720e6);
+        assertEq(stream.owedNow(id), 684e6);
+        assertEq(_withdraw(id), 342e6);
         _asPayer();
         stream.pause(id);
         _warp(2 hours);
-        assertEq(stream.owedNow(id), 720e6);
+        assertEq(stream.owedNow(id), 684e6);
         _asPayer();
         stream.resume(id);
         _warp(5 hours);
-        assertEq(stream.owedNow(id), 900e6);
+        assertEq(stream.earnedNow(id), 900e6);
+        assertEq(stream.owedNow(id), 855e6);
         _warp(25 hours);
-        assertEq(stream.owedNow(id), 1_584e6, "paid up to resume + 24 h only");
+        assertEq(stream.earnedNow(id), 1_584e6, "earned up to resume + 24 h only");
+        assertEq(stream.owedNow(id), 1_504_800_000);
         _relayPause(id);
         _warp(2 hours);
         vm.prank(artisan);
         stream.checkIn(id);
-        assertEq(stream.owedNow(id), 1_584e6);
+        assertEq(stream.owedNow(id), 1_504_800_000);
+        assertEq(stream.retainedNow(id), 79_200_000);
 
         uint256 snap = vm.snapshotState();
-        // Outcome A: stop right after the check-in.
+        // Outcome A: stop right after the check-in; the earned retention is held for the warranty.
         _asPayer();
         stream.stop(id);
-        assertEq(usdc.balanceOf(artisan), 1_584e6);
+        assertEq(usdc.balanceOf(artisan), 1_504_800_000);
         assertEq(usdc.balanceOf(payer), FUNDS - CAP + 2_016e6);
+        assertEq(usdc.balanceOf(address(stream)), 79_200_000);
+        _warp(WARRANTY);
+        _relaySettle(id);
+        assertEq(usdc.balanceOf(artisan), 1_584e6);
         vm.revertToState(snap);
 
         // Outcome B: acceptance, then retention after the warranty.

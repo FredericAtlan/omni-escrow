@@ -73,8 +73,16 @@ contract StreamInvariantsTest is StreamTestBase {
             assertEq(s.refunded, m.refunded + m.creditP, "recorded refunded == payer refunds + payer credit");
             assertEq(stream.credits(handler.artisanAt(i)), m.creditA, "artisan credit == logged credit");
             assertEq(stream.credits(handler.payerAt(i)), m.creditP, "payer credit == logged credit");
-            if (s.state == 2 || s.state == 4) assertEq(m.held, 0, "terminal stream holds nothing");
-            else assertGe(m.held, s.retention, "an open or completed stream still holds at least the retention");
+            // M1 conservation: payer refund + artisan withdrawn + amount held == deposited, in every state.
+            assertEq(s.refunded + s.withdrawn + m.held, s.cap, "refunded + withdrawn + held == deposited");
+            if (s.state == 4) {
+                assertEq(m.held, 0, "settled stream holds nothing");
+            } else if (s.state == 2) {
+                assertEq(m.held, stream.retainedNow(id), "stopped stream holds exactly the earned retention");
+                assertEq(s.refunded, s.cap - stream.earnedNow(id), "payer refunded exactly the unearned part");
+            } else {
+                assertGe(m.held, s.retention, "an open or completed stream still holds at least the retention");
+            }
         }
         assertEq(sumInContract, bl.balanceOf(address(stream)), "sum of per-stream ledger == real contract balance");
     }

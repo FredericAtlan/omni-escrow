@@ -88,8 +88,9 @@ contract EscrowHandler is Test {
     function lock(uint256 daoSeed, uint256 benSeed, uint256 signerSeed, uint256 amount, uint256 duration) external {
         address dao = daos[daoSeed % 2];
         uint256 bal = usdc.balanceOf(dao);
-        if (bal == 0) return;
-        amount = bound(amount, 1, bal < 50_000e6 ? bal : 50_000e6);
+        uint256 minimum = escrow.minLockAmount(); // B13 (M7): no lock below the minimum
+        if (bal < minimum) return;
+        amount = bound(amount, minimum, bal < 50_000e6 ? bal : 50_000e6);
         duration = bound(duration, 1, 30 days);
         vm.prank(dao);
         uint256 id = escrow.lock(bens[benSeed % 2], amount, signers[signerSeed % 2], uint64(block.timestamp + duration));

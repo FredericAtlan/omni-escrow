@@ -175,18 +175,21 @@ test('frozen ABI read from packages/contracts/abi/ProofVerifier.json (no copied 
 const WORKFLOW = read('.github', 'workflows', 'paid-on-merge.yml');
 const CODE_LINES = WORKFLOW.split('\n').filter((l) => l.trim() !== '' && !l.trim().startsWith('#'));
 
-test('workflow: triggered only by a PR merged into main', () => {
+test('workflow: triggered only by a PR merged into main (pull_request_target closed + merged, trusted checkout)', () => {
   const code = CODE_LINES.join('\n');
-  assert.match(code, /^on:\n {2}pull_request:\n {4}types: \[closed\]\n {4}branches: \[main\]\n/m);
-  for (const trigger of ['push:', 'workflow_dispatch', 'schedule:', 'pull_request_target', 'workflow_run', 'release:']) {
+  // Audit fix M11: pull_request_target (secrets available) with a checkout of the default branch only.
+  assert.match(code, /^on:\n {2}pull_request_target:\n {4}types: \[closed\]\n {4}branches: \[main\]\n/m);
+  for (const trigger of ['push:', 'workflow_dispatch', 'schedule:', '  pull_request:', 'workflow_run', 'release:']) {
     assert.ok(!code.includes(trigger), `trigger ${trigger} forbidden`);
   }
   const conditions = CODE_LINES.filter((l) => /^\s*if:/.test(l));
   assert.equal(conditions.length, 1);
   assert.match(conditions[0], /github\.event\.pull_request\.merged == true/);
   assert.match(code, /MERGE_COMMIT_SHA: \$\{\{ github\.event\.pull_request\.merge_commit_sha \}\}/);
+  assert.match(code, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/);
   assert.match(code, /node scripts\/paid-on-merge\/submit-proof\.mjs --live/);
-  assert.match(code, /permissions:\n {2}contents: read/);
+  assert.match(code, /^permissions: \{\}$/m);
+  assert.match(code, /permissions:\n {6}contents: read\n {6}pull-requests: read/);
 });
 
 test('workflow: PROOF_SIGNER_PRIVATE_KEY only through secrets.*; variables through vars.*; no hard-coded value', () => {

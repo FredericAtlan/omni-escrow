@@ -33,6 +33,7 @@ import { planCronNoteKey } from '../logic/deadline-wait.js';
 import { vaultEvents, vaultLines } from '../logic/budget-labels.js';
 import { createLiveSource } from '../logic/sources/live-source.js';
 import { usePlanWallet } from '../hooks/usePlanWallet.js';
+import RunAudit from './RunAudit.jsx';
 import '../plan.css';
 
 // Time on screen of one step of the replay (one event of the plan's timeline) while it plays.
@@ -332,6 +333,7 @@ function CatalogPlan({ plan, liveUrl, liveScenarios, initialMode = 'simulate', o
             {level === 1 && <PlanGraph graph={graph} />}
             {level === 2 && <PlanStepsLevel steps={stepsRows} live={live} />}
             {level === 3 && <PlanProofLevel rows={proofRows} live={live} />}
+            {level === 3 && live && plan.id === MAIN_PLAN_ID && <RunAudit scenarioId="P1" />}
             <ol className="plan-cards">
               {view.steps.map((s, i) => <PlanStepCard key={s.key} step={s} index={i} live={live} timeline={timeline} real={real} nowSec={nowSec} />)}
             </ol>
@@ -347,6 +349,8 @@ function CatalogPlan({ plan, liveUrl, liveScenarios, initialMode = 'simulate', o
             <p className="story-note"><Icon name="bolt" size={14} /> <a className="plan-see3d" href="./pool-3d.html">{t('home.hero.see3d')}</a></p>
           )}
         </section>
+        {/* Outside the live region: the audit window is not announced as the story changes. */}
+        {live && plan.id === MAIN_PLAN_ID && <div className="run-audit-bar"><RunAudit scenarioId="P1" /></div>}
         <PlanSummary
           totals={view.totals}
           live={live}

@@ -113,6 +113,7 @@ test('state-changing functions: exact sets', () => {
     'resyncTerms', // v2: re-announcement to the reactive contract after a missed event (parties only, minimum delay)
     'setFallbackDelay',
     'setGasAlertThreshold',
+    'setMinLockAmount', // B13 (M7): owner-adjustable lock minimum within hard-coded bounds
     'withdrawGas',
   ]);
   assert.deepEqual(mutating(frozenAbi('ProofVerifier')), ['registerMilestone', 'submitProof']);

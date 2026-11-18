@@ -57,7 +57,7 @@ test('cursor just after the refund: still locked, then back to you (sum of the r
   const expected = escrowsAt(refund.at);
   assert.deepEqual(lines, [`${fmt(expected.locked)} still locked`, `${fmt(expected.back)} back to you`]);
   // The replay of P1: 0.1 USDC still locked, 0.15 USDC back to you.
-  assert.deepEqual(lines, [`0.1 ${TOKEN.symbol} still locked`, `0.15 ${TOKEN.symbol} back to you`]);
+  assert.deepEqual(lines, [`0.1 test ${TOKEN.symbol} still locked`, `0.15 test ${TOKEN.symbol} back to you`]);
   // Same reading at every event of the replay.
   for (const ev of EVENTS) {
     const at = escrowsAt(ev.at);
@@ -75,11 +75,11 @@ test('several refunds: back to you is their sum, still locked what no payment or
     ev('FundsLocked', '3', unit / 2n, 10), ev('FundsLocked', '4', unit / 4n, 10),
     ev('FundsReleased', '1', unit, 20), ev('FundsRefunded', '2', unit, 30), ev('FundsRefunded', '3', unit / 2n, 40),
   ];
-  assert.deepEqual(vaultLines({ events, cursor: 25, token: TOKEN }), [`1.75 ${TOKEN.symbol} still locked`]);
-  assert.deepEqual(vaultLines({ events, cursor: 30, token: TOKEN }), [`0.75 ${TOKEN.symbol} still locked`, `1 ${TOKEN.symbol} back to you`]);
-  assert.deepEqual(vaultLines({ events, cursor: 40, token: TOKEN }), [`0.25 ${TOKEN.symbol} still locked`, `1.5 ${TOKEN.symbol} back to you`]);
+  assert.deepEqual(vaultLines({ events, cursor: 25, token: TOKEN }), [`1.75 test ${TOKEN.symbol} still locked`]);
+  assert.deepEqual(vaultLines({ events, cursor: 30, token: TOKEN }), [`0.75 test ${TOKEN.symbol} still locked`, `1 test ${TOKEN.symbol} back to you`]);
+  assert.deepEqual(vaultLines({ events, cursor: 40, token: TOKEN }), [`0.25 test ${TOKEN.symbol} still locked`, `1.5 test ${TOKEN.symbol} back to you`]);
   const relocked = [...events, ev('FundsLocked', '5', unit / 2n, 50, '3')];
-  assert.deepEqual(vaultLines({ events: relocked, cursor: 50, token: TOKEN }), [`0.75 ${TOKEN.symbol} still locked`, `1.5 ${TOKEN.symbol} back to you`, 're-locked']);
+  assert.deepEqual(vaultLines({ events: relocked, cursor: 50, token: TOKEN }), [`0.75 test ${TOKEN.symbol} still locked`, `1.5 test ${TOKEN.symbol} back to you`, 're-locked']);
 });
 
 test('rendered BudgetVault at the refund, then at the re-lock of the replacement escrow', async () => {
@@ -90,8 +90,8 @@ test('rendered BudgetVault at the refund, then at the re-lock of the replacement
     return { lines, html: render(BudgetVault, { total: view.vault.total, remaining: view.vault.remaining, lines }) };
   };
   const afterRefund = at(refund.at);
-  assert.ok(afterRefund.html.includes(`0.1 ${TOKEN.symbol} still locked`), afterRefund.html);
-  assert.ok(afterRefund.html.includes(`0.15 ${TOKEN.symbol} back to you`), afterRefund.html);
+  assert.ok(afterRefund.html.includes(`0.1 test ${TOKEN.symbol} still locked`), afterRefund.html);
+  assert.ok(afterRefund.html.includes(`0.15 test ${TOKEN.symbol} back to you`), afterRefund.html);
   assert.ok(!afterRefund.html.includes('re-locked'));
   const afterRelock = at(relock.at);
   for (const line of afterRelock.lines) assert.ok(afterRelock.html.includes(`<li class="plan-vault-line">${line}</li>`), line);
@@ -102,7 +102,7 @@ test('cursor after the lock of the replacement escrow: re-locked is added', () =
   const lines = vaultLines({ events: EVENTS, cursor: relock.at, token: TOKEN });
   assert.equal(lines.length, 3);
   assert.match(lines[0], / still locked$/);
-  assert.equal(lines[1], `0.15 ${TOKEN.symbol} back to you`);
+  assert.equal(lines[1], `0.15 test ${TOKEN.symbol} back to you`);
   assert.equal(lines[2], 're-locked');
   assert.equal(vaultLines({ events: [], cursor: 0, token: TOKEN }).length, 1);
 });

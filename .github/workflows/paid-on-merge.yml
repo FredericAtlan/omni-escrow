@@ -3,20 +3,30 @@
 # ProofVerifier EIP-712 digest, then submitProof is called (scripts/paid-on-merge/submit-proof.mjs --live).
 # Reactive Network then observes MilestoneVerified and triggers the release of funds.
 #
+# Security design (audit fix M11):
+#   - Trigger: pull_request_target [closed], job conditioned on merged == true. pull_request_target runs in the context
+#     of the base repository (secrets available, also for PRs from forks), so it NEVER checks out or runs PR code:
+#     the checkout is the default branch (trusted ref), never the PR head, the merge commit or refs/pull/*.
+#   - The merge commit SHA is only data (hashed into proofHash), passed through env, never interpolated into run:.
+#   - Protected environment "paid-on-merge" (required reviewers, created by the maintainer): the signer key is only
+#     released after a human approval.
+#   - Least privilege: permissions: {} at workflow level, contents/pull-requests read for the job;
+#     persist-credentials: false.
+#   - Dependencies installed with npm ci from scripts/paid-on-merge/package-lock.json (lockfile).
+#   - Actions pinned by commit SHA (same SHAs as cockpit-pages.yml, listed in docs/RUNBOOK.md).
+#
 # Enabling it (repository maintainer only, see docs/RUNBOOK.md, "Enabling paid-on-merge"):
-#   - repository secret: PROOF_SIGNER_PRIVATE_KEY
+#   - environment secret (environment paid-on-merge): PROOF_SIGNER_PRIVATE_KEY
 #   - repository variables: RPC_URL, PROOF_VERIFIER_ADDRESS, ESCROW_ID, PAID_ON_MERGE_ENABLED (= true to enable)
 # As long as PAID_ON_MERGE_ENABLED is not true, the job is skipped. No value is written in this file.
-# Action versions (actions/checkout@v4, actions/setup-node@v4): to be confirmed by the maintainer.
 name: paid-on-merge
 
 on:
-  pull_request:
+  pull_request_target:
     types: [closed]
     branches: [main]
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: paid-on-merge-${{ github.event.pull_request.number }}
@@ -26,19 +36,25 @@ jobs:
   submit-proof:
     if: github.event.pull_request.merged == true && vars.PAID_ON_MERGE_ENABLED == 'true'
     runs-on: ubuntu-latest
+    environment: paid-on-merge
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
-      - name: Check out the repository (merge commit)
-        uses: actions/checkout@v4
+      - name: Check out the default branch (trusted ref, never the PR code)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
-      - name: Install ethers (pinned version)
-        run: npm install --no-save --no-package-lock --no-audit --no-fund ethers@5.8.0
+      - name: Install the script dependencies from the lockfile
+        working-directory: scripts/paid-on-merge
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Offline check (dry run)
         env:

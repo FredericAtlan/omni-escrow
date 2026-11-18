@@ -12,8 +12,8 @@ const SYMBOL = /^[A-Za-z0-9.$_-]{1,16}$/;
 const MAX_DECIMALS = 36;
 
 /**
- * Amount label of a real escrow: base units divided by 10^decimals, English grouping, then the token symbol
- * (examples in tests/cockpit-live-amount.test.mjs).
+ * Amount label of a real escrow: base units divided by 10^decimals, English grouping, then 'test' and the token symbol:
+ * every escrow is on a testnet, so the money is test money on every screen (examples in tests/cockpit-live-amount.test.mjs).
  * @param {{ amount?: string|number|bigint, decimals?: number|string, symbol?: string }|null} escrow
  * @returns {string|null} null when the amount, the decimals or the symbol is missing or malformed.
  */
@@ -31,7 +31,7 @@ export function amountLabel(escrow) {
   const unit = 10n ** BigInt(d);
   const whole = (raw / unit).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const frac = d === 0 ? '' : (raw % unit).toString().padStart(d, '0').replace(/0+$/, '');
-  return `${whole}${frac ? `.${frac}` : ''} ${symbol}`;
+  return `${whole}${frac ? `.${frac}` : ''} test ${symbol}`;
 }
 
 /**

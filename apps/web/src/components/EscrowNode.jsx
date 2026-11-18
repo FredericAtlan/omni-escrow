@@ -4,6 +4,7 @@ import Icon from './Icon.jsx';
 import LasnaRadar from './LasnaRadar.jsx';
 import VaultLock from './VaultLock.jsx';
 import { t } from '../copy/en.js';
+import { shownEscrowId } from '../logic/stacks.js';
 import { NODE_FONT_PX, NODE_HEIGHT, NODE_LABEL_FONT_PX, NODE_WIDTH } from '../logic/graph-fit.js';
 import { MOBILE_NODE_HEIGHT, MOBILE_NODE_WIDTH } from '../logic/layout.js';
 import { cssVar, stateStyle } from '../theme/state-style.js';
@@ -114,7 +115,7 @@ function EscrowNode({ data }) {
       <Facts rows={data.rows} />
       {tracked && isEscrow && (
         <div className="node-state">
-          <span className="node-escrow-id">#{data.escrowId}</span>
+          <span className="node-escrow-id">#{shownEscrowId(data.escrowId)}</span>
           {style && (
             <span className="state-badge" style={toneOf(style.colorVar)} title={style.onchain}>
               <Icon name={style.icon} size={13} />

@@ -90,7 +90,7 @@ test('Simulate: the fixture holds six escrows for five steps, with the same re-a
   assert.equal(planBalance(view).relocks, 1);
 });
 
-test('balance of the Real run: 1 USDC paid (0.15 to the New heating installer), 0.15 returned then re-locked, 5 approvals', async () => {
+test('balance of the Real run: 1 test USDC paid (0.15 to the New heating installer), 0.15 returned then re-locked, 5 approvals', async () => {
   const view = liveAt(await liveEvents());
   const b = planBalance(view);
   const released = RUN.stages.filter((s) => s.outcome === 'RELEASED').reduce((a, s) => a + BigInt(s.amount), 0n);
@@ -103,8 +103,8 @@ test('balance of the Real run: 1 USDC paid (0.15 to the New heating installer), 
   assert.equal(b.relocked, 150000n);
   assert.equal(b.approvals, 5);
   assert.equal(b.relocks, 1);
-  assert.equal(formatTokenAmount(b.paidToTrades), '1 USDC');
-  assert.equal(formatTokenAmount(b.paidByTrade['new-heating-installer']), '0.15 USDC');
+  assert.equal(formatTokenAmount(b.paidToTrades), '1 test USDC');
+  assert.equal(formatTokenAmount(b.paidByTrade['new-heating-installer']), '0.15 test USDC');
   assert.equal(b.text, '5 approvals · 1 re-lock · nothing else to do');
   const hero = heroStats(view, { live: true });
   assert.equal(hero.find((h) => h.key === 'ownerActions').text, '5 approvals · 1 re-lock · nothing else to do');
@@ -250,8 +250,8 @@ test('summary of the plan screen: per-trade payment of the re-lock and the re-lo
   const planJs = readFileSync(new URL('../apps/web/src/logic/plan.js', import.meta.url), 'utf8');
   assert.match(planJs, /plan\.summary\.paidTo/);
   assert.match(planJs, /plan\.summary\.relocked/);
-  assert.equal(t('plan.summary.paidTo', { amount: '0.15 USDC', trade: 'New heating installer' }), 'of which 0.15 USDC to the New heating installer');
-  assert.equal(t('plan.summary.relocked', { amount: '0.15 USDC' }), 'then re-locked: 0.15 USDC');
+  assert.equal(t('plan.summary.paidTo', { amount: '0.15 test USDC', trade: 'New heating installer' }), 'of which 0.15 test USDC to the New heating installer');
+  assert.equal(t('plan.summary.relocked', { amount: '0.15 test USDC' }), 'then re-locked: 0.15 test USDC');
 });
 
 test('hero proof line', () => {

@@ -14,6 +14,64 @@ import { p4Run } from './run-data.js';
 /** 'Simulated' while P4R is not recorded; the 'Real run' badge of the recorded run otherwise (run-data.js). */
 export const P4_MARK = p4Run.simulated ? SIMULATED : p4Run.view.badge;
 
+/** What a trade does, shown when the pointer is on it: its steps and how it is paid (the incident for the landscapers). */
+export function personTip(name, scenario = P4) {
+  const inc = scenario.incident;
+  if (name === inc.replacementLabel) {
+    const step = scenario.steps.find((x) => x.n === inc.step);
+    const first = inc.artisan.toLowerCase();
+    return `${name} · ${step.title} · by the day, hired after Reactive paused the first ${first}`;
+  }
+  const own = scenario.steps.filter((x) => x.artisan === name);
+  const how = [...new Set(own.map((x) => (x.mode === 'by-the-day' ? 'by the day' : 'by the task')))].join(' and ');
+  const extra = name === inc.artisan ? ` · paused by Reactive: ${inc.reason}` : '';
+  return `${name} · ${own.map((x) => x.title).join(', ')} · paid ${how}${extra}`;
+}
+
+/** What a delivered pallet is, shown when the pointer is on it. */
+export function materialTip(m) {
+  return `${m.label} · for step ${m.step} · bought directly, ${m.amount} ${TEST_UNIT}`;
+}
+
+/**
+ * Share of a delivered pallet still on site (1 = whole, 0 = used up): it shrinks while its step is built and is gone
+ * once the step is done. Step paid by the day: what its stream has paid out of its cap; task: the time of its work.
+ */
+export function materialLeft(delivered, step, conf, t) {
+  if (!delivered || !step) return delivered ? 1 : 0;
+  if (step.state === 'done') return 0;
+  if (!step.started) return 1;
+  if (step.mode === 'by-the-day') return step.cap ? Math.max(0, 1 - step.paid / step.cap) : 1;
+  const span = Math.max(0.1, Number(conf.payAt) - Number(conf.startAt));
+  return Math.max(0, Math.min(1, 1 - (t - Number(conf.startAt)) / span));
+}
+
+/** How many of the n items of a pallet are still on it for a share left (0 to 1): all while whole, none once used. */
+export function piecesLeft(n, left) {
+  if (left <= 0) return 0;
+  if (left >= 1) return n;
+  return Math.max(0, Math.min(n, Math.ceil(n * left)));
+}
+
+/**
+ * State of each contract of the recorded run (run-data.js p4Run.contracts) at a moment of the 3D simulation:
+ * 'active' while its step works or its stream flows, 'paid' / 'settled' once done, 'paused' then 'stopped' for the
+ * landscaper who stopped checking in; the replacement stream starts once the second landscaper is hired.
+ */
+export function contractStatus(contract, state, scenario = P4) {
+  const step = state?.steps?.find((x) => x.n === contract.step);
+  if (!step) return '';
+  const inc = scenario.incident;
+  if (contract.step === inc.step && contract.mode === 'stream') {
+    const first = !contract.relocked;
+    if (first) return step.replacedBy ? 'stopped' : step.paused ? 'paused' : step.started ? 'active' : '';
+    if (!step.replacedBy) return '';
+    return step.state === 'done' ? 'settled' : 'active';
+  }
+  if (step.state === 'done') return contract.mode === 'stream' ? 'settled' : 'paid';
+  return step.started ? 'active' : '';
+}
+
 /** True only while the stream of a step paid by the day flows: false at the pause, at the stop and for a task. */
 export function trickleActive(stream) {
   return Boolean(stream) && stream.mode === 'by-the-day' && stream.state === 'flowing' && !stream.paused;
@@ -66,7 +124,7 @@ const WORK_SPOT = {
   excavation: [-5.2, 3.2], 'slab-walls': [0, 3.0], plumbing: [4.6, -3.2], backfill: [-4.6, -2.8],
   electrical: [5.2, -4.8], liner: [-2.5, -2.8], 'plant-room': [8.4, -2.6], garden: [6.2, 5.6],
 };
-const dropSpot = (i) => [-9 + i * 1.6, 7.6];
+const dropSpot = (i) => [-11.5 + i * 2.6, 7.2];
 const WAIT_SPOT = (i) => [13 + (i % 2) * 1.1, 9 - i * 0.9];
 
 /**
@@ -74,8 +132,9 @@ const WAIT_SPOT = (i) => [13 + (i % 2) * 1.1, 9 - i * 0.9];
  * @param {{ sound: { coin(): void }, narr: HTMLElement, onStep: (groups: string[], done: string[], title: string) => void, getSite: () => object }} o
  */
 export function createStreams3D(world, { sound, narr, onStep, getSite }) {
-  const { THREE, scene, mesh, box, M, mat, label, person, buildTruck, vaultPos, V, rnd } = world;
+  const { THREE, scene, mesh, box, cyl, M, mat, label, person, dance, stopDance, buildTruck, vaultPos, V, rnd } = world;
   const root = new THREE.Group();
+  root.userData.container = true; // replay.js hides what is inside, never the whole scenario
   root.visible = false;
   scene.add(root);
   const end = scenarioEnd(P4);
@@ -91,8 +150,65 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
     p.g.position.set(x, 0, z);
     p.home = new THREE.Vector3(x, 0, z);
     p.g.visible = false;
+    p.g.userData.tip = personTip(name);
     people[name] = p;
   });
+
+  // What each pallet carries, recognisable at a glance (the tooltip names it): kit panels, cement bags and rebar,
+  // PVC pipes, a cable drum, the liner roll, the sand filter and its pump, the heat pump, slabs and plants.
+  function materialModel(id, g) {
+    const on = 0.12;
+    const MODELS = {
+      'pool-kit': () => {
+        for (let k = 0; k < 4; k++) box(0.95, 0.06, 0.75, M(0xb0bec5, { metalness: 0.4, roughness: 0.4 }), g, 0, on + 0.04 + k * 0.07, 0);
+        for (const x of [-0.3, 0, 0.3]) cyl(0.06, 0.06, 0.12, M(0x263238), g, x, on + 0.37, 0.2, 10);
+      },
+      concrete: () => {
+        for (const [x, z, y] of [[-0.25, -0.15, 0], [0.25, -0.15, 0], [-0.25, 0.2, 0], [0.25, 0.2, 0], [0, 0.02, 0.18]]) {
+          const b = box(0.42, 0.16, 0.3, M(0xe8e0cc, { roughness: 1 }), g, x, on + 0.09 + y, z); b.rotation.y = x * 0.4;
+        }
+        for (let k = 0; k < 5; k++) { const r = cyl(0.015, 0.015, 1.05, M(0x6d4c41, { metalness: 0.6, roughness: 0.5 }), g, -0.35 + k * 0.03, on + 0.42, 0.33, 6); r.rotation.z = Math.PI / 2; }
+        mesh(new THREE.ConeGeometry(0.28, 0.25, 12), M(0x9e9e9e, { roughness: 1, flatShading: true }), g, 0.62, 0.12, 0);
+      },
+      pipes: () => {
+        for (let r = 0; r < 3; r++) for (let c = 0; c < 4 - r; c++) {
+          const pi = cyl(0.06, 0.06, 1.0, M(0xf5f5f5, { roughness: 0.35 }), g, -0.2 + c * 0.13 + r * 0.065, on + 0.07 + r * 0.11, 0, 12); pi.rotation.z = Math.PI / 2;
+        }
+        const el = mesh(new THREE.TorusGeometry(0.1, 0.045, 8, 12, Math.PI / 2), M(0xeceff1), g, 0.3, on + 0.1, 0.3); el.rotation.x = Math.PI / 2;
+      },
+      cable: () => {
+        const drum = new THREE.Group(); drum.position.set(-0.1, on + 0.35, 0); drum.rotation.x = Math.PI / 2; g.add(drum);
+        cyl(0.34, 0.34, 0.05, mat.wood, drum, 0, -0.2, 0, 20); cyl(0.34, 0.34, 0.05, mat.wood, drum, 0, 0.2, 0, 20);
+        cyl(0.26, 0.26, 0.36, M(0xff6f00, { roughness: 0.6 }), drum, 0, 0, 0, 20);
+        box(0.22, 0.26, 0.12, M(0x90a4ae), g, 0.38, on + 0.13, 0.25);
+        for (const x of [0.32, 0.44]) cyl(0.04, 0.04, 0.05, M(0xfff59d, { emissive: 0xfff176, emissiveIntensity: 0.5 }), g, x, on + 0.03, -0.25, 10);
+      },
+      liner: () => {
+        const roll = cyl(0.22, 0.22, 0.95, M(0x29b6f6, { roughness: 0.5 }), g, 0, on + 0.22, 0, 20); roll.rotation.z = Math.PI / 2;
+        const band = cyl(0.225, 0.225, 0.12, M(0x0d47a1), g, 0, on + 0.22, 0, 20); band.rotation.z = Math.PI / 2;
+      },
+      'pump-filter': () => {
+        cyl(0.22, 0.24, 0.5, M(0x1565c0, { roughness: 0.4 }), g, -0.2, on + 0.25, 0, 18);
+        mesh(new THREE.SphereGeometry(0.22, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), M(0x1565c0, { roughness: 0.4 }), g, -0.2, on + 0.5, 0);
+        cyl(0.05, 0.05, 0.12, M(0x212121), g, -0.2, on + 0.75, 0, 8);
+        const motor = cyl(0.11, 0.11, 0.3, M(0x607d8b, { metalness: 0.5 }), g, 0.25, on + 0.15, 0, 14); motor.rotation.z = Math.PI / 2;
+        cyl(0.1, 0.1, 0.12, M(0x546e7a), g, 0.25, on + 0.32, 0, 12);
+      },
+      'heat-pump': () => {
+        box(0.85, 0.55, 0.38, M(0xfafafa, { roughness: 0.4 }), g, 0, on + 0.28, 0);
+        const grill = cyl(0.19, 0.19, 0.02, M(0x37474f), g, 0.15, on + 0.28, 0.2, 20); grill.rotation.x = Math.PI / 2;
+        box(0.18, 0.08, 0.02, M(0x4fc3f7, { emissive: 0x4fc3f7, emissiveIntensity: 0.6 }), g, -0.25, on + 0.42, 0.2);
+      },
+      paving: () => {
+        for (let k = 0; k < 5; k++) box(0.8, 0.05, 0.5, M(k % 2 ? 0xe9dcc0 : 0xdccaa5, { roughness: 0.95 }), g, -0.05, on + 0.03 + k * 0.055, -0.1);
+        for (const x of [-0.3, 0.05, 0.35]) {
+          cyl(0.09, 0.07, 0.14, M(0xa1543a, { roughness: 0.9 }), g, x, on + 0.07, 0.3, 10);
+          mesh(new THREE.SphereGeometry(0.13, 10, 8), M(0x43a047, { roughness: 0.9, flatShading: true }), g, x, on + 0.24, 0.3);
+        }
+      },
+    };
+    (MODELS[id] ?? (() => box(0.9, 0.45, 0.7, M(0xc9a26d, { roughness: 0.9 }), g, 0, 0.36, 0)))();
+  }
 
   // Truck of the deliveries and the pallets it drops (one per material).
   const truck = buildTruck(root);
@@ -102,11 +218,16 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
     const [x, z] = dropSpot(i);
     g.position.set(x, 0, z);
     box(1.1, 0.12, 0.9, mat.wood, g, 0, 0.06, 0);
-    box(0.9, 0.45, 0.7, M([0xe6dcc3, 0x90a4ae, 0xc9a26d, 0x4fc3f7][i % 4], { roughness: 0.9 }), g, 0, 0.36, 0);
+    const first = g.children.length;
+    materialModel(m.id, g);
+    // The items on the pallet, in the order they were stacked: the last one is used first.
+    g.pieces = g.children.slice(first);
     const tag = label(m.label, '#5d4037');
-    tag.scale.set(2.6, 0.65, 1); tag.position.y = 1.2; tag.visible = false; g.add(tag);
+    tag.scale.set(1.3, 0.33, 1); tag.position.y = 0.9; tag.visible = false; g.add(tag);
     g.tag = tag;
+    g.userData.tip = materialTip(m);
     g.dropX = x;
+    g.scale.setScalar(2);
     g.visible = false;
     root.add(g);
     return g;
@@ -140,8 +261,6 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
   }
   const pauseSign = label(pauseLabel(), '#b5541b');
   pauseSign.scale.set(4.2, 1.05, 1); pauseSign.visible = false; root.add(pauseSign);
-  const simBadge = label(`${P4_MARK} · ${P4.title}`, '#37474f');
-  simBadge.scale.set(5.2, 1.3, 1); simBadge.position.set(9.5, 4.4, 7.5); root.add(simBadge);
 
   let t = 0;
   let playing = false;
@@ -155,6 +274,12 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
 
   /** Applies the state of the simulation at time t to the site (idempotent). */
   function apply(state, S) {
+    // The gold stack is the budget: it goes down with the vault (top ingots first) and is gone when nothing is left.
+    if (S.ingots?.length) {
+      const all = S.ingots.length;
+      const keep = state.vaultLeft <= 0 || !state.budget ? 0 : Math.ceil((all * state.vaultLeft) / state.budget);
+      S.ingots.forEach((o, i) => { o.visible = i < keep; });
+    }
     const by = Object.fromEntries(state.steps.map((s) => [s.id, s]));
     const conf = Object.fromEntries(P4.steps.map((s) => [s.id, s]));
     const progress = (id) => { const s = by[id]; return s.mode === 'by-the-day' ? (s.cap ? Math.min(1, s.paid / s.cap) : 0) : taskProgress(s, conf[id]); };
@@ -192,6 +317,7 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
     S.fanOn = by['plant-room'].state === 'done';
     // Coping, paving & garden: the garden grows with the stream (both landscapers).
     S.props.scale.setScalar(Math.max(0.001, progress('garden')));
+    S.moreLoungers.visible = true;
   }
 
   /** Moves people toward their place: the artisan of a step at work from its start until it is paid. */
@@ -210,13 +336,23 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
       const dx = to.x - p.g.position.x, dz = to.z - p.g.position.z;
       p.walking = Math.hypot(dx, dz) > 0.15;
       if (p.walking) { p.g.position.x += dx * k; p.g.position.z += dz * k; p.g.rotation.y = Math.atan2(dx, dz); }
+      // A trade who has finished leaves: once back at the gate (or gone, for the stopped landscaper) the figure is
+      // hidden, and it comes back through the gate when one of its steps starts.
+      const finishedOnce = state.steps.some((x) => x.state === 'done' && (x.artisan === name || x.replacedBy === name));
+      const gone = name === inc.artisan && state.t >= inc.stoppedAt;
+      if (!s && !p.walking && (finishedOnce || gone)) { p.g.visible = false; continue; }
       p.mode = s && (s.state === 'flowing' || s.state === 'working') && !p.walking ? 'work' : s?.paused ? 'wait' : 'idle';
+      // The job is done: the trades still on site dance with the homeowner.
+      if (state.finished && !p.walking) p.mode = 'dance';
+      if (p.mode !== 'dance') stopDance(p);
       const sw = p.walking ? Math.sin(clock * 11) : 0;
       p.legL.rotation.x = sw * 0.6; p.legR.rotation.x = -sw * 0.6; p.armL.rotation.x = -sw * 0.5;
       p.g.position.y = p.walking ? Math.abs(Math.sin(clock * 11)) * 0.06 : 0;
       if (p.mode === 'work') p.arm.rotation.x = -1.3 + Math.sin(clock * 12) * 0.7;
       else if (p.mode === 'wait') p.arm.rotation.x = Math.sin(clock * 2) * 0.1;
+      else if (p.mode === 'dance') dance(p);
       else p.arm.rotation.x = sw * 0.5;
+      if (p.mode !== 'dance') p.arm.rotation.z = p.armL.rotation.z = 0;
     }
   }
 
@@ -229,8 +365,8 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
     const px = pallets[i].dropX;
     const d = state.deliveries[i];
     const u = (now - (d.at - 1.2)) / 2.8;
-    const x = u < 0.43 ? THREE.MathUtils.lerp(-24, px - 1.5, THREE.MathUtils.smoothstep(u / 0.43, 0, 1))
-      : u < 0.57 ? px - 1.5 : THREE.MathUtils.lerp(px - 1.5, 26, THREE.MathUtils.smootherstep((u - 0.57) / 0.43, 0, 1));
+    const x = u < 0.43 ? THREE.MathUtils.lerp(-24, px - 2.6, THREE.MathUtils.smoothstep(u / 0.43, 0, 1))
+      : u < 0.57 ? px - 2.6 : THREE.MathUtils.lerp(px - 2.6, 26, THREE.MathUtils.smootherstep((u - 0.57) / 0.43, 0, 1));
     const dx = x - truck.position.x;
     truck.position.x = x; truck.moving = Math.abs(dx) > 1e-3;
     truck.wheels?.forEach((w) => { w.rotation.z -= dx / 0.42; });
@@ -288,7 +424,17 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
     apply(state, S);
     placePeople(state, dt);
     placeTruck(state);
-    pallets.forEach((p, i) => { const d = state.deliveries[i]; p.visible = d.delivered; p.tag.visible = d.delivered && state.t < d.at + 4; });
+    // The items leave the pallet one by one while its step uses them (top of the stack first); the empty pallet goes
+    // once the step is done.
+    pallets.forEach((p, i) => {
+      const d = state.deliveries[i];
+      const m = P4.materials[i];
+      const left = materialLeft(d.delivered, state.steps.find((x) => x.n === m.step), P4.steps.find((x) => x.n === m.step), state.t);
+      p.visible = left > 0;
+      const keep = piecesLeft(p.pieces.length, left);
+      p.pieces.forEach((o, k) => { o.visible = k < keep; });
+      p.tag.visible = p.visible && state.t < d.at + 4;
+    });
     // Trickle and counters of the streams.
     coinClock += dt;
     const every = 0.1 / Math.max(0.2, particleShare);
@@ -329,5 +475,11 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
     incidentStep: incStep.id,
     update,
     people,
+    /** State of the simulation at the last frame (contracts list of the page). */
+    state: () => lastState ?? runP4(P4, t),
+    /** A trade of the scenario (its figure), for the phone moments of replay.js. */
+    person: (name) => people[name] ?? null,
+    /** Objects that show a tip under the pointer: the visible people and the delivered pallets. */
+    pickables: () => (root.visible ? [...Object.values(people).map((p) => p.g), ...pallets].filter((o) => o.visible) : []),
   };
 }

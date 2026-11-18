@@ -17,12 +17,13 @@ export function createPhone(world, usdc) {
   mesh(new THREE.PlaneGeometry(.9, 1.8), new THREE.MeshBasicMaterial({ map: phoneTex, toneMapped: false }), phone, 0, 0, .047).castShadow = false;
   box(.22, .05, .01, M(0x000000), phone, 0, .9, .05);
 
-  /** kind: 'approve' | 'approved' | 'lock' | 'locked' | 'received' | 'refund'; d: the stage (id, stage, trade, amount…). */
+  /** kind: 'approve' | 'approved' | 'lock' | 'locked' | 'received' | 'refund' | 'paused' | 'stopped'; d: the stage (id or ref, stage, trade, amount…). */
   function drawPhone(kind, d, tap = false) {
     const g = phoneCanvas.getContext('2d'), W = 400, H = 800;
     const wrap = (text, x, y, maxW, lh) => { let line = ''; for (const w of text.split(' ')) { const tst = line ? line + ' ' + w : w; if (g.measureText(tst).width > maxW && line) { g.fillText(line, x, y); line = w; y += lh; } else line = tst; } g.fillText(line, x, y); return y + lh; };
     const card = (y, h, fill = '#ffffff') => { g.fillStyle = fill; g.beginPath(); g.roundRect(20, y, W - 40, h, 20); g.fill(); g.strokeStyle = '#d5ded8'; g.lineWidth = 2; g.stroke(); };
-    const esc = `Escrow #${d.id}`;
+    // P4 (recorded run): an escrow '#202' or a stream 'stream 9'; P1: the escrow id.
+    const esc = d.ref ? (d.ref.startsWith('#') ? `Escrow ${d.ref}` : d.ref.replace(/^stream/, 'Stream')) : `Escrow #${d.id}`;
     const wallet = kind === 'received' || kind === 'refund';
     g.fillStyle = '#eef3f0'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#14231b'; g.font = '600 20px system-ui'; g.textAlign = 'left'; g.fillText('9:41', 28, 40); g.textAlign = 'right'; g.fillText('Sepolia ●', W - 28, 40);
@@ -35,8 +36,21 @@ export function createPhone(world, usdc) {
       g.fillStyle = '#14231b'; g.font = '600 26px system-ui'; g.fillText(refund ? 'test USDC refunded' : 'test USDC received', W / 2, 344);
       card(380, 210); g.textAlign = 'left'; g.fillStyle = '#5b6b61'; g.font = '21px system-ui'; g.fillText(refund ? 'Refund from' : 'From', 44, 420);
       g.fillStyle = '#14231b'; g.font = 'bold 25px system-ui'; const y = wrap(`${esc} · ${d.stage}`, 44, 454, W - 90, 32);
-      g.fillStyle = '#5b6b61'; g.font = '21px system-ui'; wrap(refund ? 'Deadline passed. Sent back by the Reactive cron. No action needed.' : 'Paid by Reactive on approval. No invoice to chase.', 44, y + 6, W - 90, 28);
+      g.fillStyle = '#5b6b61'; g.font = '21px system-ui'; wrap(d.note ?? (refund ? 'Deadline passed. Sent back by the Reactive cron. No action needed.' : 'Paid by Reactive on approval. No invoice to chase.'), 44, y + 6, W - 90, 28);
       card(612, 90); g.fillStyle = '#5b6b61'; g.font = '21px system-ui'; g.fillText('Balance', 44, 664); g.textAlign = 'right'; g.fillStyle = '#14231b'; g.font = 'bold 28px system-ui'; g.fillText(`${usdc(d.balance)} test USDC`, W - 44, 666);
+    } else if (kind === 'paused' || kind === 'stopped') {
+      // P4: Reactive paused a stream (no check-in); the homeowner stops it, the rest of the cap comes back.
+      const stopped = kind === 'stopped';
+      card(186, 330, '#fff4ec'); g.textAlign = 'left'; g.fillStyle = '#5b6b61'; g.font = '21px system-ui'; g.fillText(esc, 44, 228);
+      g.fillStyle = '#14231b'; g.font = 'bold 30px system-ui'; let y = wrap(d.stage, 44, 270, W - 90, 36);
+      g.fillStyle = '#c4571c'; g.font = 'bold 28px system-ui'; y = wrap(stopped ? '■ Stream stopped' : '⏸ Paused by Reactive', 44, y + 12, W - 90, 34);
+      g.fillStyle = '#5b6b61'; g.font = '21px system-ui';
+      wrap(stopped ? `The ${d.trade.toLowerCase()} keeps ${usdc(d.amount)} test USDC; ${usdc(d.back)} test USDC comes back to you.` : `No check-in from the ${d.trade.toLowerCase()}: nothing more flows. Paid so far: ${usdc(d.amount)} test USDC.`, 44, y + 8, W - 90, 27);
+      g.fillStyle = stopped ? '#fde3d3' : (tap ? '#9c4316' : '#c4571c'); g.beginPath(); g.roundRect(40, 560, W - 80, 92, 46); g.fill();
+      g.fillStyle = stopped ? '#c4571c' : '#fff'; g.textAlign = 'center'; g.font = 'bold 32px system-ui';
+      g.fillText(stopped ? '✓ Stopped' : 'Stop the stream', W / 2, 618);
+      if (tap) { g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.arc(W / 2 + 40, 606, 34, 0, Math.PI * 2); g.fill(); }
+      if (stopped) { g.fillStyle = '#5b6b61'; g.font = '21px system-ui'; wrap('You can hire a second landscaper.', W / 2, 700, W - 80, 28); }
     } else {
       const lock = kind === 'lock' || kind === 'locked', done = kind === 'approved' || kind === 'locked';
       card(186, 330); g.textAlign = 'left'; g.fillStyle = '#5b6b61'; g.font = '21px system-ui'; g.fillText(lock ? `Lock again · ${esc}` : esc, 44, 228);

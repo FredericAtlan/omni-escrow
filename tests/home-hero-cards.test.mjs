@@ -66,15 +66,15 @@ test('link class: every card link has the same class; one font-size for it, neve
   for (const [, css] of CSS_FILES) for (const r of rules(css)) if (/\.home-hero-card-links(?![\w-])/.test(r.selector)) assert.doesNotMatch(r.body, /font-size/);
 });
 
-test('3D button: Replay in 3D of P1 opens the replay of P1; On-chain proofs keeps its target; P4 3D button has scenario=P4', () => {
+test('3D button: Replay in 3D of P1 opens the replay of P1; Real run keeps its target (audit open); P4 3D button has scenario=P4', () => {
   const [p1, p4] = heroCards(CONFIG);
   const see3d = p1.links.find((l) => l.label === 'Replay in 3D');
   assert.equal(see3d.href, './pool-3d.html?scenario=P1&view=3d');
-  const proofs = p1.links.find((l) => l.label === 'On-chain proofs');
+  const proofs = p1.links.find((l) => l.label === 'Real run');
   assert.equal(proofs.href, homeHeroLinks(CONFIG).proof.href);
-  assert.equal(proofs.href, '#/scenario/P1/real-run');
+  assert.equal(proofs.href, '#/scenario/P1/real-run?audit=1');
   assert.match(p4.links.find((l) => l.label === 'Replay in 3D').href, /scenario=P4/);
-  assert.equal(p4.links.find((l) => l.label === 'On-chain proofs').href, '#/scenario/P4/simulate');
+  assert.equal(p4.links.find((l) => l.label === 'Real run').href, '#/scenario/P4/real-run?audit=1');
 });
 
 test('symmetry: The plan on P1 if and only if ?scenario=P1 opens the plan view of P1; same buttons in the same order', () => {
@@ -86,12 +86,12 @@ test('symmetry: The plan on P1 if and only if ?scenario=P1 opens the plan view o
   if (expected) {
     assert.equal(plan.href, './pool-3d.html?scenario=P1');
     // Both proven (P1 association, P4R recorded): P4's buttons on P1 in the same order, P1 adds 'Try with your wallet'.
-    assert.deepEqual(p4.links.map((l) => l.label), ['The plan', 'Replay in 3D', 'On-chain proofs']);
-    assert.deepEqual(p1.links.map((l) => l.label), ['The plan', 'Replay in 3D', 'On-chain proofs', 'Try with your wallet']);
+    assert.deepEqual(p4.links.map((l) => l.label), ['The plan', 'Replay in 3D', 'Real run']);
+    assert.deepEqual(p1.links.map((l) => l.label), ['The plan', 'Replay in 3D', 'Real run', 'Try with your wallet']);
   } else {
     assert.equal(plan, undefined);
   }
-  // Without a testnet association P1 has no 'On-chain proofs'.
+  // Without a testnet association P1 has no 'Real run'.
   const bare = heroCards(null)[0];
   assert.deepEqual(bare.links.map((l) => l.key), [...(expected ? ['plan'] : []), 'see3d', 'wallet']);
 });
@@ -109,9 +109,9 @@ test('copy: card texts in English, no 0x value, no % on P4, no 2D view button', 
 
 test('hero title: the two ways to pay stand out (violet step, green second); buttons share one call-to-action style', async () => {
   const { heroTitleParts } = await import('../apps/web/src/logic/hero-routes.js');
-  const parts = heroTitleParts('Build a pool. Pay by the step, or by the second.');
+  const parts = heroTitleParts('Build a pool. The budget is locked; Reactive pays each trade — per task or continuously.');
   assert.deepEqual(parts.map((p) => p.accent ?? ''), ['', 'step', '', 'second', '']);
-  assert.equal(parts.map((p) => p.text).join(''), 'Build a pool. Pay by the step, or by the second.');
+  assert.equal(parts.map((p) => p.text).join(''), 'Build a pool. The budget is locked; Reactive pays each trade — per task or continuously.');
   assert.deepEqual(heroTitleParts('Other title'), [{ text: 'Other title' }]);
   const { readFileSync } = await import('node:fs');
   const css = (f) => readFileSync(new URL(`../apps/web/src/${f}`, import.meta.url), 'utf8');

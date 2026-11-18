@@ -19,9 +19,11 @@
 #   DEPOSIT_LREACT        lREACT deposited for the reactive contract, default 20
 #   TOPUP_TARGET          record key of the reactive contract to fund: reactiveContract (milestone relay, default)
 #                         or streams.streamReactiveRelay (relay of the continuous payment module)
+#   TOPUP_RECORD          deployment record read and appended to, default deployments/testnet.json
+#                         (deployments/testnet-outage.json: relay of the E1 stack)
 #   TESTBED_PROTOCOL=1    confirmations through "::confirm::" lines (interactive runner) instead of a terminal prompt
 #
-# Output: entry appended to "reactiveTopUps" in deployments/testnet.json.
+# Output: entry appended to "reactiveTopUps" in the record (TOPUP_RECORD).
 set -euo pipefail
 # Receipt wait for cast: 5 min (Sepolia and Lasna sometimes exceed the default 45 s; giving up would let the
 # transaction go out unrecorded, and resending it could double-send).
@@ -42,7 +44,7 @@ REACTIVE_FAUCET="0x9b9BB25f1A81078C544C829c5EB7822d747Cf434"
 SYSTEM_CONTRACT="0x8888888888888888888888888888888888888888"
 SEPOLIA_ID=11155111
 LASNA_ID=5318007
-OUT_FILE="deployments/testnet.json"
+OUT_FILE="${TOPUP_RECORD:-deployments/testnet.json}"
 GAS_MARGIN_WEI=500000000000000000 # 0.5 lREACT left to the Lasna deployer for gas
 
 step() { printf '\n== %s\n' "$*"; }

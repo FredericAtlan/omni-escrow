@@ -6,6 +6,7 @@
 import { isTxHash, txUrl } from './explorers.js';
 import { runAddresses } from './run-addresses.js';
 import { testAmount } from './token-amount.js';
+import { t } from '../copy/en.js';
 
 const RUN_KEYS = Object.freeze({ P1: 'P1R', P4: 'P4R' });
 const EXPLORER = Object.freeze({ sepolia: 'Etherscan', lasna: 'Reactscan' });
@@ -22,8 +23,13 @@ const micro = (v) => (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : Num
 const placesOf = (m) => (m % 10000 === 0 ? 2 : 3);
 const amountOf = (v) => (micro(v) === null ? '' : testAmount(micro(v), placesOf(micro(v))));
 
+/** Who signs the approvals: 'Who approves' when the run has its own wallet (one wallet per role), else the homeowner. */
+const approverOf = (run) => (run?.wallets?.approver ? 'Who approves' : 'Homeowner');
+const paidOnApproval = (approver) => `Paid to the trade once ${approver === 'Homeowner' ? 'the homeowner' : 'Who approves'} approved the step.`;
+
 /** P1: six task escrows; the Reactive decision is a transaction on Lasna (reactiveTx). */
 function p1Steps(run) {
+  const approver = approverOf(run);
   const replaced = new Set((run.stages ?? []).map((s) => s.replaces).filter((x) => x !== undefined && x !== null).map(Number));
   return (run.stages ?? []).map((s, i) => {
     const refunded = s.outcome === 'REFUNDED';
@@ -37,10 +43,10 @@ function p1Steps(run) {
       to: refunded ? 'homeowner' : 'trade',
       result: refunded
         ? `Refunded to the homeowner by the Reactive cron (no approval before the deadline)${replaced.has(Number(s.escrowId)) ? ', then locked again' : ''}.`
-        : 'Paid to the trade once the homeowner approved the step.',
+        : paidOnApproval(approver),
       links: links(
         link('Locked', 'Homeowner', 'sepolia', s.lockTx),
-        link('Approved (proof)', 'Homeowner', 'sepolia', s.submitProofTx),
+        link('Approved (proof)', approver, 'sepolia', s.submitProofTx),
         link(refunded ? 'Refund decided' : 'Release decided', 'Reactive', 'lasna', s.reactiveTx),
       ),
     });
@@ -49,6 +55,7 @@ function p1Steps(run) {
 
 /** P4: task escrows (the release is the Reactive callback on Sepolia) and streams paid by the second. */
 function p4Steps(run) {
+  const approver = approverOf(run);
   const streams = run.streams ?? [];
   const out = [];
   const stages = [...(run.stages ?? [])].sort((a, b) => Number(a.step) - Number(b.step));
@@ -57,10 +64,10 @@ function p4Steps(run) {
       out.push(Object.freeze({
         n: Number(s.step), title: s.stage, trade: s.trade, mode: 'task', amount: amountOf(s.amount),
         outcome: s.outcome === 'REFUNDED' ? 'refunded' : 'paid', to: s.outcome === 'REFUNDED' ? 'homeowner' : 'trade',
-        result: 'Paid to the trade once the homeowner approved the step.',
+        result: paidOnApproval(approver),
         links: links(
           link('Locked', 'Homeowner', 'sepolia', s.lockTx),
-          link('Approved (proof)', 'Homeowner', 'sepolia', s.submitProofTx),
+          link('Approved (proof)', approver, 'sepolia', s.submitProofTx),
           link('Released (Reactive callback)', 'Reactive', 'sepolia', s.reactiveTx),
         ),
       }));
@@ -71,20 +78,23 @@ function p4Steps(run) {
       const cb = (k) => (st.callbacks ?? []).find((e) => e.kind === k)?.tx;
       const paused = st.paused?.by === 'reactive';
       const back = micro(st.refundedToPayer) ?? 0;
+      const held = micro(st.retention) ?? 0;
       out.push(Object.freeze({
         n: Number(s.step), title: s.stage, trade: st.beneficiaryLabel ?? st.role, mode: 'stream',
         amount: `${amountOf(st.paidToArtisan)} of ${amountOf(st.cap)}`,
         outcome: paused ? 'stopped' : 'paid', to: 'trade',
         result: paused
           ? `Paused by Reactive (no check-in), stopped by the homeowner: ${amountOf(st.paidToArtisan)} paid for the time worked, ${amountOf(back)} back to the budget for the next trade.`
-          : 'Paid by the second while the work went on, settled by Reactive at the end.',
+          : held > 0
+            ? `Paid by the second while the work went on; ${amountOf(st.retention)} held as a warranty retention and released to the trade by Reactive when the warranty ended.`
+            : 'Paid by the second while the work went on, settled by Reactive at the end.',
         links: links(
           link('Stream opened', 'Homeowner', 'sepolia', ev('opened')),
           link('Checked in', 'Trade', 'sepolia', ev('checked-in')),
           link('Accepted', 'Homeowner', 'sepolia', ev('accepted')),
           link('Paused (Reactive callback)', 'Reactive', 'sepolia', cb('pauseForAbsence')),
           link('Stopped', 'Homeowner', 'sepolia', ev('stopped')),
-          link('Settled (Reactive callback)', 'Reactive', 'sepolia', cb('settleRetention')),
+          link(held > 0 ? 'Retention released (Reactive callback)' : 'Settled (Reactive callback)', 'Reactive', 'sepolia', cb('settleRetention')),
         ),
       }));
     }
@@ -113,7 +123,7 @@ export function runAudit(deployment, scenarioId) {
   const reactive = who.find((a) => a.address === deployment.reactiveContract);
   const checks = [
     { title: 'Read the contract events', text: 'Open the budget vault on Etherscan, tab Events: every lock, release and refund of the run is there, with its escrow id and amount.', url: vault?.url ?? null },
-    { title: 'Match the proof', text: 'Open an approval transaction: the proof hash in its input is the one recorded for that step. The verifier contract accepts it only when it is signed by the signer named at lock, here the homeowner.', url: firstProof?.url ?? null },
+    { title: 'Match the proof', text: `Open an approval transaction: the proof hash in its input is the one recorded for that step. The verifier contract accepts it only when it is signed by the approver named at lock, here ${approverOf(run) === 'Homeowner' ? 'the homeowner' : 'Who approves, a wallet distinct from the homeowner'}.`, url: firstProof?.url ?? null },
     { title: 'See that no human paid', text: 'The payment comes from a Reactive transaction (or its callback), not from the homeowner\'s wallet: open the Reactive contract on Reactscan.', url: reactive?.url ?? null },
   ].map((c) => Object.freeze(c));
   const data = {
@@ -131,4 +141,16 @@ export function runAudit(deployment, scenarioId) {
     checks: Object.freeze(checks),
     file: Object.freeze({ name: `omni-escrow-${scenarioId.toLowerCase()}-run-${run.date ?? 'testnet'}.json`, data }),
   });
+}
+
+/** The who's who of an audit split into contracts and wallets (one list when the entries carry no group). */
+export function whoGroupsOf(who) {
+  const contracts = who.filter((w) => w.group === 'contract');
+  const wallets = who.filter((w) => w.group === 'wallet');
+  if (contracts.length + wallets.length !== who.length || !contracts.length || !wallets.length) return [{ key: 'all', title: null, items: who, note: null }];
+  const perRole = wallets.some((w) => w.label === 'Who approves');
+  return [
+    { key: 'contracts', title: t('audit.contracts'), items: contracts, note: null },
+    { key: 'wallets', title: `${t('audit.wallets')} (${wallets.length})`, items: wallets, note: perRole ? t('audit.walletsNote') : null },
+  ];
 }

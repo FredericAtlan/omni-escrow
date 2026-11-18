@@ -17,12 +17,17 @@ export function createPhone(world, usdc) {
   mesh(new THREE.PlaneGeometry(.9, 1.8), new THREE.MeshBasicMaterial({ map: phoneTex, toneMapped: false }), phone, 0, 0, .047).castShadow = false;
   box(.22, .05, .01, M(0x000000), phone, 0, .9, .05);
 
-  /** kind: 'approve' | 'approved' | 'lock' | 'locked' | 'received' | 'refund' | 'paused' | 'stopped'; d: the stage (id or ref, stage, trade, amount…). */
+  /**
+   * kind: 'approve' | 'approved' | 'lock' | 'locked' | 'received' | 'refund' | 'paused' | 'stopped' | 'card'; d: the stage
+   * (id or ref, stage, trade, amount…). 'card' (duos of lot 4b, duos.js): one side of a moment, already worded —
+   * { side: 'home'|'trade', who, big, tone: 'ok'|'info'|'warn', sub, from, note, foot }.
+   */
   function drawPhone(kind, d, tap = false) {
     const g = phoneCanvas.getContext('2d'), W = 400, H = 800;
     const wrap = (text, x, y, maxW, lh) => { let line = ''; for (const w of text.split(' ')) { const tst = line ? line + ' ' + w : w; if (g.measureText(tst).width > maxW && line) { g.fillText(line, x, y); line = w; y += lh; } else line = tst; } g.fillText(line, x, y); return y + lh; };
     const card = (y, h, fill = '#ffffff') => { g.fillStyle = fill; g.beginPath(); g.roundRect(20, y, W - 40, h, 20); g.fill(); g.strokeStyle = '#d5ded8'; g.lineWidth = 2; g.stroke(); };
     // P4 (recorded run): an escrow '#202' or a stream 'stream 9'; P1: the escrow id.
+    if (kind === 'card') { drawCard(g, W, H, d, wrap, card); phoneTex.needsUpdate = true; return; }
     const esc = d.ref ? (d.ref.startsWith('#') ? `Escrow ${d.ref}` : d.ref.replace(/^stream/, 'Stream')) : `Escrow #${d.id}`;
     const wallet = kind === 'received' || kind === 'refund';
     g.fillStyle = '#eef3f0'; g.fillRect(0, 0, W, H);
@@ -45,7 +50,9 @@ export function createPhone(world, usdc) {
       g.fillStyle = '#14231b'; g.font = 'bold 30px system-ui'; let y = wrap(d.stage, 44, 270, W - 90, 36);
       g.fillStyle = '#c4571c'; g.font = 'bold 28px system-ui'; y = wrap(stopped ? '■ Stream stopped' : '⏸ Paused by Reactive', 44, y + 12, W - 90, 34);
       g.fillStyle = '#5b6b61'; g.font = '21px system-ui';
-      wrap(stopped ? `The ${d.trade.toLowerCase()} keeps ${usdc(d.amount)} test USDC; ${usdc(d.back)} test USDC comes back to you.` : `No check-in from the ${d.trade.toLowerCase()}: nothing more flows. Paid so far: ${usdc(d.amount)} test USDC.`, 44, y + 8, W - 90, 27);
+      // amountText / backText: the figures already worded (three decimals when they count, duos.js), else usdc().
+      const kept = d.amountText ?? usdc(d.amount), back = d.backText ?? usdc(d.back);
+      wrap(stopped ? `The ${d.trade.toLowerCase()} keeps ${kept} test USDC; ${back} test USDC comes back to you.` : `No check-in from the ${d.trade.toLowerCase()}: nothing more flows. Paid so far: ${kept} test USDC.`, 44, y + 8, W - 90, 27);
       g.fillStyle = stopped ? '#fde3d3' : (tap ? '#9c4316' : '#c4571c'); g.beginPath(); g.roundRect(40, 560, W - 80, 92, 46); g.fill();
       g.fillStyle = stopped ? '#c4571c' : '#fff'; g.textAlign = 'center'; g.font = 'bold 32px system-ui';
       g.fillText(stopped ? '✓ Stopped' : 'Stop the stream', W / 2, 618);
@@ -64,6 +71,23 @@ export function createPhone(world, usdc) {
       if (done) { g.fillStyle = '#5b6b61'; g.font = '21px system-ui'; wrap(lock ? 'Escrow watched by Reactive.' : 'Reactive will pay the trade on Sepolia.', W / 2, 700, W - 80, 28); }
     }
     phoneTex.needsUpdate = true;
+  }
+
+  // One side of a duo: the homeowner's app (green) or the trade's wallet (blue), a big figure, where it comes from, why.
+  function drawCard(g, W, H, d, wrap, card) {
+    const home = d.side === 'home';
+    g.fillStyle = '#eef3f0'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#14231b'; g.font = '600 20px system-ui'; g.textAlign = 'left'; g.fillText('9:41', 28, 40); g.textAlign = 'right'; g.fillText('Sepolia ●', W - 28, 40);
+    g.fillStyle = home ? '#004d40' : '#1e3a5f'; g.fillRect(0, 60, W, 100);
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = 'bold 32px system-ui'; g.fillText(home ? 'Omni-Escrow' : 'Wallet', 28, 106);
+    g.font = '21px system-ui'; g.fillText(home ? 'Pool project · homeowner' : d.who, 28, 140);
+    const tone = { ok: '#0b7a5a', info: '#1e5aa8', warn: '#c4571c' }[d.tone] ?? '#0b7a5a';
+    g.textAlign = 'center'; g.fillStyle = tone; g.font = `bold ${String(d.big).length > 6 ? 64 : 88}px system-ui`; g.fillText(d.big, W / 2, 290);
+    g.fillStyle = '#14231b'; g.font = '600 25px system-ui'; wrap(d.sub, W / 2, 336, W - 60, 30);
+    card(390, d.foot ? 230 : 300); g.textAlign = 'left'; g.fillStyle = '#14231b'; g.font = 'bold 24px system-ui';
+    const y = wrap(d.from, 44, 430, W - 90, 30);
+    g.fillStyle = '#5b6b61'; g.font = '21px system-ui'; wrap(d.note, 44, y + 6, W - 90, 28);
+    if (d.foot) { card(640, 90, home ? '#d9efe5' : '#dde8f6'); g.fillStyle = tone; g.font = 'bold 22px system-ui'; g.textAlign = 'center'; wrap(d.foot, W / 2, 692, W - 80, 28); }
   }
 
   return { phone, drawPhone };

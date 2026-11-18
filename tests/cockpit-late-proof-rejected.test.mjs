@@ -142,8 +142,9 @@ test('e2b.json replay (sim-source + cockpit-reducer): final state 3, no verifier
   // Simulate screen: the replayed steps → graph actions (scenario-run.stepAnimation).
   const { replay } = simulate(scenario);
   const action = stepAnimation(steps.at(-1), replay.observations['E2b.proof']);
-  assert.deepEqual(action, { type: 'attempt' });
+  assert.deepEqual(action, { type: 'attempt', reason: LATE_ERROR.name });
   dispatch(action);
+  assert.equal(state.escrows['2'].facts.rejected, LATE_ERROR.name, 'ProofVerifier shows the late proof');
   assert.equal(state.escrows['2'].state, STATE.REFUNDED);
   assert.equal(toState(state.escrows['2'].state), 3);
   const forbidden = new Set([...EVENT_TO_EDGES.MilestoneVerified, 'verifier-reactive', 'reactive-escrow']);

@@ -20,6 +20,7 @@ import '../plan.css';
 function HomeHero({ liveScenarios }) {
   const plan = planById(MAIN_PLAN_ID);
   const cards = useMemo(() => heroCards(liveScenarios), [liveScenarios]);
+  const relockTrade = Object.values(plan.fixtureStages ?? {}).find((f) => f.replaces)?.trade ?? null;
   return (
     <section className="home-hero" aria-labelledby="home-hero-title">
       <div className="home-hero-text">
@@ -44,6 +45,7 @@ function HomeHero({ liveScenarios }) {
         <div className="home-hero-cards" role="list" aria-label={t('home.hero.cards.aria')}>
           {cards.map((card) => (
             <article key={card.id} className={`home-hero-card is-${card.id.toLowerCase()}`} role="listitem" data-scenario={card.id}>
+              <p className={`home-hero-card-pay is-${card.id === 'P1' ? 'task' : 'stream'}`}>{card.pay}</p>
               <h2 className="home-hero-card-title">
                 {card.title}
                 {card.badge && <span className="home-hero-card-badge">{card.badge}</span>}
@@ -72,6 +74,10 @@ function HomeHero({ liveScenarios }) {
                 <span className="home-anim-trade">
                   {s.expected === 'REFUNDED' ? t('home.hero.anim.back') : t(`plan.trade.${s.trade}`)}
                 </span>
+                {/* The real end of a refunded step: locked again for another trade, who is paid (plan.fixtureStages). */}
+                {s.expected === 'REFUNDED' && relockTrade && (
+                  <span className="home-anim-relock">{t('home.hero.anim.relock', { trade: t(`plan.trade.${relockTrade}`) })}</span>
+                )}
               </li>
             ))}
           </ol>

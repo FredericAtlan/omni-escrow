@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { ROOT } from './abi-utils.mjs';
 import { eventIndex, eventNames, eventSignature, validateEventTable } from '../apps/web/src/logic/abi-events.js';
 import {
-  ANIMATED_EVENTS, EDGES, EVENT_CONTRACT, EVENT_RANK, EVENT_TO_EDGES, EVENT_TO_STATE,
+  ANIMATED_EVENTS, EDGES, EVENT_CONTRACT, EVENT_RANK, EVENT_TO_EDGES, EVENT_TO_STATE, READ_EVENT_CONTRACT,
 } from '../apps/web/src/logic/graph-model.js';
 
 const readAbi = (name) => JSON.parse(readFileSync(join(ROOT, 'packages', 'contracts', 'abi', `${name}.json`), 'utf8'));
@@ -37,6 +37,10 @@ test('no table entry refers to a name missing from the ABI; exact emitting contr
   }
   assert.deepEqual(validateEventTable(EVENT_CONTRACT, ABIS), []);
   assert.deepEqual(Object.keys(EVENT_CONTRACT).sort(), Object.keys(EVENT_TO_EDGES).sort());
+  // Events read but never animated (CallbackSkipped): same ABI check, and never in the animated tables.
+  assert.deepEqual(validateEventTable(READ_EVENT_CONTRACT, ABIS), []);
+  assert.deepEqual(Object.keys(READ_EVENT_CONTRACT), ['CallbackSkipped']);
+  for (const name of Object.keys(READ_EVENT_CONTRACT)) assert.ok(!(name in EVENT_TO_EDGES) && !(name in EVENT_CONTRACT));
 });
 
 test('validateEventTable detects an invented name or a wrong contract (mutation)', () => {

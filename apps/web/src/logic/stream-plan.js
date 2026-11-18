@@ -1,7 +1,7 @@
 // Plan P4 'I buy the kit and hire the trades' in the cockpit: pure model (no React), importable by node --test.
 // Simulate only: the data come from config/stream-scenarios.json (logic/stream-scenarios.js), always labelled
-// 'Simulated', and no real-run path exists for this plan. Each step shows its payment mode ('By the day' /
-// 'By the task'), its amount or cap in test USDC, the materials the homeowner bought for it (delivered / to order), a
+// 'Simulated', and no real-run path exists for this plan. Each step shows its payment mode ('Continuous' /
+// 'Per task'), its amount or cap in test USDC, the materials the homeowner bought for it (delivered / to order), a
 // counter to the second for an active stream and the state 'Paused by Reactive · no check-in' during the landscaper
 // incident. Plan P1 and its screen are not touched.
 import { t } from '../copy/en.js';

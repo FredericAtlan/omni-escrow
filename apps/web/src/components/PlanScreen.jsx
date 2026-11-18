@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import BudgetVault from './BudgetVault.jsx';
 import Icon from './Icon.jsx';
 import LiveUnavailable, { RecordedNote } from './LiveUnavailable.jsx';
@@ -10,6 +10,7 @@ import { PlanProofLevel, PlanStepsLevel } from './PlanLevels.jsx';
 import PlanStepCard from './PlanStepCard.jsx';
 import PlanSummary from './PlanSummary.jsx';
 import PlanTimeline from './PlanTimeline.jsx';
+import { HomeownerColumn, TradeColumn, useFollowNowCard } from './TrustColumns.jsx';
 import ReplayControls from './ReplayControls.jsx';
 import TopBar from './TopBar.jsx';
 import { axisProgress, createReplay, replayReducer, timedSteps } from '../logic/replay.js';
@@ -26,15 +27,23 @@ import {
 import { tokenOptions } from '../logic/token-amount.js';
 import { relockOffer, yourPlanCatalog } from '../logic/plan-builder.js';
 import PlanBuilder from './PlanBuilder.jsx';
+import { WalletRunActions } from './WalletHistory.jsx';
+import { lockedBy, runOfEscrows, runRecord, walletHistory } from '../logic/wallet-history.js';
+import { presetIdOfLabels } from '../logic/plan-preset.js';
+import { walletRunAudit } from '../logic/wallet-run-audit.js';
 import { planGraphFromEscrows, planGraphKey } from '../logic/plan-graph.js';
-import { planProofRows, planStepsRows } from '../logic/plan-proof.js';
+import { planProofRows, planStepsRows, proofRowsFocus } from '../logic/plan-proof.js';
 import { mergeStepStatus, yourPlanRows } from '../logic/plan-wallet.js';
 import { planCronNoteKey } from '../logic/deadline-wait.js';
 import { vaultEvents, vaultLines } from '../logic/budget-labels.js';
 import { createLiveSource } from '../logic/sources/live-source.js';
 import { usePlanWallet } from '../hooks/usePlanWallet.js';
-import RunAudit from './RunAudit.jsx';
+import ProjectTrio from './ProjectTrio.jsx';
+import { planNewRoute, planRoute, routeHash } from '../logic/routes.js';
+import { planCursorForStep } from '../logic/step-cursor.js';
+import { ruleOf, stepAtCursor, tradeAtCursor, tradeLedger, walletLinks } from '../logic/trust-view.js';
 import '../plan.css';
+import { cockpitRunHash } from '../pool3d/cockpit-links.js';
 
 // Time on screen of one step of the replay (one event of the plan's timeline) while it plays.
 const STEP_MS = 1200;
@@ -97,9 +106,28 @@ function YourPlan({ yours, liveUrl, onBack }) {
   // A step past its deadline, not refunded yet: the honest delay of the cron (browser clock, refreshed with nowSec).
   const cronNoteKey = planCronNoteKey(steps, nowSec);
 
+  // The run of this plan (logic/wallet-history.js): the one its form saved in this tab gets the events read here, so
+  // the list of runs can audit it later. A plan locked by the connected wallet but not kept yet (locked in another tab
+  // or before runs were kept) is kept too, under P1 when its labels are the pool's. Anyone else's link is audited
+  // without being kept.
+  const history = useSyncExternalStore(walletHistory.subscribe, walletHistory.getSnapshot, walletHistory.getSnapshot);
+  const kept = runOfEscrows(history, ids);
+  const mine = !kept && lockedBy(events, ids, account);
+  const runNow = useMemo(() => runRecord({
+    scenarioId: kept?.scenarioId ?? presetIdOfLabels(yours.steps.map((s) => s.label)) ?? 'PLAN',
+    account: kept?.account ?? account ?? null, escrowIds: [...ids], events,
+    txs: kept?.txs ?? [], track: kept?.track ?? (typeof window !== 'undefined' ? window.location.hash : null), now: nowSeconds(),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [kept?.key, kept?.account, account, ids, events, yours]);
+  useEffect(() => {
+    if ((kept || mine) && runNow) walletHistory.save(runNow);
+  }, [kept, mine, runNow]);
+  const audit = useMemo(() => (runNow ? walletRunAudit({ ...runNow, n: kept?.n ?? 1 }, { main: DEPLOYMENT }) : null), [runNow, kept?.n]);
+
   if (relock) {
     return (
       <PlanBuilder
+        runScenario={kept?.scenarioId ?? null}
         initial={relock}
         onBack={() => setRelock(null)}
         onLocked={(hash) => {
@@ -116,6 +144,7 @@ function YourPlan({ yours, liveUrl, onBack }) {
       <main className="plan-screen">
         <div className="plan-head">
           <p className="plan-lead">{t('plan.yours.lead')}</p>
+          {events.length > 0 && <WalletRunActions audit={audit} />}
         </div>
         <div className="plan-body">
           <BudgetVault total={view.vault.total} remaining={view.vault.remaining} live lines={vaultLines({ events: vaultEvents(escrows), cursor: nowSec })} />
@@ -183,7 +212,7 @@ const LEVELS = Object.freeze([
   Object.freeze({ n: 3, key: 'plan.level.proof' }),
 ]);
 
-function CatalogPlan({ plan, liveUrl, liveScenarios, initialMode = 'simulate', onModeChange, onOpenWallet, onBack }) {
+function CatalogPlan({ plan, liveUrl, liveScenarios, initialMode = 'simulate', initialStep = null, initialAudit = false, onModeChange, onOpenWallet, onBack }) {
   const [level, setLevel] = useState(1);
   const [mode, setMode] = useState(initialMode === 'live' ? 'live' : 'simulate');
   const live = mode === 'live';
@@ -230,15 +259,18 @@ function CatalogPlan({ plan, liveUrl, liveScenarios, initialMode = 'simulate', o
   useEffect(() => {
     setCursor((c) => {
       const sized = replayReducer(c, { type: 'resize', count: replaySteps.length });
-      return live && !touched.current && replaySteps.length > 0 ? replayReducer(sized, { type: 'seek', index: replaySteps.length - 1 }) : sized;
+      if (!live || touched.current || replaySteps.length === 0) return sized;
+      // Opened from the 3D page on a step (#/scenario/P1/real-run?step=3): its last recorded event; otherwise the end.
+      return replayReducer(sized, { type: 'seek', index: planCursorForStep(plan, timeline.events, initialStep) ?? replaySteps.length - 1 });
     });
-  }, [replaySteps.length, live]);
+  }, [replaySteps.length, live, plan, timeline, initialStep]);
   useEffect(() => {
     if (!cursor.playing) return undefined;
     return schedule(() => setCursor((c) => replayReducer(c, { type: 'tick' })), STEP_MS);
   }, [cursor]);
   const onReplay = useCallback((action) => {
     touched.current = true;
+    if (action?.type === 'play' || action?.type === 'toggle') setPinnedTrade(null);
     setCursor((c) => replayReducer(c, action));
   }, []);
 
@@ -258,6 +290,31 @@ function CatalogPlan({ plan, liveUrl, liveScenarios, initialMode = 'simulate', o
   const graph = useMemo(() => planGraphFromEscrows(plan, escrowsAt, { escrowIds: graphIds ?? plan.fixtureEscrowIds }), [plan, graphKey, graphIds]);
   const stepsRows = useMemo(() => planStepsRows(plan, fullEscrows), [plan, fullEscrows]);
   const proofRows = useMemo(() => (live ? planProofRows(plan, fullEscrows) : []), [live, plan, fullEscrows]);
+  // Transactions of the step being replayed, highlighted in the Proof level (the one of the moment in bold).
+  const proofFocus = useMemo(() => proofRowsFocus(proofRows, replaySteps[cursor.index]?.observation ?? null), [proofRows, replaySteps, cursor.index]);
+
+  // Three columns (audit of 18 Nov, part 7 ter): the homeowner, the rule applied by Reactive, one trade at a time.
+  // The trade shown follows the replay cursor until a pill is clicked; Play gives the choice back to the cursor.
+  const observation = replaySteps[cursor.index]?.observation ?? null;
+  const ledger = useMemo(() => tradeLedger(view), [view]);
+  const wallets = useMemo(() => (live ? walletLinks(DEPLOYMENT, plan.id) : new Map()), [live, plan.id]);
+  const [pinnedTrade, setPinnedTrade] = useState(null);
+  const [pane, setPane] = useState('rule');
+  const shownTrade = pinnedTrade ?? tradeAtCursor(view, observation) ?? ledger[0]?.trade ?? null;
+  const nowStep = stepAtCursor(view, observation);
+  const shownSteps = new Set((ledger.find((x) => x.trade === shownTrade)?.entries ?? []).map((e) => e.n));
+  // Height of the sticky story band, so the two side columns stick just under it.
+  useFollowNowCard(nowStep, cursor.playing);
+  const band = useRef(null);
+  useEffect(() => {
+    const el = band.current;
+    if (!el || typeof ResizeObserver !== 'function') return undefined;
+    const set = () => el.parentElement?.style.setProperty('--trust-band-h', `${Math.ceil(el.getBoundingClientRect().height) + 8}px`);
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    set();
+    return () => ro.disconnect();
+  }, []);
 
   const changeMode = useCallback((next) => {
     if (next === 'wallet') {
@@ -295,50 +352,80 @@ function CatalogPlan({ plan, liveUrl, liveScenarios, initialMode = 'simulate', o
       <main className="plan-screen">
         <div className="plan-head">
           <p className="plan-lead">{t(plan.summaryKey)}</p>
+          {/* Story · Proof · Try: one audit window per screen (the Proof door), 'Try it yourself' instead of a wallet mode. */}
+          {plan.id === MAIN_PLAN_ID && (
+            <ProjectTrio scenarioId={plan.id} live={live && liveIds !== null} realRunHref={routeHash(planRoute(plan.id, 'live'))}
+              walletHref={onOpenWallet ? routeHash(planNewRoute(plan.id)) : null} autoOpen={live && initialAudit} focusStep={initialStep} />
+          )}
           {/* Real run stays selectable without association: it then says 'Not run on testnet yet' and reads nothing. */}
-          <ModeSwitch mode={mode} onChange={changeMode} showWallet={Boolean(onOpenWallet)} />
+          <ModeSwitch mode={mode} onChange={changeMode} showWallet={false} />
         </div>
-        <div className="plan-levels" role="tablist" aria-label={t('plan.level.aria')}>
-          {LEVELS.map((l) => (
-            <button
-              key={l.n}
-              type="button"
-              role="tab"
-              aria-selected={level === l.n}
-              className={`ghost plan-level-tab${level === l.n ? ' is-on' : ''}`}
-              onClick={() => setLevel(l.n)}
-            >
-              {t(l.key)}
-            </button>
-          ))}
-        </div>
-        <div className="plan-body">
-          <BudgetVault total={view.vault.total} remaining={view.vault.remaining} live={live} lines={vaultLines({ events: vaultEvents(fullEscrows), cursor: nowSec })} />
-          <div className="plan-main">
-            <PlanTimeline
-              plan={plan}
-              escrows={fullEscrows}
-              progress={progress}
-              real={real}
-            />
-            <ReplayControls
-              count={replaySteps.length}
-              index={cursor.index}
-              playing={cursor.playing}
-              onAction={onReplay}
-              label={story}
-              timeLabel={replayTimeLabel({ real, timeline, nowSec })}
-              disabled={replaySteps.length === 0}
-            />
-            {level === 1 && <PlanGraph graph={graph} />}
-            {level === 2 && <PlanStepsLevel steps={stepsRows} live={live} />}
-            {level === 3 && <PlanProofLevel rows={proofRows} live={live} />}
-            {level === 3 && live && plan.id === MAIN_PLAN_ID && <RunAudit scenarioId="P1" />}
-            <ol className="plan-cards">
-              {view.steps.map((s, i) => <PlanStepCard key={s.key} step={s} index={i} live={live} timeline={timeline} real={real} nowSec={nowSec} />)}
-            </ol>
+        {/* The story band (audit of 18 Nov, part 7 ter): the replay cursor and the sentence of the moment, kept in view
+            above the three columns it drives; on a phone it carries the Homeowner · Rule · Trade tabs. */}
+        <div className="trust-band" ref={band}>
+          <ReplayControls
+            count={replaySteps.length}
+            index={cursor.index}
+            playing={cursor.playing}
+            onAction={onReplay}
+            label={story}
+            timeLabel={replayTimeLabel({ real, timeline, nowSec })}
+            disabled={replaySteps.length === 0}
+          />
+          <p className="trust-story" aria-hidden="true">{story}</p>
+          {/* Phone: the three columns become three tabs, opened on the rule. */}
+          <div className="trust-tabs" role="tablist" aria-label={t('trust.tabs.aria')}>
+            {['home', 'rule', 'trade'].map((p) => (
+              <button key={p} type="button" role="tab" aria-selected={pane === p} className={`ghost trust-tab${pane === p ? ' is-on' : ''}`} onClick={() => setPane(p)}>
+                {t(`trust.tab.${p}`)}
+              </button>
+            ))}
           </div>
         </div>
+        <div className="plan-body plan-trust" data-pane={pane}>
+          <HomeownerColumn view={view} live={live} wallets={wallets}>
+            <BudgetVault total={view.vault.total} remaining={view.vault.remaining} live={live} lines={vaultLines({ events: vaultEvents(fullEscrows), cursor: nowSec })} />
+          </HomeownerColumn>
+          <section className="trust-col is-rule plan-main" aria-labelledby="trust-rule-title">
+            <h2 id="trust-rule-title" className="trust-title"><span aria-hidden="true">⚙️ </span>{t('trust.rule.title')}</h2>
+            <p className="trust-sub">{t('trust.rule.lead')}</p>
+            <ol className="plan-cards">
+              {view.steps.map((s, i) => (
+                <PlanStepCard key={s.key} step={s} index={i} live={live} timeline={timeline} real={real} nowSec={nowSec}
+                  rule={ruleOf(s)} focus={nowStep === i + 1 ? 'now' : shownSteps.has(i + 1) ? 'trade' : null}
+                  auditHref={live && plan.id === 'P1' ? cockpitRunHash('P1', { step: i + 1, audit: true }) : null} />
+              ))}
+            </ol>
+          </section>
+          <TradeColumn ledger={ledger} selected={shownTrade} onSelect={setPinnedTrade} live={live} wallets={wallets} />
+        </div>
+        {/* Details of the rule, full width under the three columns: the schedule, then the graph, steps or proofs. */}
+        <section className="plan-details" aria-labelledby="plan-details-title">
+          <h2 id="plan-details-title" className="trust-title">{t('trust.details.title')}</h2>
+          <div className="plan-levels" role="tablist" aria-label={t('plan.level.aria')}>
+            {LEVELS.map((l) => (
+              <button
+                key={l.n}
+                type="button"
+                role="tab"
+                aria-selected={level === l.n}
+                className={`ghost plan-level-tab${level === l.n ? ' is-on' : ''}`}
+                onClick={() => setLevel(l.n)}
+              >
+                {t(l.key)}
+              </button>
+            ))}
+          </div>
+          <PlanTimeline
+            plan={plan}
+            escrows={fullEscrows}
+            progress={progress}
+            real={real}
+          />
+          {level === 1 && <PlanGraph graph={graph} />}
+          {level === 2 && <PlanStepsLevel steps={stepsRows} live={live} />}
+          {level === 3 && <PlanProofLevel rows={proofRows} live={live} focus={proofFocus} />}
+        </section>
         <section className="story-area plan-story" aria-label={t(plan.titleKey)} aria-live="polite">
           <p className="story">{story}</p>
           {!live && <p className="story-note"><Icon name="dot" size={14} /> {t('plan.sim.note')}</p>}
@@ -346,11 +433,9 @@ function CatalogPlan({ plan, liveUrl, liveScenarios, initialMode = 'simulate', o
           {live && liveOrigin === 'recorded' && <RecordedNote date={recordedDate(RECORDED_SNAPSHOT)} />}
           {liveLine}
           {live && plan.id === MAIN_PLAN_ID && liveIds !== null && (
-            <p className="story-note"><Icon name="bolt" size={14} /> <a className="plan-see3d" href="./pool-3d.html">{t('home.hero.see3d')}</a></p>
+            <p className="story-note"><Icon name="bolt" size={14} /> <a className="plan-see3d" href="./pool-3d.html?scenario=P1&amp;view=3d">{t('home.hero.see3d')}</a></p>
           )}
         </section>
-        {/* Outside the live region: the audit window is not announced as the story changes. */}
-        {live && plan.id === MAIN_PLAN_ID && <div className="run-audit-bar"><RunAudit scenarioId="P1" /></div>}
         <PlanSummary
           totals={view.totals}
           live={live}

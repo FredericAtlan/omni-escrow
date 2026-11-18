@@ -83,16 +83,18 @@ export function createFx(world, { mobile, reduced, soundButton, loading }) {
   const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xfff1cf, size: 0.06, transparent: true, opacity: 0.55, depthWrite: false }));
   scene.add(dust);
 
-  // Sound: muted by default, the audio context starts only after a click.
-  // The party switches it on by itself (sound.js party(), after a gesture): the button repaints to 'Sound on'.
+  // Sound: muted by default, the audio context starts only after a click on the sound button. The button is hidden
+  // until the party music is available (sound.js party()) and hidden again when the party ends (lot 5).
   const raw = createSound({ AudioContextCtor: globalThis.AudioContext ?? globalThis.webkitAudioContext ?? null });
   const paintSound = () => {
     const st = raw.state();
+    soundButton.hidden = !st.available;
     soundButton.setAttribute('aria-pressed', String(st.on));
     soundButton.textContent = st.on ? `🔊 ${st.label}` : `🔇 ${st.label}`;
   };
   const sound = Object.assign(Object.create(raw), {
     party: (style) => { raw.party(style); paintSound(); },
+    stopParty: () => { raw.stopParty(); paintSound(); },
     gesture: () => { raw.gesture(); paintSound(); },
   });
   soundButton.onclick = () => { raw.toggle(); paintSound(); };

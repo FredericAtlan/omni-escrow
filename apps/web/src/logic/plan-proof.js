@@ -142,3 +142,23 @@ export function planProofRows(plan, liveEscrows, { reactive = reactiveDecisionsF
   });
   return Object.freeze(out);
 }
+
+/**
+ * Where the replay cursor is in the transactions list of P1: the observation of the current replay step
+ * ({ event, escrowId }, logic/replay.js timedSteps) gives 'now' to the transaction of that moment (with the Reactive
+ * decision when the moment is a payment or a refund, which Reactive decided) and 'step' to the other transactions of
+ * the same plan step; null elsewhere or without a cursor.
+ * @returns {Array<'now'|'step'|null>} aligned with rows
+ */
+export function proofRowsFocus(rows, observation) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!observation || observation.escrowId === null || observation.escrowId === undefined) return list.map(() => null);
+  const id = String(observation.escrowId);
+  const kind = EVENT_KIND[observation.event] ?? 'reactive';
+  const own = list.find((r) => r.escrowId === id);
+  if (!own) return list.map(() => null);
+  return list.map((r) => {
+    if (r.escrowId === id && (r.kind === kind || (r.kind === 'reactive' && (kind === 'release' || kind === 'refund')))) return 'now';
+    return r.step === own.step ? 'step' : null;
+  });
+}

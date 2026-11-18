@@ -31,6 +31,30 @@
   "liveScenarios": {
     "E1": {
       "date": "2026-11-14",
+      "until": 1795033908,
+      "escrowId": 1,
+      "lockTx": "0x57af19339ab667cc37000ba543ecfa73ac88c039425f285729f6e706d069a0ab",
+      "proofHash": "0xf2c450c0fe1b6b8ca63046a109455b7e8d9da89b14e018a561733e51ddeb3d6f",
+      "submitProofTx": "0x3f608bf750429e0a59660bac52bce95c277327ccb12bc91fcb8c32458181aef9",
+      "recordVerificationTx": "0x82106d6c7081467fc0f94cacf21bac42df559bd7a66ca88fec85264b1f22681b",
+      "claimFallbackTx": "0xf35c825e865cc279850dfea2b972e2602305c2000a2b22aedf2126d4eaa03177",
+      "reactiveBackTx": "0xc9dca347ef53d998ebd367863c05f9db3cdfdbb0a3554c2f89b6f27124c00e09",
+      "lateCallbackTx": "0x591eed7b7b291a018a6040600dfcfb0e92fde49642e13916166413545db520d2",
+      "lateCallbackDate": "2026-11-18",
+      "note": "Escrow 1: the relay saw the lock, then ran out of lREACT and missed the proof; the trade was paid through the fallback. On 11/18 its debt was covered (reactiveBackTx, Lasna): the CRON sent refundExpired(1), skipped by the escrow already RELEASED (CallbackSkipped, lateCallbackTx), and the relay closed the entry. The relay is back in debt: the stack stays down."
+    }
+  },
+  "reactiveTopUps": [
+    {
+      "date": "2026-11-18",
+      "target": "reactiveContract",
+      "depositToTx": "0xc9dca347ef53d998ebd367863c05f9db3cdfdbb0a3554c2f89b6f27124c00e09",
+      "depositedLreact": "0.05"
+    }
+  ],
+  "previousRuns": {
+    "E1 escrow 4 (11/14, no late callback)": {
+      "date": "2026-11-14",
       "until": 1794673104,
       "escrowId": 4,
       "lockTx": "0xf361cbe23f4008053b0eb0df410ee47dc641c69b48ee5f9d31886c3452e57873",

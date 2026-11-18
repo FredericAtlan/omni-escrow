@@ -23,7 +23,7 @@ export default function TourScreen({ liveUrl, liveScenarios = null, scenarioTest
 
   /** One click: the whole S1 + S2 playlist with no input. */
   const launch = useCallback(() => {
-    dispatch({ type: 'start', now: clock(), mode, liveAvailable: liveUrl !== '' });
+    dispatch({ type: 'start', now: clock(), mode: mode ?? 'simulate', liveAvailable: liveUrl !== '' });
     setRun((r) => r + 1);
   }, [liveUrl, mode]);
 

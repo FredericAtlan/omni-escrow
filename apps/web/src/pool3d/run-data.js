@@ -143,7 +143,7 @@ export function idRange(steps, separator = '–') {
 export function buildP4Run({ deployments = TESTNET_DEPLOYMENT, scenarios = LIVE_SCENARIOS, token = readToken() } = {}) {
   const record = p4RecordOf(deployments, scenarios);
   const view = p4RealRunView(record, token);
-  // Contracts of the run (one escrow per task, one stream per trade paid by the day) with their transactions.
+  // Contracts of the run (one escrow per task, one stream per trade paid continuously) with their transactions.
   const contracts = record ? p4StateAt(record, Infinity).rows : Object.freeze([]);
   return Object.freeze(view
     ? { simulated: false, marker: null, view, contracts }

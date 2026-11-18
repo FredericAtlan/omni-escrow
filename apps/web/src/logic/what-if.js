@@ -1,4 +1,4 @@
-// 'What if…?' of the home page: a compact list grouped as 'Your money is safe', 'It keeps running' and 'Single job'
+// 'What if…?' of the home page: a compact list grouped as 'Single job', 'Your money is safe' and 'It keeps running'
 // (logic/scenarios.js whatIfGroups), and one detail panel for the selected scenario (title, story, the animated loop
 // and the actions, each once). Pure module (node --test): no JSX, no DOM.
 import { t } from '../copy/en.js';
@@ -45,24 +45,25 @@ export function selectPrev(model, id) {
   return ids.length === 0 ? null : i < 0 ? ids[0] : ids[Math.max(0, i - 1)];
 }
 
-/** Route opened by Enter on a row: the scenario screen, in the mode chosen by the visitor (none = Simulate). */
+/** Route opened by Enter on a row: the scenario screen, in the mode chosen by the visitor (none = its Real run when it ran on testnet, else Simulate: App.jsx). */
 export function openRouteFor(id, mode) {
   return routeHash(scenarioRoute(id, mode));
 }
 
 /**
- * Detail panel of a scenario: title, story (two lines), the loop to draw (scenario id), and the actions, each once:
- * 'Test with your wallet' (primary, when the scenario has a wallet script), 'See our run with proofs' (only when it
- * ran on testnet), 'Simulation' (discreet).
+ * Detail panel of a scenario: title, story (two lines), the loop to draw (scenario id), and the actions, each once,
+ * the proof first: 'Real run, with proofs' (primary, only when it ran on testnet), 'Simulation' (discreet), then 'Test
+ * with your wallet' (when the scenario has a wallet script; primary only when there is no real run).
  */
 export function panelFor(id, liveScenarios = null) {
   const scenario = scenarioById(id);
   if (!scenario) return null;
   const copy = cardCopy(scenario);
   const actions = [];
-  if (walletScriptFor(scenario)) actions.push(Object.freeze({ kind: 'wallet', label: t('whatIf.action.wallet'), hint: t('whatIf.action.wallet.hint'), href: openRouteFor(id, 'wallet'), mode: 'wallet' }));
-  if (scenario.live && hasLiveRun(id, liveScenarios)) actions.push(Object.freeze({ kind: 'run', label: t('whatIf.action.run'), hint: t('whatIf.action.run.hint'), href: openRouteFor(id, 'live'), mode: 'live' }));
-  actions.push(Object.freeze({ kind: 'sim', label: t('whatIf.action.sim'), hint: t('whatIf.action.sim.hint'), href: openRouteFor(id, 'simulate'), mode: 'simulate' }));
+  const run = scenario.live && hasLiveRun(id, liveScenarios);
+  if (run) actions.push(Object.freeze({ kind: 'run', label: t('whatIf.action.run'), hint: t('whatIf.action.run.hint'), href: openRouteFor(id, 'live'), mode: 'live', primary: true }));
+  actions.push(Object.freeze({ kind: 'sim', label: t('whatIf.action.sim'), hint: t('whatIf.action.sim.hint'), href: openRouteFor(id, 'simulate'), mode: 'simulate', primary: false }));
+  if (walletScriptFor(scenario)) actions.push(Object.freeze({ kind: 'wallet', label: t('whatIf.action.wallet'), hint: t('whatIf.action.wallet.hint'), href: openRouteFor(id, 'wallet'), mode: 'wallet', primary: !run }));
   return Object.freeze({
     id, title: copy.name, story: copy.story, outcome: copy.outcome, loop: id, actions: Object.freeze(actions),
   });

@@ -39,13 +39,13 @@ test('state at the cursor: before anything, at the pause, and at the end (whole 
   assert.ok(start.rows.every((r) => r.status === 'none'));
   const events = p4ReplayEvents(RECORD);
   const pause = p4StateAt(RECORD, events.findIndex((e) => e.kind === 'paused'));
-  assert.equal(pause.rows.find((r) => r.id === 'stream-2').status, 'paused');
-  assert.equal(pause.rows.find((r) => r.id === 'stream-3').status, 'none');
+  assert.equal(pause.rows.find((r) => r.id === 'stream-6').status, 'paused');
+  assert.equal(pause.rows.find((r) => r.id === 'stream-7').status, 'none');
   const end = p4StateAt(RECORD, Infinity);
   assert.equal(end.finished, true);
   assert.deepEqual(end.rows.map((r) => `${r.id}=${r.status}`), [
-    'stream-1=settled', 'escrow-208=paid', 'escrow-209=paid', 'escrow-210=paid', 'escrow-211=paid', 'escrow-212=paid',
-    'escrow-213=paid', 'stream-2=stopped', 'stream-3=settled',
+    'stream-5=settled', 'escrow-220=paid', 'escrow-221=paid', 'escrow-222=paid', 'escrow-223=paid', 'escrow-224=paid',
+    'escrow-225=paid', 'stream-6=stopped', 'stream-7=settled',
   ]);
   assert.equal(end.remaining, 0n);
   assert.equal(end.labour, 550000n);
@@ -71,17 +71,17 @@ test('narration: one sentence per kind, trades in lower case, the re-locked stre
 test('graph: You, vault and Reactive relay; nine escrows and streams; the trades and the suppliers; the pause and the way back', () => {
   const g = p4GraphAt(RECORD, Infinity);
   const ids = g.nodes.map((n) => n.id);
-  for (const id of ['you', 'vault', 'reactive', 'suppliers', 'stream-1', 'escrow-208', 'escrow-213', 'stream-2', 'stream-3']) assert.ok(ids.includes(id), id);
+  for (const id of ['you', 'vault', 'reactive', 'suppliers', 'stream-5', 'escrow-220', 'escrow-225', 'stream-6', 'stream-7']) assert.ok(ids.includes(id), id);
   assert.equal(g.nodes.filter((n) => n.data.kind === 'beneficiary').length, 9, 'eight trades and the suppliers');
   const byId = Object.fromEntries(g.nodes.map((n) => [n.id, n]));
-  assert.equal(byId['stream-2'].data.badge, 'Stopped');
-  assert.equal(byId['stream-2'].data.state, STATE.REFUNDED);
-  assert.equal(byId['escrow-208'].data.badge, 'Paid');
-  assert.equal(byId['escrow-208'].data.state, STATE.RELEASED);
+  assert.equal(byId['stream-6'].data.badge, 'Stopped');
+  assert.equal(byId['stream-6'].data.state, STATE.REFUNDED);
+  assert.equal(byId['escrow-220'].data.badge, 'Paid');
+  assert.equal(byId['escrow-220'].data.state, STATE.RELEASED);
   const edge = (id) => g.edges.find((e) => e.id === id);
-  assert.equal(edge('reactive-stream-2').data.label, 'pause');
-  assert.equal(edge('stream-2-you').data.label, 'back');
-  assert.equal(edge('stream-2-you').data.done, true);
+  assert.equal(edge('reactive-stream-6').data.label, 'pause');
+  assert.equal(edge('stream-6-you').data.label, 'back');
+  assert.equal(edge('stream-6-you').data.done, true);
   assert.equal(edge('vault-suppliers').data.done, true);
   const start = p4GraphAt(RECORD, -1);
   assert.ok(start.nodes.filter((n) => n.data.kind === 'escrow').every((n) => n.data.badge === null), 'nothing started');
@@ -92,7 +92,7 @@ test('graph: You, vault and Reactive relay; nine escrows and streams; the trades
 test('levels and summary: nine rows with their payment mode, 36 proofs, labour 0.55 and materials 0.45', () => {
   const steps = p4StepsRows(RECORD);
   assert.equal(steps.length, 9);
-  assert.deepEqual(steps.map((r) => r.mode).filter((m) => m === 'By the day').length, 3);
+  assert.deepEqual(steps.map((r) => r.mode).filter((m) => m === 'Continuous').length, 3);
   const proofs = p4ProofRows(RECORD);
   assert.equal(proofs.length, 36);
   assert.ok(proofs.every((r) => r.url));
@@ -110,7 +110,7 @@ test('screen: the P4 recorded run uses the parts of the P1 screen (vault, replay
   for (const part of ['<BudgetVault ', '<ReplayControls ', '<PlanGraph graph={graph} height={P4_GRAPH_HEIGHT}', 'plan-levels', 'className="plan-cards is-p4"', 'plan-summary', 'plan-story']) {
     assert.ok(recorded.includes(part), part);
   }
-  assert.match(recorded, /type: 'seek', index: count - 1/, 'opens on the last transaction, like the Real run of P1');
+  assert.match(recorded, /type: 'seek', index: p4CursorForStep\(events, initialStep\) \?\? count - 1/, 'opens on the last transaction, like the Real run of P1, or on the step named by the 3D page');
   assert.doesNotMatch(recorded, /Simulated|plan\.P4\.badge'/);
   // A level panel spans the column (the .panel rule of the scenario page would otherwise open a second column).
   assert.match(read('apps', 'web', 'src', 'plan.css'), /\.plan-main > \.plan-level \{ grid-area: auto; \}/);

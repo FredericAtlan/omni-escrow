@@ -246,7 +246,8 @@ test('engine, panel, screen and cards: CRON race, second escrow, late proof, adv
   const screen = read('apps', 'web', 'src', 'components', 'ScenarioScreen.jsx');
   assert.match(screen, /walletRunPlan\(walletEscrowKey\.split\(','\)\)/);
   assert.match(screen, /callerSteps: callerRef\.current/);
-  assert.match(screen, /const walletClosed = inWallet && wallet\.closed;/);
+  // A run read again from the list (wallet history) is not the run in play: only the run in play closes the panel.
+  assert.match(screen, /const walletClosed = inWallet && !reviewRun && wallet\.closed;/);
   const panel = read('apps', 'web', 'src', 'components', 'WalletPanel.jsx');
   assert.match(panel, /refund: 'wallet\.step\.refund'/);
   assert.match(panel, /late: 'wallet\.step\.late'/);

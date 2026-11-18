@@ -12,7 +12,7 @@ const CONFIG = JSON.parse(read('config', 'live-scenarios.json'));
 const MODEL = whatIfModel(SCENARIOS, CONFIG);
 
 test('three groups of compact rows { id, title, outcome } with no action', () => {
-  assert.deepEqual(MODEL.groups.map((g) => g.title), ['Your money is safe', 'It keeps running', 'Single job']);
+  assert.deepEqual(MODEL.groups.map((g) => g.title), ['Single job', 'Your money is safe', 'It keeps running']);
   for (const g of MODEL.groups) {
     for (const row of g.rows) {
       assert.deepEqual(Object.keys(row).sort(), ['id', 'outcome', 'simulated', 'title']);
@@ -41,9 +41,13 @@ test('selecting a row gives the panel of the same scenario; each action once', (
     }
   }
   const s1 = panelFor('S1', CONFIG);
-  assert.deepEqual(s1.actions.map((a) => a.label), ['Test with your wallet', 'See our run with proofs', 'Simulation']);
+  // Lot 2 (18/11): the proof first. 'Real run, with proofs' leads and is the primary action; the wallet comes last.
+  assert.deepEqual(s1.actions.map((a) => a.label), ['Real run, with proofs', 'Simulation', 'Test with your wallet']);
+  assert.deepEqual(s1.actions.map((a) => a.primary), [true, false, false]);
+  // Without a real run the wallet is the primary action again.
+  assert.deepEqual(panelFor('S1', {}).actions.filter((a) => a.primary).map((a) => a.kind), ['wallet']);
   assert.equal(t('whatIf.action.wallet'), 'Test with your wallet');
-  // Without association: no 'See our run with proofs'.
+  // Without association: no 'Real run, with proofs'.
   assert.equal(panelFor('S1', {}).actions.some((a) => a.kind === 'run'), false);
   assert.equal(panelFor('ZZ', CONFIG), null);
 });

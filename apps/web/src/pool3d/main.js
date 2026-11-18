@@ -9,9 +9,10 @@ import { clampSplit, PLAN_SPLIT, planOpenTime, renderAudit, renderPlanView, spli
 import { renderPlanSvg } from './blueprint.js';
 import { SCENARIOS_3D } from './scenarios-3d.js';
 import { initialJourney, step as journeyStep } from './journey.js';
-import { panelMode, PANEL_TOGGLE, planRows as panelRows, renderPlanPanel, selectRow } from './plan-panel.js';
+import { cockpitHash, panelMode, PANEL_TOGGLE, planRows as panelRows, renderPlanPanel, selectRow } from './plan-panel.js';
 import { highlight, PLAN_GROUPS } from './plan-groups.js';
 import { contractsPanel, otherSide } from './contracts-panel.js';
+import { FROM_3D_TAB } from './cockpit-links.js';
 
 const usdc = (raw) => fixedAmount(Math.round(Number(raw))) ?? '—';
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -51,7 +52,7 @@ const contractName = (c) => `${c.mode === 'task' ? c.ref : `Stream ${c.ref.repla
 const showContract = (c) => {
   panel.style.display = 'block';
   const links = c.txs.map((x) => (x.url ? `${esc(P4_TX[x.kind] ?? x.kind)}: <a href="${esc(x.url)}" target="_blank" rel="noreferrer">${esc(x.tx.slice(0, 10))}…</a> (Etherscan)` : '')).filter(Boolean).join('<br>');
-  const how = c.mode === 'task' ? 'paid by the task, on your approval' : 'paid by the day, as a stream';
+  const how = c.mode === 'task' ? 'paid per task, on your approval' : 'paid continuously, as a stream';
   panel.innerHTML = `<b>${esc(contractName(c))}</b><br>${esc(c.trade)} · ${how}<p>${links}</p><button type="button" id="close">Close</button>`;
   panel.querySelector('#close').onclick = () => { panel.style.display = 'none'; };
 };
@@ -212,6 +213,25 @@ const setPanelOpen = (open) => {
 };
 planPanelToggle.onclick = () => setPanelOpen(!panelOpen);
 
+// While the 3D plays, the panel follows the step in progress: the plan drawing is folded on small screens (unless the
+// viewer opened it), and the list scrolls inside the panel so the highlighted step stays in view, below the sticky
+// 'Now' line (scroll-margin in pool-3d.html). The panel only: the page itself never scrolls.
+let planFoldOpen = null;
+const smallScreen = () => globalThis.matchMedia?.('(max-width: 760px), (max-height: 720px)').matches ?? false;
+function followStep() {
+  const fold = planPanelBody.querySelector('[data-plan-fold]');
+  if (fold) {
+    fold.open = planFoldOpen ?? !smallScreen();
+    fold.addEventListener('toggle', () => { planFoldOpen = fold.open; });
+  }
+  const row = planPanelBody.querySelector('.pp-row.is-active');
+  if (!row) return;
+  const top = row.getBoundingClientRect().top - planPanel.getBoundingClientRect().top + planPanel.scrollTop;
+  const margin = (planPanel.querySelector('.pp-head')?.offsetHeight ?? 0) + (planPanelBody.querySelector('[data-pp-now]')?.offsetHeight ?? 0) + 8;
+  const want = Math.max(0, top - margin);
+  if (want < planPanel.scrollTop || top + row.offsetHeight > planPanel.scrollTop + planPanel.clientHeight) planPanel.scrollTop = want;
+}
+
 function renderPanel() {
   if (!scenarioId) return;
   const mode = panelMode(journey, activeIndex);
@@ -221,7 +241,7 @@ function renderPanel() {
   planPanelBody.innerHTML = renderPlanPanel(scenarioId, { t, selection, mode });
   planPanel.classList.toggle('read-only', mode.readOnly);
   for (const b of planPanelBody.querySelectorAll('button[data-audit]')) b.onclick = () => openAudit(b.dataset.audit, b);
-  if (mode.readOnly) return;
+  if (mode.readOnly) { followStep(); return; }
   const rows = panelRows(scenarioId, { t });
   for (const li of planPanelBody.querySelectorAll('.pp-row')) {
     const row = rows.find((r) => r.kind === li.dataset.kind && String(r.index) === li.dataset.index);
@@ -242,13 +262,35 @@ function renderPanel() {
   planPanelBody.querySelector('[data-cta="replay"]')?.addEventListener('click', () => { scene3d?.gesture(); go('start'); });
 }
 
-// While the 3D plays, the read-only list follows the step in progress.
+// ---------- the bridge to the cockpit and the address of this page ----------
+// 'Back to the cockpit' opens the chosen scenario in the cockpit: its Real run when recorded (never a simulation),
+// on the step the 3D is showing; without a scenario, the cockpit home. The page address keeps the scenario and the
+// 3D screen (?scenario=P4&view=3d, read back by entry-route.js initialRoute), so a reload or a shared link reopens it.
+const backLink = document.querySelector('a.back');
+function syncBridge() {
+  if (backLink) backLink.href = `./index.html${scenarioId ? cockpitHash(scenarioId, { step: activeIndex }) : '#/'}`;
+}
+function syncAddress() {
+  try {
+    const q = new URLSearchParams(location.search);
+    q.delete('auto');
+    if (scenarioId && screen !== 'entry') q.set('scenario', scenarioId); else q.delete('scenario');
+    if (scenarioId && screen === 'scene') q.set('view', '3d'); else q.delete('view');
+    const search = q.toString();
+    const next = `${location.pathname}${search ? `?${search}` : ''}${location.hash}`;
+    if (next !== `${location.pathname}${location.search}${location.hash}`) history.replaceState(null, '', next);
+  } catch { /* history blocked (sandboxed preview): the page works without it */ }
+  syncBridge();
+}
+
+// While the 3D plays, the read-only list follows the step in progress (and the bridge to the cockpit follows it too).
 setInterval(() => {
   if (journey.screen !== 'animation' || !scene3d) return;
   const i = scene3d.stepIndex();
   if (i === activeIndex) return;
   activeIndex = i;
   renderPanel();
+  syncBridge();
 }, 400);
 
 // ---------- left panel 'Contracts': small, folds to a tab, docks left or right, folded by default while it plays ----------
@@ -335,6 +377,7 @@ function go(action) {
   }
   if (to === 'entry') resumeId = null;
   show(to);
+  syncAddress();
   if (to === 'scene') enterScene();
 }
 
@@ -344,6 +387,8 @@ const choose = (id) => {
   scenarioId = id;
   document.body.dataset.scenario = id;
   if (hudScenario) hudScenario.textContent = SCENARIOS_3D[id]?.choiceLabel ?? '';
+  // The narration of the chosen project before Play (the page starts with the pool's text).
+  if (SCENARIOS_3D[id]?.idleText) narr.textContent = SCENARIOS_3D[id].idleText;
   go('choose');
 };
 for (const b of card.querySelectorAll('button.choice')) b.onclick = () => choose(b.dataset.id);
@@ -358,6 +403,15 @@ pauseBtn.onclick = () => {
   pauseBtn.textContent = paused ? '▶ Resume' : '❚❚ Pause';
   pauseBtn.setAttribute('aria-pressed', String(paused));
 };
+// 'Audit the real run' (right panel, plan view): the cockpit's audit opens in its own tab, named so that the audit
+// offers 'Back to the 3D' (it closes that tab). The 3D pauses first and stays where it was, step and camera included.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('a.audit-open');
+  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  if (journey.screen === 'animation' && pauseBtn.getAttribute('aria-pressed') !== 'true') pauseBtn.click();
+  window.open(a.href, FROM_3D_TAB);
+});
 // A first click anywhere in the page is the gesture that lets the party music start (?auto opens without a click).
 addEventListener('pointerdown', () => scene3d?.gesture(), { passive: true });
 

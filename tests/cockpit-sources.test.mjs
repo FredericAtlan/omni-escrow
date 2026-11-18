@@ -123,8 +123,13 @@ test('Simulate and Live emit the same event type (same keys, same types, same id
   }
   assert.equal(new Set(sim.map(shape)).size, 1);
   assert.deepEqual(new Set(live.map(shape)), new Set(sim.map(shape)));
-  // Same local loop seen by both sources: same events (hash, name, escrow).
-  assert.deepEqual(live.map((e) => e.id).sort(), sim.map((e) => e.id).sort());
+  // Same local loop seen by both sources: same events (hash, name, escrow). Live also reads the callbacks the escrow
+  // skipped (CallbackSkipped, never animated, so Simulate leaves them out): exactly those of the fixture, no other.
+  const skipped = live.filter((e) => e.name === 'CallbackSkipped');
+  assert.ok(skipped.length > 0);
+  assert.deepEqual(skipped.map((e) => `${e.txHash}-${e.escrowId}`).sort(),
+    fixture.events.filter((e) => e.event === 'CallbackSkipped').map((e) => `${e.txHash.toLowerCase()}-${e.args.escrowId}`).sort());
+  assert.deepEqual(live.filter((e) => e.name !== 'CallbackSkipped').map((e) => e.id).sort(), sim.map((e) => e.id).sort());
 });
 
 test('Live without URL: MISSING_SUBGRAPH_URL error, no fetch call', async () => {

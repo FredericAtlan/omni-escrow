@@ -63,8 +63,8 @@ test('elementInfo says what it is, who does it and how it is paid, per scenario'
   assert.match(p1.howPaid, /approve/);
   const p4 = elementInfo('dig', 'P4');
   assert.equal(p4.who, 'Excavation crew');
-  assert.match(p4.howPaid, /By the day/);
-  assert.match(elementInfo('liner', 'P4').howPaid, /By the task/);
+  assert.match(p4.howPaid, /Continuous/);
+  assert.match(elementInfo('liner', 'P4').howPaid, /Per task/);
   assert.equal(elementInfo('hedge', 'P4').who, 'Landscaper');
   assert.throws(() => elementInfo('rocket'));
 });

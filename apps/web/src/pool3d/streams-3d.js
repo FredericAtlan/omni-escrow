@@ -1,6 +1,6 @@
 // Scenario P4 in 3D, "I buy the kit and hire the trades" (Simulated): the 8 steps of config/stream-scenarios.json, the
 // 7 artisans and the 8 deliveries of materials (a truck drives in and drops a pallet; the material leaves the vault).
-// Artisans paid by the day get a continuous trickle of gold coins from the stack to them while their stream flows, with
+// Artisans paid continuously get a continuous trickle of gold coins from the stack to them while their stream flows, with
 // a counter in test USDC over their head; the trickle stops dead at the pause (coins in flight vanish), the sign
 // "Paused by Reactive · no check-in" shows, then a second landscaper finishes the job. Driven by the clock of the
 // simulation: every frame, the state at time t (logic/stream-sim.js runP4) is applied to the scene.
@@ -10,10 +10,20 @@ import { counterText, pauseLabel, runP4, scenarioEnd } from '../logic/stream-sim
 import { fromMicro, TEST_UNIT } from '../logic/token-amount.js';
 import { SIMULATED } from './scenarios-3d.js';
 import { p4Run } from './run-data.js';
+import { duoAmount } from './duos.js';
 import { arrivalPath, buildVehicle, parkingOf, resetVehicle, ROAD, vehicleOnSite } from './vehicles.js';
 
 /** 'Simulated' while P4R is not recorded; the 'Real run' badge of the recorded run otherwise (run-data.js). */
 export const P4_MARK = p4Run.simulated ? SIMULATED : p4Run.view.badge;
+
+/**
+ * What the paused trade keeps, as the narration says it: in the recorded run, the stream's figure in the record (the
+ * phones of the pause show the same, duos.js); in the simulation, what flowed in it (four decimals).
+ */
+export function pauseKeptText(step, run = p4Run) {
+  const c = run.simulated ? null : run.contracts.find((x) => x.mode === 'stream' && x.step === step.n && !x.relocked);
+  return c ? duoAmount(c.paid) : fromMicro(step.paid, 4);
+}
 
 /** Seconds of the step 0 'Deposit' at the start of P4, before the first trade (the sim clock waits at 0). */
 export const DEPOSIT_SECONDS = 3;
@@ -53,10 +63,10 @@ export function personTip(name, scenario = P4) {
   if (name === inc.replacementLabel) {
     const step = scenario.steps.find((x) => x.n === inc.step);
     const first = inc.artisan.toLowerCase();
-    return `${name} · ${step.title} · by the day, hired after Reactive paused the first ${first}`;
+    return `${name} · ${step.title} · paid continuously, hired after Reactive paused the first ${first}`;
   }
   const own = scenario.steps.filter((x) => x.artisan === name);
-  const how = [...new Set(own.map((x) => (x.mode === 'by-the-day' ? 'by the day' : 'by the task')))].join(' and ');
+  const how = [...new Set(own.map((x) => (x.mode === 'by-the-day' ? 'continuously' : 'per task')))].join(' and ');
   const extra = name === inc.artisan ? ` · paused by Reactive: ${inc.reason}` : '';
   return `${name} · ${own.map((x) => x.title).join(', ')} · paid ${how}${extra}`;
 }
@@ -68,7 +78,7 @@ export function materialTip(m) {
 
 /**
  * Share of a delivered pallet still on site (1 = whole, 0 = used up): it shrinks while its step is built and is gone
- * once the step is done. Step paid by the day: what its stream has paid out of its cap; task: the time of its work.
+ * once the step is done. Step paid continuously: what its stream has paid out of its cap; task: the time of its work.
  */
 export function materialLeft(delivered, step, conf, t) {
   if (!delivered || !step) return delivered ? 1 : 0;
@@ -105,19 +115,19 @@ export function contractStatus(contract, state, scenario = P4) {
   return step.started ? 'active' : '';
 }
 
-/** True only while the stream of a step paid by the day flows: false at the pause, at the stop and for a task. */
+/** True only while the stream of a step paid continuously flows: false at the pause, at the stop and for a task. */
 export function trickleActive(stream) {
   return Boolean(stream) && stream.mode === 'by-the-day' && stream.state === 'flowing' && !stream.paused;
 }
 
-/** Counter over an artisan paid by the day: '0.0737 / 0.10 test USDC'. */
+/** Counter over an artisan paid continuously: '0.0737 / 0.10 test USDC'. */
 export function artisanCounter(step) {
   return counterText(step.paid, step.cap);
 }
 
 /**
- * Model of the P4 scene at time t, without WebGL: what the 3D scene draws. One coin emitter per step paid by the day
- * (active only while its stream flows, inactive from the pause), one counter in test USDC per artisan paid by the day,
+ * Model of the P4 scene at time t, without WebGL: what the 3D scene draws. One coin emitter per step paid continuously
+ * (active only while its stream flows, inactive from the pause), one counter in test USDC per artisan paid continuously,
  * the eight truck deliveries, the seven trades (the second landscaper is the same trade) and the 'Simulated' marker.
  */
 export function p4SceneModel(t = 0, scenario = P4) {
@@ -307,19 +317,22 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
   });
   const stack = V(vaultPos.x, 0.9, vaultPos.z + 2.2);
 
-  // Counter over each artisan paid by the day, and the pause sign.
+  // Counter over each artisan paid continuously, and the pause sign.
   const counters = {};
-  const counterCanvas = (text, paused) => {
-    const c = document.createElement('canvas'); c.width = 640; c.height = 128;
+  // The bubble above a trade paid continuously (lot 4b): what it earned so far, and under it whether it checked in today.
+  const counterCanvas = (text, paused, line2 = '') => {
+    const c = document.createElement('canvas'); c.width = 640; c.height = 192;
     const g = c.getContext('2d');
-    g.fillStyle = paused ? '#b5541b' : '#14231b'; g.beginPath(); g.roundRect(4, 4, 632, 120, 40); g.fill();
-    g.fillStyle = '#ffd24a'; g.font = 'bold 46px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = paused ? '#b5541b' : '#14231b'; g.beginPath(); g.roundRect(4, 4, 632, line2 ? 184 : 120, 40); g.fill();
+    g.fillStyle = '#ffd24a'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let fs = 46; do { g.font = `bold ${fs}px system-ui, sans-serif`; fs -= 2; } while (g.measureText(text).width > 590 && fs > 24);
     g.fillText(text, 320, 66);
+    if (line2) { g.fillStyle = '#ffffff'; g.font = '600 36px system-ui, sans-serif'; g.fillText(line2, 320, 140); }
     const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; return tx;
   };
   for (const s of P4.steps.filter((x) => x.mode === 'by-the-day')) {
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: counterCanvas(counterText(0, 1), false), depthTest: false }));
-    sprite.scale.set(3, 0.6, 1); sprite.renderOrder = 11; sprite.visible = false; root.add(sprite);
+    sprite.scale.set(3, 0.9, 1); sprite.renderOrder = 11; sprite.visible = false; root.add(sprite);
     counters[s.id] = { sprite, text: '' };
   }
   const pauseSign = label(pauseLabel(), '#b5541b');
@@ -471,15 +484,15 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
     const delivering = state.deliveries.find((d) => state.t >= d.at && state.t < d.at + 1.5);
     let text;
     if (state.finished) text = `${P4_MARK}. Eight steps, seven trades: ${fromMicro(state.spent)} of materials and ${fromMicro(state.paid)} of labour, ${fromMicro(state.budget)} ${TEST_UNIT} in all. The landscaper who stopped checking in was paused by Reactive, and a second landscaper finished the garden.`;
-    else if (paused) text = `${P4_MARK} · Step ${paused.n} · ${paused.title}. ${pauseLabel()}: the coins stop, the landscaper keeps the ${fromMicro(paused.paid, 4)} ${TEST_UNIT} that flowed.`;
+    else if (paused) text = `${P4_MARK} · Step ${paused.n} · ${paused.title}. ${pauseLabel()}: the coins stop, the landscaper keeps the ${pauseKeptText(paused)} ${TEST_UNIT} that flowed.`;
     else if (delivering) text = `${P4_MARK} · Delivery: ${delivering.label}. You bought it directly: ${fromMicro(delivering.amount)} ${TEST_UNIT} leave the vault.`;
-    else if (flowing) text = `${P4_MARK} · Step ${flowing.n} · ${flowing.title}. The ${flowing.trade.toLowerCase()} is paid by the day: coins flow while the work goes on (${flowing.counter}).`;
+    else if (flowing) text = `${P4_MARK} · Step ${flowing.n} · ${flowing.title}. The ${flowing.trade.toLowerCase()} is paid continuously: coins flow while the work goes on (${flowing.counter}).`;
     else {
       const next = state.steps.find((s) => s.state !== 'done');
-      // The next step says its own payment mode: by the day (a stream, coins flow while the work goes on) or by the task.
+      // The next step says its own payment mode: continuously (a stream, coins flow while the work goes on) or per task.
       text = !next ? P4_MARK : next.mode === 'by-the-day'
-        ? `${P4_MARK} · Step ${next.n} · ${next.title}. The ${next.trade.toLowerCase()} is paid by the day (${next.amountLabel}): coins flow while the work goes on.`
-        : `${P4_MARK} · Step ${next.n} · ${next.title}. The ${next.trade.toLowerCase()} is paid by the task (${next.amountLabel}), once it is approved.`;
+        ? `${P4_MARK} · Step ${next.n} · ${next.title}. The ${next.trade.toLowerCase()} is paid continuously (${next.amountLabel}): coins flow while the work goes on.`
+        : `${P4_MARK} · Step ${next.n} · ${next.title}. The ${next.trade.toLowerCase()} is paid per task (${next.amountLabel}), once it is approved.`;
     }
     if (text !== lastText) { narr.textContent = text; lastText = text; }
   }
@@ -530,8 +543,9 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
       const ctr = counters[s.id];
       ctr.sprite.visible = Boolean(p?.g.visible && ['flowing', 'paused', 'stopped'].includes(s.state));
       if (p) ctr.sprite.position.set(p.g.position.x, 2.6, p.g.position.z);
-      const txt = artisanCounter(s);
-      if (ctr.text !== `${txt}${s.paused}`) { ctr.text = `${txt}${s.paused}`; ctr.sprite.material.map.dispose(); ctr.sprite.material.map = counterCanvas(txt, s.paused); }
+      const txt = `earned ${artisanCounter(s)}`;
+      const line2 = s.paused ? '⏸ no check-in · paused by Reactive' : s.state === 'flowing' ? '✓ checked in today' : '';
+      if (ctr.text !== `${txt}${line2}`) { ctr.text = `${txt}${line2}`; ctr.sprite.material.map.dispose(); ctr.sprite.material.map = counterCanvas(txt, s.paused, line2); }
       if (trickleActive(s) && playing) {
         active.add(s.id);
         if (p && coinClock >= every) spawnCoin(s.id, p.g.position);

@@ -1,5 +1,5 @@
-// Plan P4 in the cockpit, with the validated table: Simulate only (no Real run), 8 steps with 'By the day' /
-// 'By the task' and their amount or cap in test USDC, the materials bought (delivered / to order), a counter to the
+// Plan P4 in the cockpit, with the validated table: Simulate only (no Real run), 8 steps with 'Continuous' /
+// 'Per task' and their amount or cap in test USDC, the materials bought (delivered / to order), a counter to the
 // second bounded by its cap, the state 'Paused by Reactive · no check-in', the vault; plan P1 unchanged.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ import { P4 } from '../apps/web/src/logic/stream-scenarios.js';
 
 const read = (...p) => readFileSync(join(ROOT, ...p), 'utf8');
 const PAUSE = 'Paused by Reactive · no check-in';
-const BADGES = ['By the day', 'By the task', 'By the task', 'By the task', 'By the task', 'By the task', 'By the task', 'By the day'];
+const BADGES = ['Continuous', 'Per task', 'Per task', 'Per task', 'Per task', 'Per task', 'Per task', 'Continuous'];
 const AMOUNTS = [
   '2 days × 0.05 · cap 0.10 test USDC', '0.07 test USDC', '0.07 test USDC', '0.05 test USDC', '0.06 test USDC', '0.05 test USDC',
   '0.05 test USDC', '3 days × 0.033 · cap 0.10 test USDC',

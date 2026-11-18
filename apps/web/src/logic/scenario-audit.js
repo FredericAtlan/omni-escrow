@@ -40,7 +40,7 @@ function recordOf(dep, id) {
 }
 
 const REJECTED = Object.freeze({
-  InvalidSignature: 'Forged proof rejected (wrong signer)',
+  InvalidSignature: 'Forged proof rejected (not signed by Who approves)',
   ProofAfterDeadline: 'Late proof rejected (after the deadline)',
 });
 const rejectedLink = (r) => (r?.tx ? link(REJECTED[r.reason] ?? `Attempt rejected (${r.reason})`, 'Someone else', 'sepolia', r.tx) : null);
@@ -50,22 +50,27 @@ function snapshotStep(e, n, rec, id) {
   const manual = rec?.refundTx && rec.refundTx === e.refundTxHash;
   const releasedBy = e.releasePath === 'FALLBACK' ? 'Fallback claim' : 'Reactive callback';
   const status = e.status === 'RELEASED' ? 'paid' : e.status === 'REFUNDED' ? 'refunded' : 'locked';
+  const lastDeadline = Math.max(0, ...(e.deadlineExtensions ?? []).map((x) => Number(x.newDeadline) || 0));
+  const extendedThenRefunded = status === 'refunded' && lastDeadline > 0 && Number(e.closedAt) >= lastDeadline;
   const decided = id === 'S1' ? link('Release decided', 'Reactive', 'lasna', rec?.reactiveReleaseRequestedTx)
     : id === 'S2' ? link('Refund decided', 'Reactive', 'lasna', rec?.reactiveRefundRequestedTx) : null;
   return Object.freeze({
-    n, title: `Escrow #${e.escrowId}`, trade: 'Beneficiary', mode: 'task', amount: amountOf(e.amount), outcome: status,
-    to: status === 'refunded' ? 'payer' : 'beneficiary',
-    result: status === 'paid' ? `Released to the beneficiary by the ${releasedBy.toLowerCase()}.`
-      : status === 'refunded' ? (manual ? 'Refunded to the payer, who asked for it after the deadline.' : 'Refunded to the payer by the Reactive cron, after the deadline.')
+    n, title: `Escrow #${e.escrowId}`, trade: 'Trade', mode: 'task', amount: amountOf(e.amount), outcome: status,
+    to: status === 'refunded' ? 'homeowner' : 'trade',
+    result: status === 'paid' ? `Paid to the trade by the ${releasedBy.toLowerCase()}.`
+      : status === 'refunded' ? (manual ? 'Refunded to the homeowner, who asked for it after the deadline.'
+        // Extended escrow: the old deadline passed without a refund; the refund came only after the new one (S4).
+        : extendedThenRefunded ? 'No refund at the old deadline: the extension counted. No proof came by the new deadline, so the Reactive cron refunded the homeowner afterwards.'
+          : 'Refunded to the homeowner by the Reactive cron, after the deadline.')
         : 'Still locked when the run was recorded.',
     links: links(
-      link('Locked', 'Payer', 'sepolia', e.lockTxHash),
-      (e.deadlineExtensions ?? []).map((x) => link('Deadline extended', 'Payer', 'sepolia', x.txHash)),
-      link('Proof submitted', 'Signer', 'sepolia', e.proofTxHash),
+      link('Locked', 'Homeowner', 'sepolia', e.lockTxHash),
+      (e.deadlineExtensions ?? []).map((x) => link('Deadline extended', 'Homeowner', 'sepolia', x.txHash)),
+      link('Proof submitted', 'Who approves', 'sepolia', e.proofTxHash),
       e.verifyTxHash !== e.proofTxHash ? link('Proof verified', 'Verifier', 'sepolia', e.verifyTxHash) : null,
       decided,
-      link(`Released (${releasedBy})`, e.releasePath === 'FALLBACK' ? 'Beneficiary' : 'Reactive', 'sepolia', e.releaseTxHash),
-      link(manual ? 'Refunded (manual)' : 'Refunded (Reactive cron)', manual ? 'Payer' : 'Reactive', 'sepolia', e.refundTxHash),
+      link(`Released (${releasedBy})`, e.releasePath === 'FALLBACK' ? 'Trade' : 'Reactive', 'sepolia', e.releaseTxHash),
+      link(manual ? 'Refunded (manual)' : 'Refunded (Reactive cron)', manual ? 'Homeowner' : 'Reactive', 'sepolia', e.refundTxHash),
     ),
   });
 }
@@ -74,13 +79,16 @@ function snapshotStep(e, n, rec, id) {
 function stackSteps(id, rec, indexed = new Map()) {
   if (id === 'E1') {
     return [Object.freeze({
-      n: 1, title: `Escrow #${rec.escrowId}`, trade: 'Beneficiary', mode: 'task', amount: '', outcome: 'paid', to: 'beneficiary',
-      result: 'Reactive never answered (contract left unfunded): after the fallback delay, the beneficiary claimed the payment directly.',
+      n: 1, title: `Escrow #${rec.escrowId}`, trade: 'Trade', mode: 'task', amount: '', outcome: 'paid', to: 'trade',
+      result: 'Reactive never answered (contract out of funds): after the fallback delay, the trade claimed the payment directly. '
+        + `Once Reactive was back (${rec.lateCallbackDate ?? 'later'}), its late callback was skipped: the escrow was already paid, nothing moved twice.`,
       links: links(
-        link('Locked', 'Payer', 'sepolia', rec.lockTx),
-        link('Proof submitted', 'Signer', 'sepolia', rec.submitProofTx),
+        link('Locked', 'Homeowner', 'sepolia', rec.lockTx),
+        link('Proof submitted', 'Who approves', 'sepolia', rec.submitProofTx),
         link('Verification recorded (starts the fallback delay)', 'Anyone', 'sepolia', rec.recordVerificationTx),
-        link('Claimed through the fallback', 'Beneficiary', 'sepolia', rec.claimFallbackTx),
+        link('Claimed through the fallback', 'Trade', 'sepolia', rec.claimFallbackTx),
+        link('Reactive contract topped up (its debt covered)', 'Homeowner', 'lasna', rec.reactiveBackTx),
+        link('Late Reactive callback skipped (already paid)', 'Reactive', 'sepolia', rec.lateCallbackTx),
       ),
     })];
   }
@@ -90,20 +98,20 @@ function stackSteps(id, rec, indexed = new Map()) {
       const e = indexed.get(String(eid));
       const refunded = Boolean(e?.refundTxHash);
       return Object.freeze({
-        n: i + 1, title: `Escrow #${eid}`, trade: 'Beneficiary', mode: 'task', amount: amountOf(e?.amount), outcome: refunded ? 'refunded' : 'locked',
-        to: refunded ? 'payer' : 'beneficiary',
+        n: i + 1, title: `Escrow #${eid}`, trade: 'Trade', mode: 'task', amount: amountOf(e?.amount), outcome: refunded ? 'refunded' : 'locked',
+        to: refunded ? 'homeowner' : 'trade',
         result: refunded
-          ? 'Its deadline passed while the Reactive contract had run out of gas; once topped up (below), the cron refunded it to the payer.'
+          ? 'Its deadline passed while the Reactive contract had run out of gas; once topped up (below), the cron refunded it to the homeowner.'
           : 'Locked while the Reactive contract had run out of gas.',
-        links: links(link('Locked', 'Payer', 'sepolia', rec.lockTxs?.[i]), link('Refunded (Reactive cron)', 'Reactive', 'sepolia', e?.refundTxHash)),
+        links: links(link('Locked', 'Homeowner', 'sepolia', rec.lockTxs?.[i]), link('Refunded (Reactive cron)', 'Reactive', 'sepolia', e?.refundTxHash)),
       });
     }),
     Object.freeze({
-      n: ids.length + 1, title: 'Reactive back on its feet', trade: 'Payer', mode: 'task', amount: '', outcome: 'resumed', to: 'payer',
+      n: ids.length + 1, title: 'Reactive back on its feet', trade: 'Homeowner', mode: 'task', amount: '', outcome: 'resumed', to: 'homeowner',
       result: 'The Reactive contract was topped up on Lasna, then the escrows were announced again (resync, no money moved) so that its cron sees them again.',
       links: links(
-        link('Reactive contract topped up', 'Payer', 'lasna', rec.topUpTx),
-        (rec.resyncTxs ?? []).map((h) => link('Terms announced again (resync)', 'Payer', 'sepolia', h)),
+        link('Reactive contract topped up', 'Homeowner', 'lasna', rec.topUpTx),
+        (rec.resyncTxs ?? []).map((h) => link('Terms announced again (resync)', 'Homeowner', 'sepolia', h)),
       ),
     }),
   ];
@@ -152,12 +160,12 @@ export function scenarioAudit({ deployments, snapshot = null, mapping, scenarioI
   add('contract', 'Escrow contract', dep.daoEscrow, 'sepolia');
   add('contract', 'Proof verifier', dep.proofVerifier, 'sepolia');
   add('contract', 'Test USDC', dep.usdc, 'sepolia');
-  add('contract', map.stack === 'e1' ? 'Reactive contract (left unfunded)' : map.stack === 'e4' ? 'Reactive contract (ran out of gas)' : 'Reactive contract', dep.reactiveContract, 'lasna');
-  if (map.stack) add('wallet', 'Payer and beneficiary wallet', dep.sepoliaDeployer, 'sepolia');
+  add('contract', map.stack === 'e1' ? 'Reactive contract (out of funds)' : map.stack === 'e4' ? 'Reactive contract (ran out of gas)' : 'Reactive contract', dep.reactiveContract, 'lasna');
+  if (map.stack) add('wallet', 'Homeowner and trade wallet', dep.sepoliaDeployer, 'sepolia');
   else {
     const roles = [];
     for (const e of escrows) {
-      for (const [address, name] of [[e.dao, 'Payer'], [e.beneficiary, 'Beneficiary']]) {
+      for (const [address, name] of [[e.dao, 'Homeowner'], [e.beneficiary, 'Trade']]) {
         const hit = roles.find((r) => same(r.address, address));
         if (hit) { if (!hit.names.includes(name)) hit.names.push(name); } else if (isAddress(address)) roles.push({ address, names: [name] });
       }
@@ -171,10 +179,10 @@ export function scenarioAudit({ deployments, snapshot = null, mapping, scenarioI
   const checks = [
     { title: 'Read the contract events', text: 'Open the escrow contract on Etherscan, tab Events: every lock, release, refund and deadline change of this run is there, with its escrow id.', url: vault?.url ?? null },
     firstProof
-      ? { title: 'Match the proof', text: 'Open the proof transaction: the verifier accepts it only when it is signed by the signer named at lock. A forged or late one fails on-chain.', url: firstProof.url }
+      ? { title: 'Match the proof', text: 'Open the proof transaction: the verifier accepts it only when it is signed by Who approves, named at lock. A forged or late one fails on-chain.', url: firstProof.url }
       : { title: 'Check the deadline', text: 'No proof in this run: open the lock transaction to read the deadline, then the refund to see it came after it.', url: steps[0]?.links[0]?.url ?? null },
     { title: 'See who moved the money', text: map.stack === 'e1'
-      ? 'With Reactive down, the payment comes from the fallback claim, after the delay set in the contract: open the Reactive contract to see it never acted.'
+      ? 'With Reactive down, the payment comes from the fallback claim, after the delay set in the contract: open the Reactive contract to see it acted only once back, too late: its callback was skipped by the escrow.'
       : 'The payment or the refund comes from a Reactive callback, not from a person: open the Reactive contract on Reactscan.', url: reactive?.url ?? null },
   ].map((c) => Object.freeze(c));
   const date = rec?.date ?? null;

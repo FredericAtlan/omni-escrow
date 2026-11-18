@@ -1,9 +1,9 @@
 // Right "Plan" panel of the 3D page, pure (strings and models, no DOM, no three): node --test reads it.
 // It holds the plan (the same SVG drawing as blueprint.js, lit by the selection) and the complete list: for P4 the
-// step 0 'Deposit' (the homeowner fills the vault, nobody is paid), the steps (number, title, trade, By the day / By
-// the task, amount or cap, state), for P4 the materials (delivered / to order, step, amount), the vault in test USDC
+// step 0 'Deposit' (the homeowner fills the vault, nobody is paid), the steps (number, title, trade, Continuous / Per task,
+// amount or cap, state), for P4 the materials (delivered / to order, step, amount), the vault in test USDC
 // and the proofs of each step. Planning: a click or a hover on a row lights its groups. Animation: read-only, the row
-// of the step in progress is active. The three calls to action close the planning.
+// of the step in progress is active. The calls to action close the planning.
 import { renderPlanSvg } from './blueprint.js';
 import { GROUP_LABELS, groupsForStep, P1_STEPS, PLAN_GROUPS } from './plan-groups.js';
 import { highlight } from './plan-groups.js';
@@ -12,16 +12,24 @@ import { fixedAmount, p4Run, poolRun } from './run-data.js';
 import { P4 } from '../logic/stream-scenarios.js';
 import { runP4 } from '../logic/stream-sim.js';
 import { fromMicro, TEST_UNIT } from '../logic/token-amount.js';
+import { keptRunsOf } from '../logic/wallet-runs-count.js';
 
-// Cockpit addresses (same scheme as logic/routes.js routeHash, checked equal by tests/pool3d-plan-panel.test.mjs).
-// routes.js is not imported here: it pulls the cockpit's copy into the 3D bundle.
-export const COCKPIT_HASH = Object.freeze({ P1: '#/scenario/P1/simulate', P4: '#/scenario/P4/simulate' });
-export const WALLET_HASH = '#/plan/new?preset=P1';
+// Cockpit addresses (pool3d/cockpit-links.js). A scenario with a recorded run opens its Real run, on the step the 3D is
+// showing (?step=), never a simulation; without a recorded run, its Simulate.
+import { auditHref, COCKPIT_HASH, COCKPIT_SIMULATE_HASH, cockpitRunHash, WALLET_HASH } from './cockpit-links.js';
+
+export { COCKPIT_HASH, COCKPIT_SIMULATE_HASH, WALLET_HASH };
+const WALLET_SCENARIOS = Object.freeze(['P1']);
+
+/** Cockpit address of a scenario seen in 3D: its Real run on the step (0 to 20) when recorded, else its Simulate. */
+export function cockpitHash(scenarioId, { real = hasRealRunOf(scenarioId), step = null } = {}) {
+  return cockpitRunHash(scenarioId, { real, step });
+}
 
 export const PANEL_TITLE = 'Plan';
 export const PANEL_TOGGLE = Object.freeze({ open: 'Hide the plan ▸', closed: '◂ Plan' });
-export const BY_THE_DAY = 'By the day';
-export const BY_THE_TASK = 'By the task';
+export const BY_THE_DAY = 'Continuous';
+export const BY_THE_TASK = 'Per task';
 export const DEPOSIT_TITLE = 'Deposit';
 export const DEPOSIT_WHO = 'Homeowner → vault';
 
@@ -148,21 +156,25 @@ export function describeSelection(row) {
       });
     default: {
       const how = row.pay === BY_THE_DAY
-        ? `By the day: a stream pays by the second up to ${row.cap}; Reactive pauses it without a check-in.`
+        ? `Continuous: a stream pays by the second up to ${row.cap}; Reactive pauses it without a check-in.`
         : row.scenario === 'P1'
-          ? `By the task: one escrow of ${row.amount}, paid when you approve the step, refunded by the Reactive cron after its deadline.`
-          : `By the task: ${row.amount}, paid once you approve the task.`;
+          ? `Per task: one escrow of ${row.amount}, paid when you approve the step, refunded by the Reactive cron after its deadline.`
+          : `Per task: ${row.amount}, paid once you approve the task.`;
       return Object.freeze({ what: `Step ${row.index} · ${row.title}: ${built}.`, who: row.artisan, howPaid: how });
     }
   }
 }
 
-/** The three calls to action that close the planning. */
-export function ctaButtons(scenarioId, hasRealRun) {
+/**
+ * The calls to action that close the planning, the trio of the cockpit's project screens: the story (replay in 3D),
+ * the proof (the cockpit's Real run of a recorded scenario, its Simulate otherwise) and, for the pool project only,
+ * 'Try it yourself' (the 'Plan your own' form).
+ */
+export function ctaButtons(scenarioId, hasRealRun, runs = keptRunsOf(scenarioId)) {
   return Object.freeze([
     Object.freeze({ id: 'replay', label: hasRealRun ? 'Replay the real run in 3D' : 'Start the 3D simulation' }),
-    Object.freeze({ id: 'cockpit', label: 'Open in the cockpit', href: `./index.html${COCKPIT_HASH[scenarioId] ?? COCKPIT_HASH.P1}` }),
-    Object.freeze({ id: 'wallet', label: 'Try it with your wallet', href: `./index.html${WALLET_HASH}` }),
+    Object.freeze({ id: 'cockpit', label: hasRealRun ? '🔍 Audit · real run in the cockpit' : 'Open in the cockpit', href: `./index.html${cockpitHash(scenarioId, { real: hasRealRun })}` }),
+    ...(WALLET_SCENARIOS.includes(scenarioId) ? [Object.freeze({ id: 'wallet', label: runs > 0 ? `👛 Your wallet runs (${runs}) · audit` : '👛 Try it yourself', href: `./index.html${WALLET_HASH}` })] : []),
   ]);
 }
 
@@ -171,13 +183,22 @@ export function hasRealRunOf(scenarioId) {
   return scenarioId === 'P1' ? poolRun.length > 0 : Boolean(p4Run.view);
 }
 
+/**
+ * Light pills of a step (audit of 18 Nov, part 6 bis): 🔒 escrow or ⏱ stream, and ⚡ Reactive, which pays, refunds or
+ * pauses it. No hash, no table: the proofs are in the cockpit.
+ */
+export function stepPills(row) {
+  if (row?.kind !== 'step') return Object.freeze([]);
+  return Object.freeze([row.pay === BY_THE_DAY ? '⏱ stream' : '🔒 escrow', '⚡ Reactive']);
+}
+
 /** Who does a row (the trade, the homeowner, the explorers). */
 const whoOf = (r) => r.artisan;
 const rowText = (r) => [r.amount, r.cap && `cap ${r.cap}`].filter(Boolean).join(' · ');
 
 /**
  * Inner HTML of the right panel: the plan lit by the selection, the list (rows with data-kind / data-index /
- * data-groups), the description of the selection and the three calls to action (planning only).
+ * data-groups), the description of the selection and the calls to action (planning only).
  */
 export function renderPlanPanel(scenarioId, { t = 0, selection = null, mode = { open: true, readOnly: false, activeIndex: null } } = {}) {
   const rows = planRows(scenarioId, { t });
@@ -199,21 +220,36 @@ export function renderPlanPanel(scenarioId, { t = 0, selection = null, mode = { 
         + `<span class="pp-n">${r.kind === 'step' || r.kind === 'deposit' ? r.index : ''}</span>`
         + `<span class="pp-main"><b>${esc(r.title)}</b> <small>${esc(whoOf(r))}</small>`
         + `${r.pay ? ` <span class="pp-badge">${esc(r.pay)}</span>` : ''}${r.kind === 'material' ? ` <small>step ${r.step}</small>` : ''}`
+        + `${stepPills(r).length ? ` <span class="pp-pills">${stepPills(r).map((x) => `<span class="pp-pill">${esc(x)}</span>`).join('')}</span>` : ''}`
         + `<br><small>${esc(rowText(r))}${rowText(r) ? ' · ' : ''}${esc(r.state)}</small>${links}</span></li>`;
     }).join('')}</ul>`;
   };
   const cta = mode.readOnly ? '' : `<div class="pp-cta">${ctaButtons(scenarioId, hasRealRunOf(scenarioId)).map((b) => (b.href
     ? `<a class="pp-cta-link" data-cta="${b.id}" href="${esc(b.href)}">${esc(b.label)}</a>`
     : `<button type="button" class="primary" data-cta="${b.id}">${esc(b.label)}</button>`)).join('')}</div>`;
-  return `<div class="pp-plan" data-plan-svg>${renderPlanSvg({ variant: 'full', lit })}</div>`
-    + (mode.readOnly ? '<p class="pp-note" role="status">Read-only while the 3D plays: the list follows the step in progress.</p>' : '')
+  // While the 3D plays: the step in progress stays on top of the panel (sticky line), and the plan drawing folds into a
+  // <details> (main.js opens it on large screens, keeps it folded on small ones, then remembers the viewer's choice).
+  const now = mode.readOnly ? rows.find((r) => r.kind === 'step' && r.index === mode.activeIndex) : null;
+  const plan = `<div class="pp-plan" data-plan-svg>${renderPlanSvg({ variant: 'full', lit })}</div>`;
+  return (mode.readOnly
+    ? (now
+      ? `<p class="pp-now" role="status" data-pp-now><b>Now · Step ${now.index}</b> · ${esc(now.title)} · ${esc(whoOf(now))}${now.pay ? ` · ${esc(now.pay)}` : ''}</p>`
+      : mode.activeIndex === 0 ? '<p class="pp-now" role="status" data-pp-now><b>Now · Step 0</b> · Deposit · the homeowner fills the vault</p>' : '')
+      + `<details class="pp-plan-fold" data-plan-fold><summary>Plan of the garden</summary>${plan}</details>`
+    : plan)
+    + (mode.readOnly ? '<p class="pp-note">Read-only while the 3D plays: the list follows the step in progress.</p>' : '')
     + `<div class="pp-say" aria-live="polite">${sel ? `<b>${esc(d.what)}</b><br>${esc(d.who)} · ${esc(d.howPaid)}` : 'Click or hover a step, a trade or a material to light it on the plan.'}</div>`
     + section(['deposit', 'step'], 'Steps') + section(['material'], 'Materials you buy directly') + section(['vault'], 'Vault')
-    + section(['proof'], 'Proofs') + cta + auditButton(scenarioId);
+    // While the 3D plays the panel is lighter (part 6 bis): the steps and their state, no proof list; the proofs are in
+    // the cockpit's audit, on the step in progress (auditButton).
+    + (mode.readOnly ? '' : section(['proof'], 'Proofs')) + cta + auditButton(scenarioId, mode.activeIndex);
 }
 
-/** 'Audit this run' (who's who, step by step, how to check, JSON): for a recorded run, in planning and while the 3D plays. */
-export function auditButton(scenarioId) {
+/**
+ * 'Audit the real run' (who's who, step by step, how to check, JSON): for a recorded run, in planning and while the 3D
+ * plays, a link to the cockpit's audit window of the same run, opened on the step in progress (decision of 18/11).
+ */
+export function auditButton(scenarioId, step = null) {
   return hasRealRunOf(scenarioId)
-    ? `<p class="pp-audit"><button type="button" class="audit-open" data-audit="${esc(scenarioId)}">🔍 ${AUDIT_LABEL}</button></p>` : '';
+    ? `<p class="pp-audit"><a class="audit-open pp-cta-link" href="${esc(auditHref(scenarioId, step))}">🔍 ${AUDIT_LABEL}</a></p>` : '';
 }

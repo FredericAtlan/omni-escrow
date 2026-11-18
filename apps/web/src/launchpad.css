@@ -502,6 +502,9 @@
   display: flex; flex-direction: column; gap: var(--oe-space-2); padding: var(--oe-space-4);
   border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: linear-gradient(180deg, var(--oe-surface-2) 0%, var(--oe-surface) 100%);
 }
+.home-hero-card-pay { margin: 0; font-family: var(--oe-font-mono); font-size: var(--oe-fs-md); font-weight: 700; letter-spacing: 0.08em; }
+.home-hero-card-pay.is-task { color: var(--oe-accent); }
+.home-hero-card-pay.is-stream { color: var(--oe-state-released); }
 .home-hero-card-title { margin: 0; font-size: var(--oe-fs-lg); line-height: 1.3; color: var(--oe-text); text-transform: uppercase; letter-spacing: 0.02em; }
 .home-hero-card-mode, .home-hero-card-facts { margin: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); line-height: 1.45; }
 /* The description says how you pay: it reads first (body size, full contrast); the proof that it ran comes next, as a

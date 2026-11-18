@@ -3,13 +3,14 @@ import Icon from './Icon.jsx';
 import HelpButton from './HelpButton.jsx';
 import BoardsBar from './BoardsBar.jsx';
 import WalletButton from './WalletButton.jsx';
+import NotificationBell from './NotificationBell.jsx';
 import { t } from '../copy/en.js';
 
 /**
  * Telemetry top bar, on every page: logo and product
- * name (the promise in its tooltip) with a short subtitle, the help '?' next to it (HelpButton.jsx) and the architecture boards (BoardsBar.jsx), 'All scenarios' back to the picker, the screen title
+ * name (the promise in its tooltip) with a short subtitle, the help '?' next to it (HelpButton.jsx) and the architecture boards (BoardsBar.jsx), 'Home' back to the home screen, the screen title
  * (a node: scenario id pill + name, truncated with an ellipsis), the chains pill 'Sepolia ⇄ Lasna', a right-hand
- * slot (data-source pill, tour timer), then 'Connect your wallet' (WalletButton.jsx, one connection for the whole
+ * slot (data-source pill, tour timer), the notification bell (NotificationBell.jsx), then 'Connect your wallet' (WalletButton.jsx, one connection for the whole
  * app).
  * Height unchanged (styles.css: 56 px up to 1280 px, 72 px beyond), the graph fit (logic/graph-fit.js) relies on it.
  */
@@ -36,6 +37,7 @@ function TopBar({ title = null, onBack = null, children = null }) {
       </div>
       {children && <div className="topbar-side">{children}</div>}
       <div className="topbar-account">
+        <NotificationBell />
         <WalletButton />
       </div>
     </header>

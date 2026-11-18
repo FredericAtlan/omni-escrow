@@ -29,6 +29,18 @@ export const POOL_PRESET = Object.freeze({
 /** Presets by scenario id (the form route names one: #/plan/new?preset=P1). */
 export const PRESETS = Object.freeze({ P1: POOL_PRESET });
 
+/**
+ * Scenario of a plan from its step labels (the tracking address keeps only labels and escrow ids): 'P1' when they are
+ * the pool preset's, in order; null otherwise (a plan of the visitor's own).
+ */
+export function presetIdOfLabels(labels) {
+  const list = Array.isArray(labels) ? labels.map((l) => String(l ?? '').trim()) : [];
+  for (const [id, preset] of Object.entries(PRESETS)) {
+    if (list.length === preset.steps.length && preset.steps.every((s, i) => s.label === list[i])) return id;
+  }
+  return null;
+}
+
 /** Preset of a scenario id, or null. */
 export function presetById(id) {
   return Object.prototype.hasOwnProperty.call(PRESETS, String(id)) ? PRESETS[String(id)] : null;

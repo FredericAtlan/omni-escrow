@@ -1,4 +1,4 @@
-// Cockpit P4: the cockpit plays P4 in Simulate on the validated table: 8 steps with 'By the day' / 'By the task', materials
+// Cockpit P4: the cockpit plays P4 in Simulate on the validated table: 8 steps with 'Continuous' / 'Per task', materials
 // 'delivered' / 'to order', the line 'Vault x of 1.00 left', a stream counter never above its cap whatever t, the
 // pause 'Paused by Reactive · no check-in' with a frozen counter, the second Landscaper finishing within 0.10, the run
 // going to its end and marked 'Simulated', no '%'. The P1 tests of the cockpit stay as they are.
@@ -20,7 +20,7 @@ test('8 steps with their mode badge, materials delivered / to order, the vault l
   const start = streamPlanView(STREAM_PLAN_P4, 0);
   assert.equal(start.steps.length, 8);
   assert.deepEqual(start.steps.map((s) => s.modeLabel),
-    ['By the day', 'By the task', 'By the task', 'By the task', 'By the task', 'By the task', 'By the task', 'By the day']);
+    ['Continuous', 'Per task', 'Per task', 'Per task', 'Per task', 'Per task', 'Per task', 'Continuous']);
   assert.equal(start.materials.length, 8);
   assert.ok(start.materials.every((m) => m.status === 'to order'));
   assert.equal(start.vaultText, 'Vault 1.00 of 1.00 left');

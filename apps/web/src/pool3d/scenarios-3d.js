@@ -11,12 +11,23 @@ export const OPENING_TITLE = 'How do you build it?';
 export const CHANGE_SCENARIO = 'Change scenario';
 export const SIMULATED = 'Simulated';
 export const REAL_RUN = 'Real testnet run';
+/** The two ways to pay, with the words of the cockpit's home cards (copy/en.js pay.perTask, pay.continuous). */
+export const PAY_LABELS = Object.freeze({ perTask: '⏹ PAY PER TASK', continuous: '⏱ CONTINUOUS PAYMENT' });
 /** Source of P4 on this page: the recorded run when there is one, the simulation otherwise. */
 export const P4_SOURCE = p4Run.simulated ? SIMULATED : REAL_RUN;
 
 export const SCENARIOS_3D = Object.freeze({
-  P1: Object.freeze({ id: 'P1', choiceLabel: 'I pay each trade when its step is done', freedomRank: 1, simulated: false, note: 'Our real testnet run' }),
-  P4: Object.freeze({ id: 'P4', choiceLabel: 'I buy the kit and hire the trades', freedomRank: 2, simulated: p4Run.simulated, note: p4Run.simulated ? SIMULATED : 'Our real testnet run' }),
+  P1: Object.freeze({
+    id: 'P1', choiceLabel: 'I pay each trade when its step is done', freedomRank: 1, simulated: false, note: 'Our real testnet run',
+    payLabel: PAY_LABELS.perTask, payLine: 'One escrow per step, paid when the step is approved',
+    // The narration before Play (also the text of pool-3d.html): main.js puts it back when this project is chosen.
+    idleText: 'Six escrows: five locked at once, one locked again. Press “Replay the real run”, or tap a stage.',
+  }),
+  P4: Object.freeze({
+    id: 'P4', choiceLabel: 'I buy the kit and hire the trades', freedomRank: 2, simulated: p4Run.simulated, note: p4Run.simulated ? SIMULATED : 'Our real testnet run',
+    payLabel: PAY_LABELS.continuous, payLine: 'Trades paid while they work, paused by Reactive if they stop checking in',
+    idleText: 'You buy the kit and hire seven trades: five paid per task, two paid continuously. Press Play to replay the run.',
+  }),
 });
 
 /** Choices of the opening card, by degree of freedom (rank 1 first). */

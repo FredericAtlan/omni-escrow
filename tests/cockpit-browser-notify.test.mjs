@@ -13,11 +13,11 @@ test('support: missing, default permission, granted, denied', () => {
 });
 
 test('Run live: only events that happen while the screen is open notify, and only once', () => {
-  const previews = { 'S1.release': { title: 'Grant Funds Released — escrow #1', body: 'b', escrowId: '1' }, 'S1.proof': { title: 'p', body: 'p', escrowId: '1' } };
+  const previews = { 'S1.release': { title: 'Trade Paid — escrow #1', body: 'b', escrowId: '1' }, 'S1.proof': { title: 'p', body: 'p', escrowId: '1' } };
   const obs = { 'S1.release': { timestamp: 2000 }, 'S1.proof': { timestamp: 900 } };
   const sent = new Set();
   const first = freshNotifications(previews, obs, { sinceS: 1000, sent });
-  assert.deepEqual(first.map((n) => n.title), ['Grant Funds Released — escrow #1']);
+  assert.deepEqual(first.map((n) => n.title), ['Trade Paid — escrow #1']);
   for (const n of first) sent.add(n.tag);
   assert.deepEqual(freshNotifications(previews, obs, { sinceS: 1000, sent }), []);
   assert.deepEqual(freshNotifications(previews, obs, { sinceS: 5000 }), [], 'an escrow played before the page opened does not notify');
@@ -25,10 +25,10 @@ test('Run live: only events that happen while the screen is open notify, and onl
 
 test('#/try: release and refund reuse the notifier text', () => {
   const r = closingNotification({ state: 'RELEASED', escrowId: 12, amount: '1 USDC', to: '0x911f2f7457cA964C3903332539B44D6734C468b2' });
-  assert.equal(r.title, 'Grant Funds Released — escrow #12');
+  assert.equal(r.title, 'Trade Paid — escrow #12');
   assert.match(r.body, /1 USDC released for escrow #12/);
   const f = closingNotification({ state: 'REFUNDED', escrowId: 12, amount: '1 USDC', to: '0x911f2f7457cA964C3903332539B44D6734C468b2' });
-  assert.equal(f.title, 'Grant Funds Refunded — escrow #12');
+  assert.equal(f.title, 'Homeowner Refunded — escrow #12');
   assert.equal(closingNotification({ state: 'LOCKED', escrowId: 1, amount: 'x', to: '' }), null);
 });
 

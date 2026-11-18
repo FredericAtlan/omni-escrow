@@ -50,7 +50,7 @@ test('the plan view after the choice: SVG plan with its labels and the complete 
     const rows = planRows(id);
     assert.equal(new Set(rows.map((r) => r.n)).size, steps, `${id}: ${steps} steps`);
     for (const r of rows) {
-      assert.ok(['By the day', 'By the task'].includes(r.badge), `${id} ${r.title}: badge`);
+      assert.ok(['Continuous', 'Per task'].includes(r.badge), `${id} ${r.title}: badge`);
       assert.match(r.amountLabel, /\d\.\d{2}.* test USDC$/, `${id} ${r.title}: amount or cap`);
       assert.ok(html.includes(r.title.replace(/&/g, '&amp;')), `${id}: row ${r.title}`);
     }
@@ -81,7 +81,7 @@ test('P4 plan view: 8 materials to order at the opening, delivered later, the va
       hrefs.push(p.href);
     }
   }
-  assert.ok(planRows('P4').filter((r) => r.badge === 'By the task').every((r) => r.proofs.some((p) => p.kind === 'release')));
+  assert.ok(planRows('P4').filter((r) => r.badge === 'Per task').every((r) => r.proofs.some((p) => p.kind === 'release')));
   assert.ok(planRows('P4').find((r) => r.n === 8).proofs.some((p) => p.kind === 'pauseForAbsence'), 'the Reactive pause');
   assert.ok(open.every((m) => m.proof && /etherscan/.test(m.proof.href)), 'every material: its purchase');
   assert.equal(new Set(open.map((m) => m.proof.href)).size, 8, 'eight distinct purchases');

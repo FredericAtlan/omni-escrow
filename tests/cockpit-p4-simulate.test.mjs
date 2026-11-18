@@ -28,8 +28,12 @@ test('P4 is in the cockpit plans, in Simulate only', () => {
   assert.equal(routeHash(parseRoute('#/scenario/P4')), '#/scenario/P4/simulate');
 });
 
-test('no real-run path for P4: no route, no mode, no control in its screen', () => {
-  assert.equal(parseRoute('#/scenario/P4/real-run'), HOME);
+// Lot 1 (18/11): once P4R is recorded the P4 screen shows the real run, so its address says Real run
+// (#/scenario/P4/real-run, optionally ?step= from the 3D page); still no wallet path and no mode control in its screen.
+test('P4 real-run address (recorded run), no wallet path, no mode control in its screen', () => {
+  assert.deepEqual({ ...parseRoute('#/scenario/P4/real-run') }, { screen: 'streamPlan', id: 'P4', mode: 'live' });
+  assert.deepEqual({ ...parseRoute('#/scenario/P4/real-run?step=3') }, { screen: 'streamPlan', id: 'P4', mode: 'live', step: 3 });
+  assert.equal(parseRoute('#/scenario/P4/simulate?step=3'), HOME, 'a step only on Real run');
   assert.equal(parseRoute('#/scenario/P4/wallet'), HOME);
   assert.ok(!streamPlanModes('P4').includes('live'));
   const screen = read('apps', 'web', 'src', 'components', 'StreamPlanScreen.jsx');
@@ -53,15 +57,15 @@ test('8 steps with their mode label and the materials bought', () => {
   assert.equal(view.steps.length, 8);
   for (const [i, s] of view.steps.entries()) {
     assert.equal(s.label, P4.steps[i].title);
-    assert.ok(['By the day', 'By the task'].includes(s.modeLabel), s.id);
-    assert.equal(s.modeLabel, P4.steps[i].mode === 'by-the-day' ? 'By the day' : 'By the task');
+    assert.ok(['Continuous', 'Per task'].includes(s.modeLabel), s.id);
+    assert.equal(s.modeLabel, P4.steps[i].mode === 'by-the-day' ? 'Continuous' : 'Per task');
     const bought = P4.materials.filter((m) => m.step === s.n).map((m) => m.label);
     assert.deepEqual([...s.materials], bought, `${s.id}: materials bought`);
     assert.equal(s.materialsText, bought.length ? `Materials bought: ${bought.join(' · ')}` : null);
   }
   assert.equal(view.steps.flatMap((s) => s.materials).length, 8, 'the eight materials, each under its step');
-  assert.ok(view.steps.some((s) => s.modeLabel === 'By the day'));
-  assert.ok(view.steps.some((s) => s.modeLabel === 'By the task'));
+  assert.ok(view.steps.some((s) => s.modeLabel === 'Continuous'));
+  assert.ok(view.steps.some((s) => s.modeLabel === 'Per task'));
 });
 
 test('the counter of an active stream moves to the second and stays under its cap', () => {
@@ -108,5 +112,5 @@ test('the home page opens P4 (its card) and the app routes it to its screen', ()
   assert.match(app, /<StreamPlanScreen /);
   // The P4 band under the hero was removed (17/11): the P4 card's 'On-chain proofs' opens the screen.
   assert.doesNotMatch(app, /home-stream|plan\.P4\.open/);
-  assert.match(read('apps', 'web', 'src', 'logic', 'hero-routes.js'), /routeHash\(streamPlanRoute\('P4'\)\)/);
+  assert.match(read('apps', 'web', 'src', 'logic', 'hero-routes.js'), /routeHash\(streamPlanRoute\('P4', 'live', null, true\)\)/);
 });

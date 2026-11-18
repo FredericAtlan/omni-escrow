@@ -14,7 +14,8 @@ const same = (a, b) => isAddress(a) && isAddress(b) && a.toLowerCase() === b.toL
 
 /**
  * Addresses of the real run of a scenario: [{ group: 'contract'|'wallet', label, address, chain, url }], contracts
- * first. Empty when the scenario has no recorded run. A wallet that plays several roles is listed once, with all its
+ * first. Empty when the scenario has no recorded run. When the record names one wallet per role (wallets.roles), each
+ * role is listed under its own name. Older records: a wallet that plays several roles is listed once, with all its
  * roles in its label (on testnet one wallet may play the homeowner and every trade).
  * @param {object} deployment deployments/testnet.json
  * @param {'P1'|'P4'} scenarioId
@@ -36,6 +37,12 @@ export function runAddresses(deployment, scenarioId) {
   if (streams) add('contract', 'Reactive stream relay (pause for absence)', streams.streamReactiveRelay, 'lasna');
 
   const wallets = run.wallets ?? {};
+  // One wallet per role (runs recorded from 18 Nov 2026): each role is listed under its own name, in the order of the
+  // record (Homeowner, Who approves, then the trades and the supplier).
+  if (wallets.roles && typeof wallets.roles === 'object') {
+    for (const [name, address] of Object.entries(wallets.roles)) if (isAddress(address)) add('wallet', name, address, 'sepolia');
+    return out;
+  }
   const roles = [];
   const role = (address, name) => {
     if (!isAddress(address)) return;

@@ -30,14 +30,14 @@ const SECOND = String(RUN.stages.find((s) => s.replaces !== undefined).escrowId)
 const liveAt = (events, at = null) => planView(PLAN_P1, planEscrows(events, IDS, { until: at, stages: STAGES }), at ?? AT.end);
 
 test('the recorded run gives the stage facts: the second heating escrow replaces the first, refund by the cron', () => {
-  assert.deepEqual([...IDS], ['180', '181', '182', '183', '185', '184']);
-  assert.equal(FIRST, '183');
-  assert.equal(SECOND, '185');
+  assert.deepEqual([...IDS], ['214', '215', '216', '217', '219', '218']);
+  assert.equal(FIRST, '217');
+  assert.equal(SECOND, '219');
   assert.equal(STAGES[SECOND].replaces, FIRST);
   assert.equal(STAGES[SECOND].trade, 'new-heating-installer');
   assert.equal(STAGES[FIRST].refundedBy, 'cron');
   assert.equal(t(`plan.trade.${STAGES[SECOND].trade}`), 'New heating installer');
-  assert.equal(liveRunStages(DEPLOYMENT, ['180', '181']), null, 'no recorded run with these escrows');
+  assert.equal(liveRunStages(DEPLOYMENT, ['214', '215']), null, 'no recorded run with these escrows');
 });
 
 test('Real run: five steps, six escrows; the heating step is LOCKED, then REFUNDED by the cron, then re-locked and PAID', async () => {
@@ -255,5 +255,5 @@ test('summary of the plan screen: per-trade payment of the re-lock and the re-lo
 });
 
 test('hero proof line', () => {
-  assert.equal(t('home.hero.proof'), 'Tested for real on Ethereum Sepolia: 6 escrows, 5 trades paid, 1 refund by the cron, re-assigned to a new trade.');
+  assert.equal(t('home.hero.proof'), 'Tested for real on Ethereum Sepolia: 6 escrows, 5 trades paid by Reactive Network, 1 refund by the Reactive cron, re-assigned to a new trade.');
 });

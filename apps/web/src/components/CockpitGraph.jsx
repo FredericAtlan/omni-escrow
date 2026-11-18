@@ -5,7 +5,7 @@ import FlowEdge from './FlowEdge.jsx';
 import { t } from '../copy/en.js';
 import { chainBands, EDGE_TYPE, NODE_IDS, NODE_TYPE } from '../logic/graph-model.js';
 import {
-  computeFit, DEMO_VIEWPORT, graphPanelSize, GRAPH_MAX_ZOOM, GRAPH_MIN_ZOOM, initialSideMargin,
+  computeFit, minFitHeight, DEMO_VIEWPORT, graphPanelSize, GRAPH_MAX_ZOOM, GRAPH_MIN_ZOOM, initialSideMargin,
 } from '../logic/graph-fit.js';
 import { edgeHandles, fitInPane, isVertical, layoutGraph } from '../logic/layout.js';
 // "Obsidian Telemetry" layer of the graph (vault, radar, comets, horizon, telemetry grid): after styles.css.
@@ -164,6 +164,8 @@ function CockpitGraph({ nodes: modelNodes, edges: modelEdges, fitKey = 0 }) {
   const panel = hasMeasure ? measured : initialPanel;
   const vertical = isVertical(panel.width);
   const desktop = useMemo(() => computeFit({ panel }), [panel]);
+  // Desktop: never shorter than the readable fit, so the bottom nodes stay reachable by scrolling the page.
+  const minHeight = useMemo(() => (vertical ? undefined : minFitHeight(panel.width)), [vertical, panel.width]);
   // Phone: layout in the whole graph area (padding included, margin MOBILE_SIDE_MARGIN_PX), then shifted into the
   // padded XYFlow pane, so the 16 px margin is counted once.
   // Before the first measure, the estimate is the whole window width and the inset is initialInset.
@@ -178,7 +180,7 @@ function CockpitGraph({ nodes: modelNodes, edges: modelEdges, fitKey = 0 }) {
   const edges = useOrientedEdges(modelEdges, vertical);
   const positioned = usePositionedNodes(nodes, fit.nodes);
   return (
-    <div className={`graph${vertical ? ' is-vertical' : ''}`} ref={ref} role="img" aria-label={t('graph.aria')} title={t('graph.flowSummary')}>
+    <div className={`graph${vertical ? ' is-vertical' : ''}`} ref={ref} style={minHeight ? { minHeight } : undefined} role="img" aria-label={t('graph.aria')} title={t('graph.flowSummary')}>
       <ReactFlow
         className="cockpit-flow"
         colorMode="dark"

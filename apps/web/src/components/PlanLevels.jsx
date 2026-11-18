@@ -1,9 +1,27 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import Icon from './Icon.jsx';
 import StateBadge from './StateBadge.jsx';
 import { t } from '../copy/en.js';
 import { STATE } from '../logic/escrow-states.js';
 import { shortHex } from '../logic/explorers.js';
+
+/** Class of a transaction row for the replay cursor: the transaction of the moment, or another one of the same step. */
+export const focusClass = (f) => (f === 'now' ? ' is-now' : f === 'step' ? ' is-now-step' : '');
+
+/**
+ * Keeps the transaction of the moment visible inside its list (the list scrolls, not the page): called by the P1 and
+ * P4 transactions lists each time the replay cursor moves or the list appears (shown).
+ */
+export function useFollowNow(listRef, focus, shown = true) {
+  const at = focus.indexOf('now');
+  useEffect(() => {
+    const el = listRef.current;
+    const row = at >= 0 ? el?.children?.[at] : null;
+    if (!el || !row || el.scrollHeight <= el.clientHeight) return;
+    const top = row.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+    if (top < el.scrollTop || top + row.offsetHeight > el.scrollTop + el.clientHeight) el.scrollTop = Math.max(0, top - el.clientHeight / 3);
+  }, [listRef, at, shown]);
+}
 
 const OPEN_KEY = Object.freeze({ sepolia: 'proof.openSepolia', lasna: 'proof.openLasna' });
 const CHAIN_KEY = Object.freeze({ sepolia: 'chain.sepolia', lasna: 'chain.lasna' });
@@ -44,16 +62,22 @@ export const PlanStepsLevel = memo(function PlanStepsLevel({ steps, live }) {
  * Lasna), each with its explorer link built by logic/explorers.js (logic/plan-proof.js planProofRows); a row without
  * a known hash shows the note of the model instead of a link.
  */
-export const PlanProofLevel = memo(function PlanProofLevel({ rows, live }) {
+export const PlanProofLevel = memo(function PlanProofLevel({ rows, live, focus = [] }) {
+  const list = useRef(null);
+  useFollowNow(list, focus);
   return (
     <section className="panel plan-level" aria-labelledby="plan-proof-title">
       <h2 id="plan-proof-title" className="plan-level-title">{t('plan.proof.title')}</h2>
       {!live && <p className="story-note">{t('plan.proof.sim')}</p>}
       {live && rows.length === 0 && <p className="story-note">{t('plan.proof.empty')}</p>}
       {live && rows.length > 0 && (
-        <ol className="plan-level-list">
-          {rows.map((r) => (
-            <li key={`${r.escrowId}-${r.kind}`} className="plan-level-row is-proof">
+        <>
+        <div className="plan-level-cols" aria-hidden="true">
+          <span>{t('steps.col.step')}</span><span>{t('plan.proof.col.tx')}</span><span>{t('plan.proof.col.chain')}</span><span>{t('plan.proof.col.link')}</span>
+        </div>
+        <ol ref={list} className="plan-level-list is-proofs">
+          {rows.map((r, i) => (
+            <li key={`${r.escrowId}-${r.kind}`} className={`plan-level-row is-proof${focusClass(focus[i])}`} aria-current={focus[i] === 'now' ? 'step' : undefined}>
               <span className="plan-level-step">{r.step}. {r.stepLabel} <code>#{r.escrowId}</code></span>
               <span>{r.label}</span>
               <span className="cell-note">{t(CHAIN_KEY[r.chain])}{r.event ? ` · ${t(`plan.proof.event.${r.event}`)}` : ''}</span>
@@ -65,6 +89,7 @@ export const PlanProofLevel = memo(function PlanProofLevel({ rows, live }) {
             </li>
           ))}
         </ol>
+        </>
       )}
     </section>
   );

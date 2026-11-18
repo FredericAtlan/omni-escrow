@@ -26,7 +26,7 @@ test('the recorded run gives nine contracts, each with its step, trade and proof
 
 test('a trade says what it does and how it is paid; the landscapers tell the incident', () => {
   const mason = P4.steps.find((s) => s.mode !== 'by-the-day').artisan;
-  assert.match(personTip(mason), new RegExp(`^${mason} · .+ · paid by the task`));
+  assert.match(personTip(mason), new RegExp(`^${mason} · .+ · paid per task`));
   assert.match(personTip(P4.incident.artisan), /paused by Reactive/);
   assert.match(personTip(P4.incident.replacementLabel), /hired after Reactive paused the first/);
 });

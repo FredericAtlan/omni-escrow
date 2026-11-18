@@ -1,6 +1,6 @@
 // Event type shared by the Live and Simulate sources:
 // { id, name, contract, chain, escrowId, txHash, blockTimestamp, args }.
-import { EVENT_CONTRACT, EVENT_RANK } from '../graph-model.js';
+import { EVENT_CONTRACT, EVENT_RANK, READ_EVENT_CONTRACT } from '../graph-model.js';
 import { isTxHash } from '../explorers.js';
 
 export const EVENT_KEYS = Object.freeze(['id', 'name', 'contract', 'chain', 'escrowId', 'txHash', 'blockTimestamp', 'args']);
@@ -21,7 +21,7 @@ export function makeEvent({ name, escrowId, txHash, blockTimestamp, args = {}, c
   return {
     id: `${hash ?? 'nohash'}-${name}-${id}`,
     name,
-    contract: EVENT_CONTRACT[name],
+    contract: EVENT_CONTRACT[name] ?? READ_EVENT_CONTRACT[name],
     chain,
     escrowId: id,
     txHash: hash,
@@ -30,9 +30,12 @@ export function makeEvent({ name, escrowId, txHash, blockTimestamp, args = {}, c
   };
 }
 
+// An event outside the life cycle (CallbackSkipped) comes after the others of the same second.
+const rankOf = (name) => EVENT_RANK[name] ?? Object.keys(EVENT_RANK).length;
+
 /** Stable chronological sort: timestamp, then life-cycle rank, then escrow. */
 export function compareEvents(a, b) {
   return (a.blockTimestamp - b.blockTimestamp)
-    || (EVENT_RANK[a.name] - EVENT_RANK[b.name])
+    || (rankOf(a.name) - rankOf(b.name))
     || (Number(a.escrowId) - Number(b.escrowId));
 }

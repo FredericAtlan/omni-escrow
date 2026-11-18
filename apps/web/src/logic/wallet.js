@@ -429,6 +429,23 @@ export function holdCheckAt(oldDeadline, holdS = HOLD_AFTER_OLD_S) {
 }
 
 /**
+ * S4 read back from the chain (a run read again, or left before its check): the check after the OLD deadline, rebuilt
+ * from the subgraph. The extension gives the old deadline (DeadlineExtended oldDeadline); the escrow passed the check
+ * when it was not closed by then (no release or refund at or before checkAt). Same checkpoints as the engine's, else
+ * none (not yet due, no extension read, or closed before the check: the step then shows what really happened).
+ */
+export function chainCheckpoints(walletScript, events, nowS) {
+  const steps = walletScript?.holdSteps ?? [];
+  if (steps.length === 0) return [];
+  const ext = (events ?? []).find((e) => e?.name === 'DeadlineExtended' && Number(e.args?.oldDeadline) > 0);
+  const checkAt = ext ? holdCheckAt(Number(ext.args.oldDeadline), walletScript.holdS) : null;
+  if (checkAt === null) return [];
+  const closedBy = (events ?? []).some((e) => (e?.name === 'FundsRefunded' || e?.name === 'FundsReleased')
+    && String(e.escrowId) === String(ext.escrowId) && Number(e.blockTimestamp ?? e.time) <= checkAt);
+  return closedBy ? [] : walletCheckpoints(steps, checkAt, nowS);
+}
+
+/**
  * Checkpoints of the engine for the wait steps of the scenario (S4: old deadline passed, new deadline applies): once
  * `nowS` reaches `checkAt`, each step is observed at that time (logic/comparison.js observeSteps `attempts`), from the
  * subgraph events up to it: a later CRON refund (after the new deadline) is not the state the check saw. Before, none.
@@ -449,6 +466,30 @@ export function formatLeft(deadline, nowS) {
   const m = Math.floor(left / 60);
   const sec = left % 60;
   return m > 0 ? `${m} min ${String(sec).padStart(2, '0')} s` : `${sec} s`;
+}
+
+/**
+ * Live wait clock of the 'Your wallet' panel, for the scenarios whose wait is predictable: after the proof, Reactive
+ * pays (S1, E3, E6); around the deadline, the CRON refunds (S2, S3, E5). The others show their own times already
+ * (S4 its check, E1 its fallback delay, E2 its race, E4 its stalled CRON, S5 a refund by the visitor).
+ */
+export const WAIT_CLOCKS = Object.freeze({ S1: 'proof', E3: 'proof', E6: 'proof', S2: 'deadline', S3: 'deadline', E5: 'deadline' });
+
+/** Copy key, values and the figure in seconds (shown as a stopwatch) of the wait clock at nowS, or null (no clock for this scenario, or nothing to time yet). */
+export function waitClock(scenarioId, { deadline = null, submittedAt = null, nowS }) {
+  const kind = WAIT_CLOCKS[scenarioId];
+  const now = Math.floor(Number(nowS));
+  if (!kind || !Number.isFinite(now)) return null;
+  if (kind === 'proof') {
+    return Number(submittedAt) > 0
+      ? { key: 'wallet.clock.proof', seconds: Math.max(0, now - Number(submittedAt)), vars: { ago: formatLeft(now, Number(submittedAt)) } }
+      : null;
+  }
+  const d = Number(deadline);
+  if (deadline === null || !(d > 0)) return null;
+  return now < d
+    ? { key: 'wallet.clock.deadline', seconds: Math.ceil(d - now), vars: { left: formatLeft(d, now), time: formatClock(d) } }
+    : { key: 'wallet.clock.cron', seconds: Math.floor(now - d), vars: { ago: formatLeft(now, d) } };
 }
 
 /** 'YYYY-MM-DD HH:MM UTC' of a Unix time in seconds. */

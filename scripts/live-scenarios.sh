@@ -37,6 +37,10 @@
 #   TRADE_EXCAVATION, TRADE_POOL, TRADE_HEATING   P1 trade addresses, default the beneficiary
 #   TRADE_HEATING_NEW     P1R address of the New heating installer, default the beneficiary
 #   TESTBED_PROTOCOL=1    confirmations through "::confirm::" lines (interactive runner) instead of a terminal prompt
+#   ROLE_WALLETS=1        P1 / P1R only: one wallet per role (scripts/role-wallets.sh, keys in ROLES_ENV_FILE, default
+#                         ~/.config/omni-escrow/roles.env, never printed). The Homeowner locks (and pays the gas of the
+#                         locks); "Who approves" is the designated signer of every stage and submits its own proofs;
+#                         each trade has its own address. The record then lists the wallets of the run.
 #
 # Output, written after each successful scenario (a resume only replays the requested scenarios):
 #   config/live-scenarios.json  scenario → { escrows, until } read by the cockpit (until: end of the played scenario;
@@ -213,13 +217,32 @@ else
   DEPLOYER=$(cast wallet address --private-key "$DEPLOYER_PRIVATE_KEY")
   SIGN=(--private-key "$DEPLOYER_PRIVATE_KEY")
 fi
+# Designated signer of the proofs and its sender: the account itself, unless one wallet per role is asked for.
+SIGNER_ADDR=$DEPLOYER; SIGNER_KEY="${DEPLOYER_PRIVATE_KEY:-}"; SIGN_PROOF=(${SIGN[@]+"${SIGN[@]}"}); ROLE_MODE=0
+if [[ "${ROLE_WALLETS:-}" == "1" ]]; then
+  for s in "${WANTED[@]}"; do [[ "$s" == P1 || "$s" == P1R ]] || fail "ROLE_WALLETS=1 applies to P1 and P1R only (not $s)."; done
+  ROLES_FILE="${ROLES_ENV_FILE:-$HOME/.config/omni-escrow/roles.env}"
+  [[ -f "$ROLES_FILE" ]] || fail "role key file missing: run scripts/role-wallets.sh --create first."
+  set -a; # shellcheck disable=SC1090
+  source "$ROLES_FILE"; set +a
+  role_addr() { local v="ROLE_${1}_KEY"; [[ -n "${!v:-}" ]] || fail "$v missing in the role key file."; cast wallet address --private-key "${!v}"; }
+  # The keys stay in memory (the dry run also derives the public addresses from them); none is printed.
+  DEPLOYER=$(role_addr HOMEOWNER); SIGNER_ADDR=$(role_addr APPROVER)
+  TRADE_POOL=$(role_addr POOL_BUILDER); TRADE_EXCAVATION=$(role_addr EXCAVATION_CREW)
+  TRADE_HEATING=$(role_addr HEATING_INSTALLER); TRADE_HEATING_NEW=$(role_addr NEW_HEATING_INSTALLER)
+  if [[ $DRY -eq 0 ]]; then
+    SIGN=(--private-key "$ROLE_HOMEOWNER_KEY"); SIGNER_KEY="$ROLE_APPROVER_KEY"; SIGN_PROOF=(--private-key "$ROLE_APPROVER_KEY")
+  fi
+  ROLE_MODE=1
+  echo "One wallet per role: Homeowner $DEPLOYER · Who approves $SIGNER_ADDR"
+fi
 BENEFICIARY="${BENEFICIARY:-$(dep proofs.beneficiary)}"
 [[ "$BENEFICIARY" =~ ^0x[0-9a-fA-F]{40}$ ]] || BENEFICIARY="$DEPLOYER"
 for v in TRADE_EXCAVATION TRADE_POOL TRADE_HEATING TRADE_HEATING_NEW; do
   [[ -z "${!v:-}" ]] && printf -v "$v" '%s' "$BENEFICIARY"
   [[ "${!v}" =~ ^0x[0-9a-fA-F]{40}$ ]] || fail "$v is not an address."
 done
-echo "DAO / signer: $DEPLOYER · beneficiary: $BENEFICIARY"
+echo "DAO: $DEPLOYER · signer: $SIGNER_ADDR · beneficiary: $BENEFICIARY"
 echo "Scenarios: ${WANTED[*]} · amount of each lock: $AMOUNT USDC units"
 
 step "Networks, funds and gas"
@@ -259,11 +282,11 @@ fi
 DRY_NEXT_ID=$(( $(cast call "$ESCROW" "escrowCount()(uint256)" --rpc-url "$SEPOLIA_RPC_URL" | awk '{print $1}') + 1 ))
 do_lock() { # label delay(s) [amount] [beneficiary] → LOCK_ID, LOCK_TX, LOCK_DEADLINE (computed after the confirmation)
   local AMOUNT="${3:-$AMOUNT}" BENEFICIARY="${4:-$BENEFICIARY}"
-  confirm "$1: lock $AMOUNT USDC units for $BENEFICIARY, signer $DEPLOYER, deadline in $2 s?"
+  confirm "$1: lock $AMOUNT USDC units for $BENEFICIARY, signer $SIGNER_ADDR, deadline in $2 s?"
   LOCK_DEADLINE=$(( $(now) + $2 ))
   if [[ $DRY -eq 1 ]]; then
     if gte "$ALLOW" "$AMOUNT"; then
-      cast call "$ESCROW" "lock(address,uint256,address,uint64)(uint256)" "$BENEFICIARY" "$AMOUNT" "$DEPLOYER" "$LOCK_DEADLINE" \
+      cast call "$ESCROW" "lock(address,uint256,address,uint64)(uint256)" "$BENEFICIARY" "$AMOUNT" "$SIGNER_ADDR" "$LOCK_DEADLINE" \
         --from "$DEPLOYER" --rpc-url "$SEPOLIA_RPC_URL" >/dev/null && echo "lock simulated: OK"
     else
       echo "lock cannot be simulated before the approve: checked in the real run."
@@ -272,7 +295,7 @@ do_lock() { # label delay(s) [amount] [beneficiary] → LOCK_ID, LOCK_TX, LOCK_D
     return 0
   fi
   local r
-  r=$(csend "$ESCROW" "lock(address,uint256,address,uint64)" "$BENEFICIARY" "$AMOUNT" "$DEPLOYER" "$LOCK_DEADLINE" --rpc-url "$SEPOLIA_RPC_URL" "${SIGN[@]}")
+  r=$(csend "$ESCROW" "lock(address,uint256,address,uint64)" "$BENEFICIARY" "$AMOUNT" "$SIGNER_ADDR" "$LOCK_DEADLINE" --rpc-url "$SEPOLIA_RPC_URL" "${SIGN[@]}")
   LOCK_ID=$(echo "$r" | lock_id); LOCK_TX=$(echo "$r" | txh)
   [[ -n "$LOCK_ID" ]] || fail "escrow id not found (no FundsLocked in receipt $LOCK_TX)."
   echo "Escrow #$LOCK_ID locked: $LOCK_TX"; record "$1.lockTx" "$LOCK_TX"
@@ -288,13 +311,13 @@ do_proof() { # label id → PROOF_HASH, PROOF_TX; valid proof from the designate
   confirm "$1: submit the proof signed by the designated signer (submitProof, escrow #$2)?"
   [[ $DRY -eq 1 ]] && { PROOF_TX="(dry run)"; return 0; }
   local sig r
-  sig=$(sign_digest "$2" "$PROOF_HASH" "$DEPLOYER_PRIVATE_KEY")
+  sig=$(sign_digest "$2" "$PROOF_HASH" "$SIGNER_KEY")
   local k
   for k in $(seq 1 20); do
-    cast call "$VERIFIER" "submitProof(uint256,bytes32,bytes)" "$2" "$PROOF_HASH" "$sig" --from "$DEPLOYER" --rpc-url "$SEPOLIA_RPC_URL" >/dev/null 2>&1 && break
+    cast call "$VERIFIER" "submitProof(uint256,bytes32,bytes)" "$2" "$PROOF_HASH" "$sig" --from "$SIGNER_ADDR" --rpc-url "$SEPOLIA_RPC_URL" >/dev/null 2>&1 && break
     echo "The node does not yet see escrow #$2 ready for the proof, retrying in 5 s ($k/20)…"; sleep 5
   done
-  r=$(csend "$VERIFIER" "submitProof(uint256,bytes32,bytes)" "$2" "$PROOF_HASH" "$sig" --rpc-url "$SEPOLIA_RPC_URL" "${SIGN[@]}")
+  r=$(csend "$VERIFIER" "submitProof(uint256,bytes32,bytes)" "$2" "$PROOF_HASH" "$sig" --rpc-url "$SEPOLIA_RPC_URL" "${SIGN_PROOF[@]}")
   PROOF_TX=$(echo "$r" | txh); echo "submitProof: $PROOF_TX"; record "$1.submitProofTx" "$PROOF_TX"
   echo "Waiting for the release by the reactive loop (Lasna → Sepolia callback)…"
   wait_state "$2" "$ST_RELEASED" "$WAIT_RELEASE_S" "RELEASED"
@@ -455,6 +478,18 @@ play_E6() {
   do_proof E6 "$id"
   save_run E6 "[$id]" "{\"escrowId\":$id,\"lockTx\":\"$lock\",\"rejected\":{\"step\":\"E6.forged\",\"reason\":\"InvalidSignature\",\"tx\":\"$forged\"},\"proofHash\":\"${PROOF_HASH:-}\",\"submitProofTx\":\"$PROOF_TX\"}"
 }
+# One wallet per role: the record names every wallet of the run (public addresses), so the audit lists them.
+with_wallets() {
+  [[ $ROLE_MODE -eq 1 ]] || { echo "$1"; return 0; }
+  node -e '
+    const [run, home, approver, pool, exc, heat, heatNew] = process.argv.slice(1);
+    const r = JSON.parse(run);
+    r.wallets = { homeowner: home, approver, trades: [pool, exc, heat, heatNew],
+      roles: { "Homeowner": home, "Who approves": approver, "Pool builder": pool, "Excavation crew": exc,
+        "Heating installer": heat, "New heating installer": heatNew },
+      source: "Sepolia: one test wallet per role, all controlled by us. The Homeowner sends every lock; Who approves is the designated signer of every stage and sends its proofs; each trade receives on its own address." };
+    console.log(JSON.stringify(r));' "$1" "$DEPLOYER" "$SIGNER_ADDR" "$TRADE_POOL" "$TRADE_EXCAVATION" "$TRADE_HEATING" "$TRADE_HEATING_NEW"
+}
 play_P1() {
   begin "P1 · pool project: five stages locked at once, four approved, the heating refunded by the CRON"
   # Shares of POOL_BUDGET (the rest of the integer division goes to the deposit).
@@ -496,6 +531,7 @@ play_P1() {
     "$(IFS='|'; echo "${ids[*]}")" "$(IFS='|'; echo "${locks[*]}")" "$(IFS='|'; echo "${proofs[*]}")" \
     "$(IFS='|'; echo "${hashes[*]}")" "$dep|$exc|$shell|$heat|$hand" \
     "$TRADE_POOL|$TRADE_EXCAVATION|$TRADE_POOL|$TRADE_HEATING|$TRADE_POOL" "$refundBy")
+  run=$(with_wallets "$run")
   save_run P1 "[$(IFS=,; echo "${ids[*]}")]" "$run"
 }
 
@@ -552,6 +588,7 @@ play_P1R() {
     "$(IFS='|'; echo "${hashes[*]}")" "$dep|$exc|$shell|$heat|$hand" \
     "$TRADE_POOL|$TRADE_EXCAVATION|$TRADE_POOL|$TRADE_HEATING|$TRADE_POOL" \
     "$refundBy|$newId|$newLock|$newProof|$newHash|$TRADE_HEATING_NEW")
+  run=$(with_wallets "$run")
   save_record P1R "$run"
 }
 

@@ -1,16 +1,16 @@
-import { memo } from 'react';
+import { memo, useEffect, useState } from 'react';
 import FaucetList from './FaucetList.jsx';
 import Icon from './Icon.jsx';
-import NotifyToggle from './NotifyToggle.jsx';
 import StateBadge from './StateBadge.jsx';
 import WalletChooser from './WalletChooser.jsx';
 import { t } from '../copy/en.js';
 import { STATE } from '../logic/escrow-states.js';
 import { shortHex, txUrl } from '../logic/explorers.js';
 import {
-  formatClock, formatLeft, formatUnits, formatUtc, RACE_MARGIN_S, racePhase, STALL_AFTER_S, USDC_DECIMALS,
+  formatClock, formatLeft, formatUnits, formatUtc, RACE_MARGIN_S, racePhase, STALL_AFTER_S, USDC_DECIMALS, waitClock,
 } from '../logic/wallet.js';
-import { durationLabel } from '../logic/wallet-scripts.js';
+import { durationLabel, WAIT_ACTIONS } from '../logic/wallet-scripts.js';
+import { overTypical, stopwatch, typicalLabel, typicalRange } from '../logic/wallet-timing.js';
 
 const MARK_ICON = Object.freeze({ done: 'check', current: 'pending', next: 'dot' });
 const PRIMARY_KEY = Object.freeze({
@@ -68,7 +68,53 @@ function ForgedResult({ forged, late = false }) {
  * loop is late, browser notification opt-in) and the explorer links of their transactions.
  * `w` is the result of hooks/useWalletRun.js.
  */
-function WalletPanel({ scenario, script, w }) {
+/** Seconds since mount, ticking every second (the stopwatch of a step: remounted with key={step}). */
+function useElapsed() {
+  const [start] = useState(() => Date.now());
+  const [now, setNow] = useState(start);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return Math.floor((now - start) / 1000);
+}
+
+/**
+ * Stopwatch of the step in progress, every scenario: time on this step and its typical time (logic/wallet-timing.js);
+ * past the typical time, says why (a slow testnet on a wait, the wallet waiting for the visitor otherwise).
+ */
+function StepClock({ scenarioId, action }) {
+  const elapsed = useElapsed();
+  const range = typicalRange(scenarioId, action);
+  const slow = overTypical(range, elapsed);
+  return (
+    <p className={`wallet-chrono${slow ? ' is-slow' : ''}`} role="timer" aria-live="off">
+      <strong className="wallet-chrono-time">{stopwatch(elapsed)}</strong>
+      <span className="wallet-chrono-label">
+        {t('wallet.chrono', { typical: typicalLabel(range) || '—' })}
+        {slow && <> · {t(WAIT_ACTIONS.includes(action) ? 'wallet.chrono.slowWait' : 'wallet.chrono.slowYou')}</>}
+      </span>
+    </p>
+  );
+}
+
+/** Live wait clock (logic/wallet.js waitClock): its own 1-second tick, so only this line re-renders. */
+function WaitClock({ scenarioId, deadline, submittedAt }) {
+  const [nowS, setNowS] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    const id = setInterval(() => setNowS(Math.floor(Date.now() / 1000)), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const clock = waitClock(scenarioId, { deadline, submittedAt, nowS });
+  return clock ? (
+    <p className="wallet-chrono wallet-clock" role="timer" aria-live="off">
+      <strong className="wallet-chrono-time">{stopwatch(clock.seconds)}</strong>
+      <span className="wallet-chrono-label">{t(clock.key, clock.vars)}</span>
+    </p>
+  ) : null;
+}
+
+function WalletPanel({ scenario, script, w, after = null }) {
   const {
     conn, run, onchain, chainFacts, busy, error, step, checklist, closed, stalled, fallback, lowUsdc, checkAt, ended, reached, nowS,
     followedId, refundBy, raceLost,
@@ -91,10 +137,12 @@ function WalletPanel({ scenario, script, w }) {
           <li key={c.action} className={`is-${c.status}`}>
             <Icon name={MARK_ICON[c.status]} size={12} />
             <span>{t(c.action === 'watch' ? script.watchKey : `wallet.step.${c.action}`)}</span>
+            {c.status !== 'done' && <small className="wallet-typical" title={t('wallet.typical.title')}>{typicalLabel(typicalRange(scenario.id, c.action))}</small>}
             <span className="visually-hidden"> · {t(`steps.mark.${c.status}`)}</span>
           </li>
         ))}
       </ol>
+      {account && !closed && !ended && step && <StepClock key={step} scenarioId={scenario.id} action={step} />}
 
       {!account && (
         <>
@@ -214,6 +262,9 @@ function WalletPanel({ scenario, script, w }) {
               })}
             </p>
           )}
+          {!closed && (step === 'watch' || step === 'hold' || step === 'release' || step === 'expire') && !ended && (
+            <WaitClock scenarioId={scenario.id} deadline={w.followedDeadline ?? run.deadline} submittedAt={run.submittedAt} />
+          )}
           {/* E4: the CRON stalls, then the faucet and the top-up on Lasna. */}
           {!closed && step === 'stall' && w.stallCheckAt && (
             <p className="wallet-note" role="status">{t('wallet.dry.stall', { check: formatClock(w.stallCheckAt), left: formatLeft(w.stallCheckAt, nowS) })}</p>
@@ -277,7 +328,6 @@ function WalletPanel({ scenario, script, w }) {
                 : script.lateStep && run.late ? 'wallet.done.race' : 'wallet.done.refunded')}
             </p>
           )}
-          {!closed && <NotifyToggle />}
         </div>
       )}
 
@@ -291,6 +341,8 @@ function WalletPanel({ scenario, script, w }) {
           ))}
         </ul>
       )}
+      {/* Once the run is over: its audit and JSON (WalletHistory.jsx WalletRunActions), kept for the visit. */}
+      {after}
       {closed && <button type="button" className="ghost" onClick={w.restart}>{t('wallet.restart')}</button>}
     </section>
   );

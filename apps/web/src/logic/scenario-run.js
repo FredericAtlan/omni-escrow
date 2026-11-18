@@ -34,14 +34,38 @@ export const RUN_STATUS = Object.freeze({ IDLE: 'idle', RUNNING: 'running', DONE
  * Graph action of a step (cockpit-reducer.js): the event of a transition, a single --oe-danger pulse for a rejected
  * attempt (no event, the escrow badge stays as it is), the halo moved to a node for a step listed in STEP_HERE (the
  * deadline alert reaches the DAO), nothing for another wait or a skipped callback.
- * @returns {{type:'event', event:object} | {type:'attempt'} | {type:'here', node:string} | null}
+ * @returns {{type:'event', event:object} | {type:'attempt', reason:string|null} | {type:'here', node:string} | null}
  */
+/** Steps whose refund the homeowner calls by hand (S5): Reactive takes no part, the graph says so. */
+export const MANUAL_REFUND_STEPS = Object.freeze(new Set(['S5.refund']));
+
 export function stepAnimation(step, obs) {
   if (!step) return null;
-  if (step.type === STEP_TYPES.REJECTED) return obs ? { type: 'attempt' } : null;
+  if (step.type === STEP_TYPES.REJECTED) return obs ? { type: 'attempt', reason: step.reason ?? null } : null;
   if (STEP_HERE[step.id]) return { type: 'here', node: STEP_HERE[step.id] };
   const event = observationEvent(obs);
+  if (event && MANUAL_REFUND_STEPS.has(step.id)) return { type: 'event', event: { ...event, args: { ...(event.args ?? {}), refundBy: 'homeowner' } } };
   return event ? { type: 'event', event } : null;
+}
+
+/**
+ * Real run event for the graph: the subgraph's event carries no step, so the step-level facts are added here. S5's
+ * refund is the homeowner's own call (MANUAL_REFUND_STEPS): Reactive takes no part.
+ */
+export function annotateLiveEvent(scenario, event) {
+  if (!event || event.name === undefined) return event;
+  const manual = (scenario?.steps ?? []).some((s) => MANUAL_REFUND_STEPS.has(s.id) && s.event === event.name);
+  return manual ? { ...event, args: { ...(event.args ?? {}), refundBy: 'homeowner' } } : event;
+}
+
+/**
+ * Graph action of a step in Real run: a refused attempt emits no event, so the subgraph has nothing for it; once its
+ * row is settled as 'Not indexed' (state unchanged, the reverted transaction is in the audit), ProofVerifier shows it.
+ */
+export function liveStepAnimation(step, obs, rowStatus) {
+  if (step?.type === STEP_TYPES.REJECTED) return rowStatus === COMPARISON.NOT_INDEXED ? { type: 'attempt', reason: step.reason ?? null } : null;
+  const action = stepAnimation(step, obs);
+  return action;
 }
 
 /** Simulate schedule: time (ms after Play) at which each step is revealed. */

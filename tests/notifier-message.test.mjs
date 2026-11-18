@@ -12,13 +12,13 @@ const EXPLORER = 'https://explorer.example.test';
 const OPTS = { decimals: 6, symbol: 'USDC', explorerBaseUrl: EXPLORER };
 const ESCROW = { id: '7', dao: DAO, beneficiary: BENEFICIARY, amount: '50000000000' };
 
-test('FundsReleased: "Grant Funds Released", "50000 USDC", "#7", beneficiary only, explorer cta', () => {
+test('FundsReleased: "Trade Paid", "50000 USDC", "#7", beneficiary only, explorer cta', () => {
   const n = buildNotification(
     { name: 'FundsReleased', args: { escrowId: '7', beneficiary: BENEFICIARY, amount: '50000000000' }, txHash: TX },
     ESCROW,
     OPTS,
   );
-  assert.match(n.title, /Grant Funds Released/);
+  assert.match(n.title, /Trade Paid/);
   assert.match(n.body, /50000 USDC/);
   assert.match(n.body, /#7/);
   assert.deepEqual(n.recipients, [BENEFICIARY.toLowerCase()]);
@@ -51,7 +51,7 @@ test('FallbackClaimed: funds released, beneficiary, fallback path mentioned', ()
     { ...ESCROW, id: '6' },
     OPTS,
   );
-  assert.match(n.title, /Grant Funds Released/);
+  assert.match(n.title, /Trade Paid/);
   assert.match(n.body, /released/);
   assert.match(n.body, /fallback/);
   assert.match(n.body, /#6/);

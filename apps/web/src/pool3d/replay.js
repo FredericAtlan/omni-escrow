@@ -46,6 +46,25 @@ export async function startReplay(ui) {
   } = world;
   const { Vector3 } = THREE;
   const { phone, drawPhone } = createPhone(world, usdc);
+  // Lot 4b (duos.js): the trade's phone beside the homeowner's at the key moments, the same event seen from both sides.
+  const { phone: phone2, drawPhone: drawPhone2 } = createPhone(world, usdc);
+  const duos = await import('./duos.js');
+  const p4Duo = duos.p4DuoData();
+  // P1: a small bubble above the trade while the work waits for its approval (lot 4b).
+  const waitBubble = world.label('⏳ Waiting for approval · money locked', '#1e3a5f');
+  waitBubble.scale.set(3.2, .8, 1); waitBubble.visible = false; scene.add(waitBubble);
+  let bubbleOn = null;
+  const bubble = (p) => { bubbleOn = p; waitBubble.visible = Boolean(p); };
+  // End of the animation (part 6 bis): what happened, the homeowner's summary, then the cockpit to check it.
+  const endBox = document.getElementById('endcard');
+  function endCard(id) {
+    if (!endBox) return;
+    if (!id) { endBox.hidden = true; return; }
+    endBox.innerHTML = duos.endCardHtml(id, { run: RUN, p4: p4Duo });
+    endBox.hidden = false;
+    endBox.querySelector('[data-end-close]').onclick = () => { endBox.hidden = true; };
+    endBox.querySelector('[data-end-replay]').onclick = () => { endBox.hidden = true; if (scenarioId === 'P4') { streams.restart(); streams.play(); play.textContent = P4_PAUSE; } else replay(); };
+  }
   const [{ createBlueprint }, { createSceneChrome }, { createStreams3D, contractStatus }, { createFx }, { createQualityGovernor }, { groupsForStep, elementInfo, PLAN_ELEMENTS }, { SIMULATED, P4_SOURCE }] = await Promise.all([
     import('./blueprint.js'), import('./opening.js'), import('./streams-3d.js'), import('./fx.js'), import('./quality.js'), import('./plan-groups.js'), import('./scenarios-3d.js'),
   ]);
@@ -90,6 +109,7 @@ export async function startReplay(ui) {
    * (back from the plan view, same scenario) the scene goes on from where it was left, camera included.
    */
   function enter(id, { resume = false } = {}) {
+    endCard(null); bubble(null);
     held = false;
     if (resume && id === scenarioId) {
       document.body.dataset.scenario = id;
@@ -119,6 +139,9 @@ export async function startReplay(ui) {
       chrome.setPlan(groupsForStep('P1', 'Deposit'), 'Deposit');
       replay();
     }
+    // The page shows the loading screen again before entering (main.js enterScene). When the scene already drew its
+    // first frame (planning in 3D first, then Replay), no new first frame will hide it: hide it here.
+    if (!firstFrame) fx.hideLoading();
   }
   /** Leaves the scene (back to the plan view or to the entry). */
   function leave({ hold = false } = {}) {
@@ -175,15 +198,19 @@ export async function startReplay(ui) {
         if (hit.object.isSprite) continue; // labels float above, they never hide a phone
         let o = hit.object;
         while (o.parent && o.parent !== scene && o.parent !== site.root && !o.parent.userData?.container && o.parent.type !== 'Scene') o = o.parent;
-        if (o === p.g || o === phone || o === site.root || o.userData?.container || !o.visible) continue;
+        if (o === p.g || o === phone || o === phone2 || o === site.root || o.userData?.container || !o.visible) continue;
         if (o.isMesh && o.geometry?.type === 'PlaneGeometry' && hit.point.y < .2) continue;
         found.add(o);
       }
     }
     return [...found].filter((o) => !o.userData?.ground && o !== scene);
   }
+  // d.pair (a duo, duos.js): the other side of the moment, { kind, d } or a 'card' screen, drawn on the second phone
+  // at the right of the first one; the camera steps back to frame both.
   async function phoneMoment(p, kind, d, hold = 1100, after = null) {
     drawPhone(kind, d);
+    const pair = d.pair ? (d.pair.kind ? d.pair : { kind: 'card', d: d.pair }) : null;
+    if (pair) drawPhone2(pair.kind, pair.d);
     // Framing: the person and the phone held up beside them. Near the house the camera comes from the garden side,
     // so no vehicle or smoke sits between the camera and the homeowner.
     const o = p.g.position.clone();
@@ -191,34 +218,39 @@ export async function startReplay(ui) {
     const side = V(dir.z, 0, -dir.x);
     const at = o.clone().add(V(0, 1.5, 0)).addScaledVector(dir, .5).addScaledVector(side, .5);
     const look = o.clone().add(V(0, 1.45, 0)).addScaledVector(side, .3);
+    if (pair) { at.addScaledVector(side, -.45); phone2.position.copy(at).addScaledVector(side, .9); look.copy(at).addScaledVector(side, .45).setY(at.y - .05); }
     phone.position.copy(at); phone.scale.setScalar(.001); phone.visible = true;
+    phone2.scale.setScalar(.001); phone2.visible = Boolean(pair);
     const was = p.mode; p.mode = 'phone'; face(p, o.x + dir.x + side.x * .5, o.z + dir.z + side.z * .5);
-    const camAt = look.clone().addScaledVector(dir, 2.7).add(V(0, .3, 0));
+    const camAt = look.clone().addScaledVector(dir, pair ? 3.5 : 2.7).add(V(0, pair ? .2 : .3, 0));
     // Nothing between the camera and the phone: a lamp post, a tree or a sign in the line of sight is hidden for the moment.
     const hidden = occluders(camAt, at, p);
+    if (pair) hidden.push(...occluders(camAt, phone2.position, p).filter((o) => !hidden.includes(o)));
     hidden.forEach((o) => { o.visible = false; });
-    await Promise.all([shot(camAt, look, 800, false), tween(450, k => phone.scale.setScalar(Math.max(.001, back(k) * .7)))]);
-    window.__phone = `${kind}:${d.id || d.ref || 'new'}`; (window.__phoneLog ??= []).push(window.__phone); await wait(hold); window.__phone = '';
+    await Promise.all([shot(camAt, look, 800, false), tween(450, k => { phone.scale.setScalar(Math.max(.001, back(k) * .7)); if (pair) phone2.scale.setScalar(Math.max(.001, back(k) * .7)); })]);
+    window.__phone = `${kind}:${d.id || d.ref || 'new'}${pair ? `+${pair.kind === 'card' ? pair.d.side : pair.kind}` : ''}`; (window.__phoneLog ??= []).push(window.__phone); await wait(hold); window.__phone = '';
     if (after) { drawPhone(kind, d, true); await wait(350); drawPhone(after, d); await wait(900); }
-    await tween(250, k => phone.scale.setScalar(Math.max(.001, .7 * (1 - k)))); phone.visible = false; p.mode = was === 'phone' ? 'idle' : was;
+    await tween(250, k => { phone.scale.setScalar(Math.max(.001, .7 * (1 - k))); phone2.scale.setScalar(Math.max(.001, .7 * (1 - k))); }); phone.visible = false; phone2.visible = false; p.mode = was === 'phone' ? 'idle' : was;
     hidden.forEach((o) => { o.visible = true; });
     await shot(bestView.pos, bestView.target, 700, false);
   }
   async function approveAndPay(s, who) {
+    bubble(null);
     narr.textContent = `The homeowner approves “${s.stage}” on their phone: one tap.`;
     await phoneMoment(site.owner, 'approve', s, 1000, 'approved');
     narr.textContent = `Reactive sees the approval on Lasna and pays ${usdc(s.amount)} to the ${s.trade.toLowerCase()} on Sepolia.`;
     await pay(site, s.amount, who.g.position.clone().setY(1.2));
     wallets[s.trade] = (wallets[s.trade] || 0) + s.amount;
-    narr.textContent = `The ${s.trade.toLowerCase()}'s wallet is credited: +${usdc(s.amount)} test USDC.`;
-    await phoneMoment(who, 'received', { ...s, who: s.trade, balance: wallets[s.trade] }, 1300);
+    narr.textContent = `The ${s.trade.toLowerCase()}'s wallet is credited: +${usdc(s.amount)} test USDC. The homeowner did nothing else.`;
+    const duo = duos.p1PaidDuo(s, wallets[s.trade]);
+    await phoneMoment(site.owner, 'card', { ...duo.home, id: s.id, pair: duo.trade }, 1500);
   }
   // The refunded stage is locked again for a new heating installer, who installs the equipment.
   async function relock(S, s) {
     S.owner.mode = S.builder.mode = 'idle';
     narr.textContent = `The homeowner hires a new heating installer and locks the ${usdc(s.amount)} again from their phone: escrow #${s.id}.`;
     await shot(V(-4, 6, 4), V(-9.5, 1, -4.6));
-    await phoneMoment(S.owner, 'lock', s, 1000, 'locked');
+    await phoneMoment(S.owner, 'lock', { ...s, pair: duos.p1RelockDuo(s).trade }, 1000, 'locked');
     const from = S.owner.g.position.clone().setY(1.3);
     const n = Math.max(1, Math.round(s.amount / ingotUnit));
     await Promise.all(Array.from({ length: n }, (_, i) => i).map(i => { const o = mesh(ingotGeo, mat.gold, S.root, from.x, from.y, from.z); o.rotation.y = Math.PI / 2; S.ingots.push(o);
@@ -394,15 +426,39 @@ export async function startReplay(ui) {
   // P4 phone moments, zoomed like P1's: a task step done → the homeowner approves, then the trade sees the payment; the
   // stream Reactive paused → the homeowner is alerted and stops it; a stream settled → the trade sees what flowed. The
   // simulation waits during each moment (one at a time, in order).
-  const p4Phones = { prev: null, queue: [], busy: false, wallets: {} };
+  const p4Phones = { prev: null, queue: [], busy: false, wallets: {}, opened: new Set(), bought: false };
+  // Lot 4b: the stream of the record behind a simulated step (the second landscaper's is the re-locked one).
+  const recordStream = (step) => p4Duo?.streams.find((x) => x.step === step.n && x.relocked === Boolean(step.replacedBy)) ?? null;
   const contractOf = (step, replacement = false) => ui.p4Contracts?.contracts?.find((c) => c.step === step.n && (c.mode === 'task' || Boolean(c.relocked) === replacement)) ?? null;
   async function p4PhoneMoment(ev) {
     const { step } = ev;
+    // Duos (duos.js): the first direct purchase, a continuous payment that opens, the warranty released by Reactive.
+    if (ev.kind === 'purchase') {
+      if (!p4Duo?.purchase) return;
+      const duo = duos.p4PurchaseDuo(p4Duo.purchase);
+      narr.textContent = `The homeowner buys the ${p4Duo.purchase.label.toLowerCase()} directly: the supplier is paid on delivery, from the vault.`;
+      await phoneMoment(site.owner, 'card', { ...duo.home, ref: 'purchase', pair: duo.trade }, 1500);
+      return;
+    }
+    if (ev.kind === 'open' || ev.kind === 'retention') {
+      const rs = recordStream(step);
+      if (!rs) return;
+      const open = ev.kind === 'open';
+      const duo = open ? duos.p4StreamDuo(rs, step.title) : duos.p4RetentionDuo(rs, step.title);
+      narr.textContent = open
+        ? `A continuous payment opens for the ${rs.label.toLowerCase()}: ${duo.trade.big} test USDC reserved for them at most, paid by the day while they check in.`
+        : `Warranty over: Reactive releases the ${rs.retentionBps / 100} % held back to the ${rs.label.toLowerCase()} (+${duos.duoAmount(rs.retentionReleased)} test USDC).`;
+      await phoneMoment(site.owner, 'card', { ...duo.home, ref: `${open ? 'stream' : 'warranty'} ${rs.id}`, pair: duo.trade }, 1500);
+      return;
+    }
     if (ev.kind === 'pause') {
       const c = contractOf(step);
       if (!c) return;
-      const kept = Number(step.paid ?? c.paid);
-      await phoneMoment(site.owner, 'paused', { ref: c.ref, stage: step.title, trade: step.artisan, amount: kept, back: Number(c.amount) - kept }, 1300, 'stopped');
+      // What the trade keeps: the recorded run's figure (both phones show the same), the simulation's otherwise.
+      const rs = recordStream(step);
+      const kept = Number(rs?.paid ?? step.paid ?? c.paid);
+      const pair = rs ? duos.p4PausedTrade(rs, step.title) : null;
+      await phoneMoment(site.owner, 'paused', { ref: c.ref, stage: step.title, trade: step.artisan, amount: kept, back: Number(c.amount) - kept, amountText: duos.duoAmount(kept), backText: duos.duoAmount(Number(c.amount) - kept), pair }, 1300, 'stopped');
       return;
     }
     const replaced = Boolean(step.replacedBy);
@@ -416,6 +472,9 @@ export async function startReplay(ui) {
     p4Phones.wallets[who] = (p4Phones.wallets[who] ?? 0) + amount;
     await phoneMoment(p, 'received', { ref: c.ref, stage: step.title, who, amount, balance: p4Phones.wallets[who],
       note: c.mode === 'task' ? undefined : 'Paid by the second while the work went on. Settled by Reactive.' }, 1100);
+    // A stream with a retention: the warranty is over, Reactive releases what it held back (record: retentionReleased).
+    const rs = c.mode === 'stream' ? recordStream(step) : null;
+    if (rs && BigInt(rs.retentionReleased) > 0n) await p4PhoneMoment({ kind: 'retention', step });
   }
   async function runP4Phones() {
     if (p4Phones.busy) return;
@@ -433,11 +492,14 @@ export async function startReplay(ui) {
     const st = streams.state();
     const prev = p4Phones.prev;
     if (!st) return;
-    if (!prev || st.t < prev.t) { p4Phones.prev = st; if (prev) { p4Phones.queue.length = 0; p4Phones.wallets = {}; } return; }
+    if (!prev || st.t < prev.t) { p4Phones.prev = st; if (prev) { p4Phones.queue.length = 0; p4Phones.wallets = {}; p4Phones.opened.clear(); p4Phones.bought = false; endCard(null); } return; }
+    if (!p4Phones.bought && st.deliveries?.[0]?.delivered && !prev.deliveries?.[0]?.delivered) { p4Phones.bought = true; p4Phones.queue.push({ kind: 'purchase' }); }
     st.steps.forEach((cur, i) => {
       const was = prev.steps[i];
       if (!was) return;
       if (!was.paused && cur.paused) p4Phones.queue.push({ kind: 'pause', step: cur });
+      const key = [cur.n, cur.trade].join(':');
+      if (cur.mode === 'by-the-day' && cur.state === 'flowing' && !p4Phones.opened.has(key)) { p4Phones.opened.add(key); p4Phones.queue.push({ kind: 'open', step: cur }); }
       if (was.state !== 'done' && cur.state === 'done') p4Phones.queue.push({ kind: 'done', step: cur });
     });
     p4Phones.prev = st;
@@ -453,6 +515,7 @@ export async function startReplay(ui) {
     confetti();
     poolParty(S);
     sunset();
+    endCard('P4');
   }
   // The party ends the day: the sun goes down slowly over the garden (sky, fog and light blend to the sunset).
   let duskId = 0;
@@ -510,16 +573,21 @@ export async function startReplay(ui) {
   window.__progress = 'ready';
   async function replay() {
     if (busy) return; busy = true; play.disabled = true; ui.change.disabled = true; panel.style.display = 'none';
-    for (const k in wallets) delete wallets[k]; phone.visible = false;
+    for (const k in wallets) delete wallets[k]; phone.visible = false; phone2.visible = false; endCard(null);
     buildSite(); remaining = budget; left.textContent = usdc(budget); posts.forEach(p => setLamp(p, 0x9aa3a8)); posts.forEach(p => p.lamp.material.emissiveIntensity = 0);
     chips.forEach(c => c.className = '');
     narr.textContent = `The homeowner locks ${usdc(budget)} test USDC once: five escrows, ${lockedRange}, one per stage.`;
     await shot(HOME.pos, HOME.target, 900); await wait(1400);
+    // 1 · Lock, seen from both sides: the homeowner's budget locked, the first trade's money reserved before the work.
+    const lockDuo = duos.p1LockDuo(RUN, budget);
+    narr.textContent = `Locked before any work: the ${lockDuo.trade.who.toLowerCase()} sees ${lockDuo.trade.big} test USDC reserved for them. Nobody can take it back.`;
+    await phoneMoment(site.owner, 'card', { ...lockDuo.home, id: 'lock', pair: lockDuo.trade }, 1800);
     for (const [i, s] of RUN.entries()) {
       window.__progress = s.stage; p1Index = i; chips.forEach((c, j) => c.classList.toggle('active', i === j)); lightP1(i);
+      const who = { 'Pool builder': site.builder, 'Excavation crew': site.crew, 'New heating installer': site.installer2, 'Heating installer': site.installer }[s.trade] ?? site.builder;
+      if (s.outcome === 'RELEASED') bubble(who);
       if (s.replaces) await relock(site, s); else if (STAGES[s.stage]) await STAGES[s.stage](site, s);
       if (s.outcome === 'RELEASED') {
-        const who = { 'Pool builder': site.builder, 'Excavation crew': site.crew, 'New heating installer': site.installer2, 'Heating installer': site.installer }[s.trade] ?? site.builder;
         await approveAndPay(s, who);
         setLamp(posts[i], 0x2e9e6b); chips[i].classList.add('paid');
       } else if (s.outcome === 'REFUNDED') {
@@ -528,7 +596,7 @@ export async function startReplay(ui) {
         await tween(500, k => site.clock.scale.setScalar(Math.max(.001, 1 - k))); site.ghost.visible = false; site.installer.g.visible = false;
         wallets.Homeowner = (wallets.Homeowner || 0) + s.amount;
         narr.textContent = `The homeowner's wallet gets ${usdc(s.amount)} back. No reminder, no action.`;
-        await phoneMoment(site.owner, 'refund', { ...s, who: 'Homeowner', balance: wallets.Homeowner }, 1300);
+        await phoneMoment(site.owner, 'refund', { ...s, who: 'Homeowner', balance: wallets.Homeowner, pair: duos.p1RefundDuo(s, wallets.Homeowner).trade }, 1500);
       }
       await wait(700);
     }
@@ -536,6 +604,7 @@ export async function startReplay(ui) {
     narr.textContent = `Our real testnet run: five trades paid on approval, the missed heating refunded by the cron and handed to a new installer. Six escrows, ${allRange}.`;
     await shot(V(12, 10, 14), V(-1, 0, -2), 1600);
     blueprint.setLit([], RUN.flatMap((s) => groupsForStep('P1', s.replaces ? 'Heating · new installer' : s.stage)));
+    bubble(null); endCard('P1');
     window.__progress = 'done'; busy = false; play.disabled = false; ui.change.disabled = false;
   }
   play.onclick = () => {
@@ -664,7 +733,7 @@ export async function startReplay(ui) {
       watchP4Phones();
       const finished = Boolean(streams.state()?.finished);
       if (finished && !p4Celebrated) { p4Celebrated = true; celebrateP4(); }
-      else if (!finished && p4Celebrated) { p4Celebrated = false; site.owner.mode = 'idle'; fx.sound.stopParty(); daylight(); }
+      else if (!finished && p4Celebrated) { p4Celebrated = false; endCard(null); site.owner.mode = 'idle'; fx.sound.stopParty(); daylight(); }
     }
     if (!held) for (let i = tweens.length - 1; i >= 0; i--) if (tweens[i](dt)) tweens.splice(i, 1);
     if (site.ball) { site.ball.position.y = -0.08 + Math.sin(t * 1.7) * .04; site.ball.rotation.y += dt * .4; }
@@ -709,6 +778,8 @@ export async function startReplay(ui) {
     if (site.mixerOn) site.drum.rotation.y += dt * 4;
     if (site.fanOn) site.fan.rotation.z += dt * 14;
     if (phone.visible) phone.lookAt(camera.position);
+    if (phone2.visible) phone2.lookAt(camera.position);
+    if (bubbleOn) { if (bubbleOn.g.visible) waitBubble.position.set(bubbleOn.g.position.x, 2.7, bubbleOn.g.position.z); waitBubble.visible = bubbleOn.g.visible && !phone.visible; }
     if (site.props.scale.x > .5) { const y = -.16 + Math.sin(t * 1.6) * .02; site.float.position.y = y; site.float.stripes.forEach(s => s.position.y = y); site.float.rotation.z = t * .1; }
     puffClock += dt;
     if (puffClock > .16) { puffClock = 0;

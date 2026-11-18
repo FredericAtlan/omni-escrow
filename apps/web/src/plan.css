@@ -65,6 +65,7 @@
   .home-anim { grid-template-columns: 64px minmax(0, 1fr); gap: var(--oe-space-3); padding: var(--oe-space-3); }
 }
 .home-anim-step.is-back .home-anim-trade { color: var(--oe-state-refunded); }
+.home-anim-relock { grid-column: 2 / -1; min-width: 0; overflow-wrap: anywhere; font-size: var(--oe-fs-sm); font-weight: 600; color: var(--oe-state-released); }
 .home-anim-coin {
   width: 12px;
   height: 12px;
@@ -119,6 +120,12 @@
 /* ---------- Plan screen ---------- */
 .plan-screen { max-width: 1280px; margin: 0 auto; padding: var(--oe-space-4) var(--oe-space-5) var(--oe-space-6); display: grid; gap: var(--oe-space-4); }
 .plan-head { display: flex; flex-wrap: wrap; gap: var(--oe-space-4); align-items: center; justify-content: space-between; }
+/* Story · Proof · Try (ProjectTrio.jsx): the three doors of a project screen, always in the same place. */
+.plan-trio { display: flex; flex-wrap: wrap; gap: var(--oe-space-2); flex: 1 1 100%; }
+.plan-trio-link { display: inline-flex; align-items: center; gap: 6px; min-height: var(--oe-target); padding: 0 var(--oe-space-3); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-md); background: var(--oe-surface); color: var(--oe-text); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.plan-trio-link.is-proof { border-color: var(--oe-accent); }
+.plan-trio-link:hover, .plan-trio-link:focus-visible { border-color: var(--oe-accent); transform: translateY(-1px); }
+@media (max-width: 600px) { .plan-trio-link { flex: 1 1 100%; justify-content: center; } }
 .plan-lead { margin: 0; color: var(--oe-text-muted); max-width: 70ch; line-height: 1.5; }
 .plan-body { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: var(--oe-space-4); align-items: start; }
 .plan-main { display: grid; gap: var(--oe-space-4); min-width: 0; }
@@ -294,6 +301,11 @@
 .plan-level-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--oe-space-1); }
 .plan-level-row { padding: var(--oe-space-1) 0; border-top: 1px solid var(--oe-border); font-size: var(--oe-fs-md); color: var(--oe-text); }
 .plan-level-row a { color: var(--oe-accent); overflow-wrap: anywhere; }
+/* Transactions list: the step being replayed is tinted, the transaction of the moment is outlined and bold. */
+.plan-level-list.is-proofs { max-height: 22rem; overflow-y: auto; position: relative; }
+.plan-level-row.is-now-step { background: var(--oe-surface-2); }
+.plan-level-row.is-now { background: var(--oe-surface-2); box-shadow: inset 3px 0 0 var(--oe-accent); font-weight: 600; }
+.plan-level-row.is-proof { padding-left: var(--oe-space-1); padding-right: var(--oe-space-1); }
 .plan-level-match { color: var(--oe-text-muted); }
 .plan-level-row.is-match .plan-level-match { color: var(--oe-state-released); }
 .plan-level-row.is-mismatch .plan-level-match { color: var(--oe-danger); }
@@ -420,4 +432,89 @@
 @media (prefers-reduced-motion: reduce) {
   .home-anim-coin { animation: none; }
   .plan-vault-fill, .plan-summary { transition: none; }
+}
+
+/* Three-column screen (audit of 18 Nov, part 7 ter): homeowner · rule applied by Reactive · one trade at a time. */
+.plan-body.plan-trust { grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 3fr); gap: var(--oe-space-3); }
+.trust-col { display: grid; gap: var(--oe-space-2); align-content: start; min-width: 0; padding: var(--oe-space-3); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: var(--oe-surface); }
+.trust-col.is-rule { background: transparent; }
+.trust-title { margin: 0; font-size: var(--oe-fs-md); letter-spacing: .06em; text-transform: uppercase; }
+.trust-sub, .trust-note { margin: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-sm, 13px); }
+.trust-protect { margin: 0; font-size: var(--oe-fs-sm, 13px); color: var(--oe-state-released); }
+.trust-facts { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--oe-space-2); margin: 0; font-size: var(--oe-fs-md); }
+.trust-facts dt { color: var(--oe-text-muted); }
+.trust-facts dd { margin: 0; text-align: right; font-weight: 600; }
+.trust-wallets { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: var(--oe-fs-sm, 13px); }
+.trust-wallets li { display: flex; justify-content: space-between; gap: var(--oe-space-2); }
+.trust-check { color: var(--oe-accent); font-size: var(--oe-fs-sm, 13px); }
+.trust-col.is-home .budget-vault, .trust-col.is-home > :is(section, div):first-of-type { max-width: 100%; }
+.trust-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.trust-pill { min-height: 32px; padding: 4px 10px; border: 1px solid var(--oe-border); border-radius: 999px; background: transparent; color: var(--oe-text); font-size: var(--oe-fs-sm, 13px); cursor: pointer; }
+.trust-pill.is-paid { border-color: var(--oe-state-released); }
+.trust-pill.is-back { border-color: var(--oe-state-refunded); }
+.trust-pill.is-locked { border-color: var(--oe-state-locked); }
+.trust-pill.is-on { background: var(--oe-surface-2); box-shadow: inset 0 -3px 0 var(--oe-accent); font-weight: 600; }
+.trust-trade { display: grid; gap: var(--oe-space-2); }
+.trust-trade h3 { margin: 0; font-size: var(--oe-fs-lg); }
+.trust-entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.trust-entry { display: grid; grid-template-columns: 1.5em minmax(0, 1fr) auto; gap: 2px var(--oe-space-2); padding: 4px 0; border-top: 1px solid var(--oe-border); font-size: var(--oe-fs-sm, 13px); }
+.trust-entry-n { font-family: var(--oe-font-mono); color: var(--oe-text-muted); }
+.trust-entry-state { grid-column: 2 / -1; color: var(--oe-text-muted); }
+.trust-entry.is-paid .trust-entry-state { color: var(--oe-state-released); }
+.trust-entry.is-back .trust-entry-state { color: var(--oe-state-refunded); }
+.trust-entry.is-locked .trust-entry-state, .trust-entry.is-streaming .trust-entry-state { color: var(--oe-state-locked); }
+.trust-entry.is-paused .trust-entry-state, .trust-entry.is-stopped .trust-entry-state { color: var(--oe-state-refunded); }
+.trust-entry-detail { grid-column: 2 / -1; color: var(--oe-text-muted); }
+.trust-pill.is-streaming { border-color: var(--oe-state-locked); }
+.trust-pill.is-paused, .trust-pill.is-stopped { border-color: var(--oe-state-refunded); }
+.trust-buys { margin: 0; padding: var(--oe-space-2) var(--oe-space-3); border: 1px dashed var(--oe-border); border-radius: var(--oe-radius-lg); font-size: var(--oe-fs-sm); color: var(--oe-text-muted); }
+.plan-card-rule.is-streamSettled, .plan-card-rule.is-streamSettledRetention { color: var(--oe-state-released); }
+.plan-card-rule.is-paused, .plan-card-rule.is-stopped { color: var(--oe-state-refunded); }
+/* Story band: replay cursor + sentence of the moment, sticky above the three columns it drives. */
+.trust-band { position: sticky; top: 0; z-index: 3; display: grid; gap: 4px; padding: var(--oe-space-2) 0; background: var(--oe-bg); border-bottom: 1px solid var(--oe-border); }
+.trust-band .replay-controls { padding: 0; flex-wrap: wrap; }
+.trust-story { margin: 0; font-size: var(--oe-fs-lg); font-weight: 600; line-height: 1.35; }
+/* The two sides stay in view while the rule scrolls. */
+.plan-trust > .is-home, .plan-trust > .is-trade { position: sticky; top: var(--trust-band-h, 120px); }
+.trust-col.is-home .plan-vault { position: static; padding: var(--oe-space-2); gap: 4px; }
+.trust-col.is-home .plan-vault-title { font-size: var(--oe-fs-md); }
+.trust-col.is-home .plan-vault-box { height: 48px; }
+.plan-trust .stream-deposit { margin: 0; font-size: var(--oe-fs-sm); color: var(--oe-text-muted); }
+/* Middle column: the step cards become the compact bubbles of the rule, one under the other. */
+.plan-trust .plan-cards { grid-template-columns: minmax(0, 1fr); gap: var(--oe-space-2); }
+.plan-trust .plan-card { grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--oe-space-2); padding: var(--oe-space-2) var(--oe-space-3); border-top-width: 1px; border-left: 3px solid var(--oe-tone); }
+.plan-trust .plan-card > * { grid-column: 1 / -1; }
+.plan-trust .plan-card > .plan-card-head { grid-column: 1; }
+.plan-trust .plan-card > .plan-card-trade { grid-column: 1; }
+.plan-trust .plan-card > .plan-card-facts { grid-column: 2; grid-row: 1 / span 2; font-size: var(--oe-fs-sm); }
+.plan-trust .plan-card-title { font-size: var(--oe-fs-md); }
+.plan-trust .plan-card > .plan-card-proof { grid-column: 2; grid-row: 3 / span 2; justify-self: end; align-self: end; min-height: 32px; }
+.plan-trust .plan-card > :is(.plan-card-badge, .plan-card-rule, .plan-card-note) { grid-column: 1; }
+/* 'proof ↗' (Real run): the cockpit's audit opened on this step, above the card's own Proof list. */
+.plan-card-audit { display: inline-flex; align-items: center; min-height: 32px; font-size: var(--oe-fs-sm); font-weight: 600; color: var(--oe-accent); }
+.plan-trust .plan-card > .plan-card-audit { grid-column: 2; grid-row: 3; justify-self: end; }
+.plan-trust .plan-card:has(> .plan-card-audit) > .plan-card-proof { grid-row: 4 / span 2; }
+.plan-card-rule { margin: 0; font-size: var(--oe-fs-sm, 13px); color: var(--oe-text-muted); }
+.plan-card-rule.is-paid, .plan-card-rule.is-refundedThenPaid { color: var(--oe-state-released); }
+.plan-card-rule.is-refunded, .plan-card-rule.is-late { color: var(--oe-state-refunded); }
+.plan-card.is-trade { background: var(--oe-surface-2); }
+.plan-trust .plan-card { scroll-margin-top: var(--trust-band-h, 120px); scroll-margin-bottom: var(--oe-space-3); }
+.plan-card.is-now { background: var(--oe-surface-2); box-shadow: inset 0 0 0 2px var(--oe-accent); }
+/* Details of the rule, full width under the columns. */
+.plan-details { display: grid; gap: var(--oe-space-3); margin-top: var(--oe-space-4); }
+.trust-tabs { display: none; }
+@media (max-width: 1100px) {
+  .plan-body.plan-trust { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .plan-trust .trust-col.is-rule { grid-column: 1 / -1; grid-row: 1; }
+  .plan-trust > .is-home, .plan-trust > .is-trade { position: static; }
+}
+/* Phone: three tabs Homeowner · Rule · Trade, opened on the rule; one column shown at a time. */
+@media (max-width: 760px) {
+  .trust-tabs { display: flex; gap: 4px; }
+  .trust-story { font-size: var(--oe-fs-md); }
+  .trust-tab { flex: 1; min-height: 40px; }
+  .trust-tab.is-on { box-shadow: inset 0 -3px 0 var(--oe-accent); font-weight: 600; }
+  .plan-body.plan-trust { grid-template-columns: minmax(0, 1fr); }
+  .plan-trust .trust-col.is-rule { grid-column: auto; grid-row: auto; padding: var(--oe-space-1) 0; border: 0; }
+  .plan-trust[data-pane="home"] > :not(.is-home), .plan-trust[data-pane="rule"] > :not(.is-rule), .plan-trust[data-pane="trade"] > :not(.is-trade) { display: none; }
 }

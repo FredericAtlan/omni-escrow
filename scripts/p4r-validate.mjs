@@ -143,6 +143,35 @@ export function validateP4R(record) {
     if (!nonEmpty(e?.tx)) errors.push(`streams[${i}].events[${j}]: transaction missing`);
   }));
 
+  // Warranty retention (lot R): a retention held on a stream must be released in full by its Reactive callback.
+  streams.forEach((s, i) => {
+    const held = big(s?.retention ?? '0', `streams[${i}].retention`, errors);
+    if (held === 0n) return;
+    const released = big(s?.retentionReleased, `streams[${i}].retentionReleased`, errors);
+    if (released !== held) errors.push(`streams[${i}]: retention ${held} held but ${released} released`);
+    const settle = (Array.isArray(s?.callbacks) ? s.callbacks : []).find((c) => c?.kind === 'settleRetention');
+    if (!settle) errors.push(`streams[${i}]: retention without its Reactive settleRetention callback`);
+    else if (big(settle.amount, `streams[${i}].settleRetention.amount`, errors) !== held) {
+      errors.push(`streams[${i}]: settleRetention amount differs from the retention`);
+    }
+  });
+
+  // One wallet per role (lot R): when the record names the roles, each has its own address and the approvals do not
+  // come from the homeowner.
+  const named = record.wallets?.roles;
+  if (named && typeof named === 'object') {
+    const byAddress = new Map();
+    for (const [role, address] of Object.entries(named)) {
+      if (!ADDRESS_RE.test(String(address ?? ''))) { errors.push(`wallets.roles.${role}: not an address`); continue; }
+      const k = String(address).toLowerCase();
+      if (byAddress.has(k)) errors.push(`wallets.roles: ${role} and ${byAddress.get(k)} share an address`);
+      else byAddress.set(k, role);
+    }
+    for (const role of ['Homeowner', 'Who approves', 'Excavation crew', 'Landscaper', 'Second landscaper', 'Supplier']) {
+      if (!named[role]) errors.push(`wallets.roles: ${role} missing`);
+    }
+  }
+
   // Display safety: the record carries labels for the screen, never a beneficiary address.
   stages.forEach((st, i) => {
     if (ADDRESS_RE.test(String(st?.trade ?? '')) || ADDRESS_RE.test(String(st?.stage ?? ''))) {

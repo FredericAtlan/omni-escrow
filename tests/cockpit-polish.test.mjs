@@ -132,7 +132,7 @@ test('tour: graph and notification on release (S1) then on refund (S2), no hash 
   const released = seenToasts.find((x) => x.event === 'FundsReleased').toast.notification;
   const refunded = seenToasts.find((x) => x.event === 'FundsRefunded').toast.notification;
   assert.equal(released.kind, 'released');
-  assert.match(released.title, /Grant Funds Released/);
+  assert.match(released.title, /Trade Paid/);
   assert.match(released.body, /50000 USDC/);
   assert.deepEqual(released.recipients, [DEMO_DATA.beneficiary]);
   assert.equal(refunded.kind, 'refunded');

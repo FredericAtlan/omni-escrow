@@ -137,6 +137,12 @@ export const EVENT_CONTRACT = Object.freeze({
   FundsRefunded: 'DAOEscrow',
 });
 
+/**
+ * Emitting contract of the events read on chain but never animated: CallbackSkipped, a callback the escrow skipped
+ * without reverting (E1's late Reactive callback). Real run matches it to its step; the graph does not move.
+ */
+export const READ_EVENT_CONTRACT = Object.freeze({ CallbackSkipped: 'DAOEscrow' });
+
 /** ABI state targeted by each event (null: no state change, e.g. extension). */
 export const EVENT_TO_STATE = Object.freeze({
   FundsLocked: 'LOCKED',

@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './abi-utils.mjs';
 import { DEMO_SECONDS, DEMO_STEPS } from '../apps/web/src/logic/demo-script.js';
+import { graphPanelSize, minFitHeight } from '../apps/web/src/logic/graph-fit.js';
 
 const WEB = join(ROOT, 'apps', 'web');
 const read = (...p) => readFileSync(join(...p), 'utf8');
@@ -241,7 +242,11 @@ test('1280×720 layout: full height (100vh/100dvh), grid areas, fixed-height bar
   const cockpit = /^\.cockpit \{([^}]*)\}/m.exec(clean)?.[1] ?? '';
   assert.match(cockpit, /height:\s*100d?vh/);
   assert.match(cockpit, /height:\s*100dvh/);
-  assert.match(clean, /\.cockpit \{ --panel-width: 360px; overflow: hidden; \}/, 'no page scrolling');
+  // The page scrolls only when the window is too short for the readable graph (CockpitGraph min-height,
+  // graph-fit.js minFitHeight); at 1280×720 the graph panel, minus the story and replay bars, is taller: no scroll.
+  assert.match(clean, /\.cockpit \{ --panel-width: 360px; overflow-x: hidden; overflow-y: auto; \}/, 'no sideways scrolling');
+  const panel = graphPanelSize({ width: 1280, height: 720 });
+  assert.ok(minFitHeight(panel.width) <= panel.height - 120, 'no page scrolling at 1280×720');
   const layout = /^\.layout \{([^}]*)\}/m.exec(clean)?.[1] ?? '';
   assert.match(layout, /display:\s*grid/);
   assert.match(layout, /grid-template-areas:\s*"graph"/);

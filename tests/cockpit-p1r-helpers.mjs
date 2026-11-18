@@ -27,12 +27,12 @@ const recordedOrNull = (v) => (typeof v === 'string' && /^0x[0-9a-fA-F]{64}$/.te
 export const S = RUN.until - 30 * 60;
 // Times of the simulated real run (seconds after S), per escrow: lock, deadline, verification, closing.
 const TIMES = {
-  180: { lock: 0, deadline: 1500, verified: 150 },
-  181: { lock: 20, deadline: 1500, verified: 210 },
-  182: { lock: 40, deadline: 1500, verified: 270 },
-  183: { lock: 60, deadline: 500, verified: null, refunded: 600 },
-  185: { lock: 700, deadline: 1700, verified: 800 },
-  184: { lock: 80, deadline: 1600, verified: 900 },
+  214: { lock: 0, deadline: 1500, verified: 150 },
+  215: { lock: 20, deadline: 1500, verified: 210 },
+  216: { lock: 40, deadline: 1500, verified: 270 },
+  217: { lock: 60, deadline: 500, verified: null, refunded: 600 },
+  219: { lock: 700, deadline: 1700, verified: 800 },
+  218: { lock: 80, deadline: 1600, verified: 900 },
 };
 export const AT = Object.freeze({ beforeRefund: S + 550, afterRefund: S + 650, relocked: S + 750, paid: S + 860, end: S + 1000 });
 

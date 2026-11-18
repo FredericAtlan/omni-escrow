@@ -63,7 +63,7 @@ function present(value) {
 /**
  * One Escrow entity of the subgraph → typed events (same type as Simulate).
  * The subgraph keeps one hash per step: lockTxHash, proofTxHash, verifyTxHash, releaseTxHash, refundTxHash,
- * plus the deadlineExtensions log. A fallback claim (releasePath FALLBACK) emits FundsReleased then
+ * plus the deadlineExtensions and callbackSkips logs. A fallback claim (releasePath FALLBACK) emits FundsReleased then
  * FallbackClaimed in the same transaction, like claimFallback.
  */
 export function escrowToEvents(escrow) {
@@ -111,6 +111,13 @@ export function escrowToEvents(escrow) {
     events.push(makeEvent({
       name: 'FundsRefunded', escrowId, txHash: escrow.refundTxHash, blockTimestamp: escrow.closedAt,
       args: { dao: escrow.dao ?? null, amount: escrow.amount ?? null },
+    }));
+  }
+  // A callback the escrow skipped without reverting (late, or on an escrow already closed): action = selector.
+  for (const skip of escrow.callbackSkips ?? []) {
+    events.push(makeEvent({
+      name: 'CallbackSkipped', escrowId, txHash: skip.txHash, blockTimestamp: skip.timestamp,
+      args: { action: skip.action ?? null, state: skip.stateCode ?? null },
     }));
   }
   return events;

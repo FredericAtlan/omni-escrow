@@ -86,8 +86,17 @@ test('the same event (same id) is applied only once; a non-animated event is ign
   const [lock] = fixtureToEvents(fixture, { escrowIds: ['1'] });
   const s1 = reducer(initialState('sim'), { type: 'event', event: lock, now: 0 });
   assert.equal(reducer(s1, { type: 'event', event: lock, now: 5 }), s1);
-  const other = { ...lock, id: 'x', name: 'CallbackSkipped' };
+  const other = { ...lock, id: 'x', name: 'MilestoneRegistered' };
   assert.equal(reducer(s1, { type: 'event', event: other, now: 5 }), s1);
+  // CallbackSkipped (read, never animated): only a followed escrow remembers it; no state change, no animation.
+  const skipped = { ...lock, id: 'y', name: 'CallbackSkipped' };
+  const s2 = reducer(s1, { type: 'event', event: skipped, now: 5 });
+  assert.equal(s2.escrows['1'].state, s1.escrows['1'].state);
+  assert.equal(s2.escrows['1'].lastEvent, s1.escrows['1'].lastEvent);
+  assert.ok(s2.escrows['1'].facts.events.includes('CallbackSkipped'));
+  assert.deepEqual(s2.activeAnimations, s1.activeAnimations.filter((a) => a.startedAt + a.duration > 5));
+  assert.equal(reducer(s2, { type: 'event', event: skipped, now: 6 }), s2, 'same id: once');
+  assert.equal(reducer(s1, { type: 'event', event: { ...skipped, escrowId: '99' }, now: 5 }), s1, 'unfollowed escrow: ignored');
 });
 
 test('each applied event animates the planned edges; a tick past the duration removes them', () => {

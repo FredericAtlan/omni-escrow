@@ -22,12 +22,12 @@ test('no figure in the hero: no 0.85 USDC, 0.15 USDC nor 4 approvals, no live re
 test('eyebrow, title and the three steps, word for word; no sentence repeating the steps', () => {
   assert.equal(t('home.hero.eyebrow'), 'Set it and forget it · Ethereum Sepolia · Reactive Network');
   // Title changed on 17/11: it no longer speaks of one payment mode only (two cards, P1 and P4).
-  assert.equal(t('home.hero.title'), 'Build a pool. Pay by the step, or by the second.');
+  assert.equal(t('home.hero.title'), 'Build a pool. The budget is locked; Reactive pays each trade — per task or continuously.');
   // The sentence under the title said the three steps again: removed on 17/11, the steps carry it.
   assert.equal(COPY['home.hero.sentence'], undefined);
   assert.deepEqual(HERO_STEPS.map((s) => [t(s.titleKey), t(s.bodyKey)]), [
     ['Lock the budget once.', 'One escrow per step of your project.'],
-    ['Approve a step, the trade is paid.', 'Reactive sees your approval and pays automatically.'],
+    ['Who approves signs off a step, the trade is paid.', 'Reactive sees the approval and pays automatically.'],
     ['Missed deadline? The money comes back.', 'No reminder, no action from you.'],
   ]);
   // Order on screen: eyebrow, title, steps, the two cards (the proof is the fact line of P1), card buttons.
@@ -37,13 +37,14 @@ test('eyebrow, title and the three steps, word for word; no sentence repeating t
   for (let i = 1; i < at.length; i += 1) assert.ok(at[i] > at[i - 1], order[i]);
 });
 
-test('proof line and "See the proofs" (Real run of P1) only when P1 has a testnet association', () => {
+test('proof line and "Real run, with proofs" (Real run of P1, its audit open) only when P1 has a testnet association', () => {
   const links = homeHeroLinks(CONFIG);
   assert.ok(links.proof);
-  assert.equal(t(links.proof.textKey), 'Tested for real on Ethereum Sepolia: 6 escrows, 5 trades paid, 1 refund by the cron, re-assigned to a new trade.');
-  assert.equal(t(links.proof.linkKey), 'See the proofs');
-  assert.equal(links.proof.href, '#/scenario/P1/real-run');
-  assert.deepEqual({ ...parseRoute(links.proof.href) }, { screen: 'plan', id: 'P1', mode: 'live' });
+  assert.equal(t(links.proof.textKey), 'Tested for real on Ethereum Sepolia: 6 escrows, 5 trades paid by Reactive Network, 1 refund by the Reactive cron, re-assigned to a new trade.');
+  assert.match(t(links.proof.textKey), /Reactive/, 'Reactive named in the first lines (lot 2)');
+  assert.equal(t(links.proof.linkKey), 'Real run, with proofs');
+  assert.equal(links.proof.href, '#/scenario/P1/real-run?audit=1');
+  assert.deepEqual({ ...parseRoute(links.proof.href) }, { screen: 'plan', id: 'P1', mode: 'live', audit: true });
   const without = { ...CONFIG };
   delete without.P1;
   assert.equal(homeHeroLinks(without).proof, null);

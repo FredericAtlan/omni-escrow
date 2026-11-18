@@ -1,5 +1,6 @@
-// B11 (18/11) — the party music starts by itself: after a user gesture, party() switches the sound on and plays the
-// music; a viewer who muted it stays muted; without a gesture the music waits for the first one. Fake AudioContext.
+// Lot 5 (18/11, decision 8) — the sound is muted by default and never switched on by the page: party() makes the music
+// available (the sound button appears) and only the viewer's click switches it on; a viewer who muted it stays muted;
+// the end of the party mutes it again and hides the button. Fake AudioContext.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -26,20 +27,27 @@ function fakeFactory() {
   return { factory, made };
 }
 
-test('sound:off before the party; gesture() then party() → on, music playing, Sound on', () => {
+test('sound:off and unavailable before the party; party() → available but still off; the click → on, music playing', () => {
   const { factory, made } = fakeFactory();
   const s = createSound({ audioContextFactory: factory });
-  assert.deepEqual({ ...s.state() }, { on: false, userMuted: false, musicPlaying: false, label: 'Sound off' });
+  assert.deepEqual({ ...s.state() }, { available: false, on: false, userMuted: false, musicPlaying: false, label: 'Sound off' });
   s.gesture();
   assert.equal(s.state().on, false, 'a gesture alone does not switch it on');
   assert.equal(made.length, 0, 'no audio context before it is needed');
   s.party('pool');
+  assert.equal(s.state().available, true, 'the music is available: the button appears');
+  assert.equal(s.state().on, false, 'the party never switches the sound on by itself');
+  assert.equal(s.state().musicPlaying, false);
+  assert.equal(made.length, 0, 'still no audio context');
+  s.toggle(); // the viewer's click on the sound button
   assert.equal(s.state().on, true);
   assert.equal(s.state().musicPlaying, true);
   assert.equal(s.state().label, 'Sound on');
   assert.equal(made.length, 1);
   s.stopParty(); // the music schedules on a timer: stop it so the test process ends
   assert.equal(s.state().musicPlaying, false);
+  assert.equal(s.state().available, false, 'the button goes away with the party');
+  assert.equal(s.state().on, false, 'no visible button, no sound');
 });
 
 test('sound:mute() then party() stays off; the party never switches back on a viewer who muted', () => {
@@ -58,7 +66,7 @@ test('sound:mute() then party() stays off; the party never switches back on a vi
   assert.equal(t.state().on, false);
 });
 
-test('sound:party() without a gesture plays nothing until the first gesture(), then the music starts', () => {
+test('sound:party() then any gesture (Replay, a click in the page) plays nothing; only the sound button does', () => {
   const { factory, made } = fakeFactory();
   const s = createSound({ audioContextFactory: factory });
   s.party('pool');
@@ -66,9 +74,23 @@ test('sound:party() without a gesture plays nothing until the first gesture(), t
   assert.equal(s.state().musicPlaying, false);
   assert.equal(made.length, 0);
   s.gesture();
-  assert.equal(s.state().on, true);
-  assert.equal(s.state().musicPlaying, true);
+  assert.equal(s.state().on, false, 'a gesture is not a request for sound');
+  assert.equal(s.state().musicPlaying, false);
+  assert.equal(made.length, 0);
+  s.coin();
+  assert.equal(made.length, 0, 'the small sounds follow the same button');
   s.stopParty();
+});
+
+test('sound:the button is hidden in the page until the music is available, and repaints at the end of the party', () => {
+  const html = readFileSync(join(ROOT, 'apps', 'web', 'pool-3d.html'), 'utf8');
+  assert.match(html, /<button type="button" id="sound" hidden /);
+  assert.match(html, /#sound\[hidden\] \{ display:none !important; \}/);
+  const fx = readFileSync(join(ROOT, 'apps', 'web', 'src', 'pool3d', 'fx.js'), 'utf8');
+  assert.match(fx, /soundButton\.hidden = !st\.available;/);
+  assert.match(fx, /stopParty: \(\) => \{ raw\.stopParty\(\); paintSound\(\); \}/);
+  const src = readFileSync(join(ROOT, 'apps', 'web', 'src', 'pool3d', 'sound.js'), 'utf8');
+  assert.doesNotMatch(src, /autoOn/, 'no path switches the sound on without the button');
 });
 
 test('sound:the click on Replay / Start calls gesture(); a first click in the page too (for ?auto)', () => {
@@ -79,5 +101,5 @@ test('sound:the click on Replay / Start calls gesture(); a first click in the pa
   assert.match(replay, /gesture: \(\) => fx\.sound\.gesture\(\)/);
   assert.match(replay, /fx\.sound\.party\(MUSIC\)/);
   const fx = readFileSync(join(ROOT, 'apps', 'web', 'src', 'pool3d', 'fx.js'), 'utf8');
-  assert.match(fx, /party: \(style\) => \{ raw\.party\(style\); paintSound\(\); \}/, 'the button repaints to Sound on');
+  assert.match(fx, /party: \(style\) => \{ raw\.party\(style\); paintSound\(\); \}/, 'the button appears with the party');
 });

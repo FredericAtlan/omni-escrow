@@ -21,7 +21,7 @@ const MAIN = read('apps', 'web', 'src', 'pool3d', 'main.js');
 const CONFIG = JSON.parse(read('config', 'live-scenarios.json'));
 
 test('the title speaks of both ways to pay', () => {
-  assert.equal(t('home.hero.title'), 'Build a pool. Pay by the step, or by the second.');
+  assert.equal(t('home.hero.title'), 'Build a pool. The budget is locked; Reactive pays each trade — per task or continuously.');
 });
 
 test('two cards, side by side, with the labels of the 3D entry card', () => {
@@ -31,7 +31,8 @@ test('two cards, side by side, with the labels of the 3D entry card', () => {
   assert.equal(t(p4.titleKey), 'I buy the kit and hire the trades');
   assert.equal(p1.title, 'I pay each trade when its step is done');
   assert.equal(p4.title, 'I buy the kit and hire the trades');
-  assert.match(t(p1.modeKey), /Pay by milestone/);
+  assert.match(t(p1.modeKey), /One escrow per step/);
+  assert.equal(p1.pay, '⏹ PAY PER TASK', 'lot 3: the way to pay heads the card');
   // One template renders both cards (one <article className="home-hero-card …"> inside cards.map).
   assert.equal((CODE.match(/<article\b[^>]*className=\{`home-hero-card /g) ?? []).length, 1);
   assert.match(CODE, /\{cards\.map\(\(card\) => \(/);
@@ -39,28 +40,28 @@ test('two cards, side by side, with the labels of the 3D entry card', () => {
   assert.match(CSS, /@media \(max-width: 760px\) \{\s*\.home-hero-cards \{ grid-template-columns: minmax\(0, 1fr\); \}/, 'stacked on phones');
 });
 
-test('P1 card: fact line of the real run, On-chain proofs and Replay in 3D as card buttons', () => {
+test('P1 card: fact line of the real run, Real run and Replay in 3D as card buttons', () => {
   const links = homeHeroLinks(CONFIG);
-  assert.equal(t(links.proof.textKey), 'Tested for real on Ethereum Sepolia: 6 escrows, 5 trades paid, 1 refund by the cron, re-assigned to a new trade.');
-  assert.equal(t(links.proof.linkKey), 'See the proofs');
+  assert.equal(t(links.proof.textKey), 'Tested for real on Ethereum Sepolia: 6 escrows, 5 trades paid by Reactive Network, 1 refund by the Reactive cron, re-assigned to a new trade.');
+  assert.equal(t(links.proof.linkKey), 'Real run, with proofs');
   const p1 = heroCards(CONFIG)[0];
   assert.deepEqual([...p1.facts], [t(links.proof.textKey)]);
   assert.equal(p1.live, true);
   const byKey = Object.fromEntries(p1.links.map((l) => [l.key, l]));
-  assert.equal(byKey.proofs.label, 'On-chain proofs');
+  assert.equal(byKey.proofs.label, 'Real run');
   assert.equal(byKey.proofs.href, links.proof.href);
   assert.equal(byKey.see3d.label, 'Replay in 3D');
   assert.equal(byKey.see3d.href, './pool-3d.html?scenario=P1&view=3d');
   assert.match(CODE, /className=\{`\$\{HERO_CARD_LINK_CLASS\}\$\{l\.primary \? ' is-primary' : ''\}`\} href=\{l\.href\}>\{l\.label\}<\/a>/);
 });
 
-test('P4 card: 8 steps, 7 trades, 2 paid by the day, materials bought directly, no badge once run, proof line first, The plan, Replay in 3D and On-chain proofs', () => {
+test('P4 card: 8 steps, 7 trades, 2 paid by the day, materials bought directly, no badge once run, proof line first, The plan, Replay in 3D and Real run', () => {
   const p4 = heroCards(CONFIG)[1];
   assert.deepEqual({ ...heroCardCounts() }, { steps: 8, trades: 7, byDay: 2 });
-  assert.equal(t('home.hero.p4.facts', heroCardCounts()), '8 steps, 7 trades, 2 paid by the day (money flows every second), materials bought directly.');
+  assert.equal(t('home.hero.p4.facts', heroCardCounts()), '8 steps, 7 trades, 2 paid continuously (money flows every second), materials bought directly.');
   assert.deepEqual([...p4.facts], [
-    'Tested for real on Ethereum Sepolia: 6 escrows, 3 streams paid by the second, 8 purchases; Reactive paused a landscaper who stopped checking in, a second one finished the job.',
-    '8 steps, 7 trades, 2 paid by the day (money flows every second), materials bought directly.',
+    'Tested for real on Ethereum Sepolia: 6 escrows paid by Reactive Network, 3 streams paid by the second, 8 purchases; Reactive paused a landscaper who stopped checking in, a second one finished the job.',
+    '8 steps, 7 trades, 2 paid continuously (money flows every second), materials bought directly.',
   ]);
   assert.equal(p4.live, true, 'the live dot on the proof line');
   // Recorded run P4R (run 9 on Sepolia, 17/11): the 'Simulated' badge is gone; it comes back only without P4R.
@@ -70,7 +71,7 @@ test('P4 card: 8 steps, 7 trades, 2 paid by the day, materials bought directly, 
   assert.deepEqual(p4.links.map((l) => [t(l.labelKey), l.href]), [
     ['The plan', './pool-3d.html?scenario=P4'],
     ['Replay in 3D', './pool-3d.html?scenario=P4&view=3d'],
-    ['On-chain proofs', '#/scenario/P4/simulate'],
+    ['Real run', '#/scenario/P4/real-run?audit=1'],
   ]);
   assert.equal(P4_PLAN_HREF, './pool-3d.html?scenario=P4');
   assert.equal(P4_3D_HREF, './pool-3d.html?scenario=P4&view=3d');

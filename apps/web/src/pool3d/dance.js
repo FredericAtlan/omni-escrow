@@ -72,8 +72,8 @@ export function danceFrame(p, beat, random = Math.random) {
   e.spine *= v.turn * drift; e.nod *= v.turn; e.tilt *= v.turn; turn *= v.turn * drift;
   const arm = (x) => Math.max(-0.8, Math.min(-0.05, x)); // always a little forward, never raised
   upR = arm(upR * v.arm * drift + v.up + v.asym / 2); upL = arm(upL * v.arm * drift + v.up - v.asym / 2);
-  e.elbowR = Math.min(e.elbowR + v.elbow + v.asym, 2.2 - Math.abs(upR));
-  e.elbowL = Math.min(e.elbowL + v.elbow - v.asym, 2.2 - Math.abs(upL));
+  e.elbowR = Math.min(e.elbowR + v.elbow + v.asym, elbowMax(upR));
+  e.elbowL = Math.min(e.elbowL + v.elbow - v.asym, elbowMax(upL));
   // The liveliest guests spin once every eight bars (two beats for a full turn). The spin follows the shared beat
   // (without the personal lag), so it always ends exactly on the beat, facing the same way.
   const inCycle = (((beat - v.lag) % 32) + 32) % 32;
@@ -97,6 +97,16 @@ export function stopDance(p) {
   p.g.position.y = p.baseY ?? 0;
   if (p.rig) p.rig.extra = null;
   if (p.held) p.held.visible = true;
+}
+
+/**
+ * Largest elbow bend for an upper-arm angle that keeps the hand at least HAND_MARGIN under the shoulder (and the arm
+ * folded no further than 2.2 rad). The old cap (2.2 rad only) let some personal draws lift a hand to the shoulder.
+ */
+const HAND_MARGIN = 0.08;
+export function elbowMax(up) {
+  const c = (HAND_MARGIN - ARM.upper * Math.cos(up)) / ARM.fore; // cos(|up| + elbow) must stay at least this
+  return Math.min(2.2, Math.acos(Math.max(-1, Math.min(1, c)))) - Math.abs(up);
 }
 
 /** Height of a hand relative to its shoulder (metres, < 0 = below) for an upper-arm angle and an elbow bend. */

@@ -2,7 +2,6 @@ import { memo, useEffect, useState } from 'react';
 import Icon from './Icon.jsx';
 import StateBadge from './StateBadge.jsx';
 import { t } from '../copy/en.js';
-import { formatDemoAmount } from '../logic/demo-data.js';
 import { toState } from '../logic/escrow-states.js';
 import { shortHex } from '../logic/explorers.js';
 import { amountLabel, scenarioSentence } from '../logic/live-scenarios.js';
@@ -58,7 +57,7 @@ function ProofLevel({ row, view, mode, notification, onClose, signatureOf, data,
   // Real run: no amount is announced unless it comes from the real escrow (logic/live-scenarios.js).
   const stepLabel = scenarioSentence(step.labelKey, { mode, escrow: data ?? null });
   const amountText = !data?.amount ? t('common.none')
-    : simulated ? formatDemoAmount(data.amount)
+    : simulated ? t('proof.amount.sim')
       : (amountLabel(data) ?? t('field.amount.raw', { amount: data.amount }));
   return (
     <section className={`proof-panel hud-receipt ${simulated ? 'is-sim' : 'is-live'}`} aria-label={t('proof.title', { step: stepLabel })}>

@@ -23,7 +23,8 @@
 // screen reads both (walletRunPlan(escrowIds)), as Real run reads escrows 7 and 8.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../copy/en.js';
-import { closingNotification, notifyBrowser } from '../logic/browser-notify.js';
+import { closingNotification } from '../logic/browser-notify.js';
+import { announce } from '../logic/notification-center.js';
 import { isClosed, STATE } from '../logic/escrow-states.js';
 import {
   calls, decodeUint, HOLD_AFTER_OLD_S, SEPOLIA_CHAIN_HEX, encodeSubmitProof, escrowIdFromReceipt, extendedDeadline, fallbackActions, forgedOutcome, formatUnits,
@@ -168,7 +169,7 @@ export function useWalletRun({ script, active }) {
     });
     if (!note || notified.current.has(note.tag)) return;
     notified.current.add(note.tag);
-    notifyBrowser(note);
+    announce(note);
   }, [chainClosed, followedId, onchain, run.beneficiary, run.dao]);
 
   /** Runs one wallet action: busy state, error message, never throws to React. */

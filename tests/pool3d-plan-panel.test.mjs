@@ -4,8 +4,8 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
-import { COCKPIT_HASH, ctaButtons, describeSelection, panelMode, planRows, renderPlanPanel, selectRow, WALLET_HASH } from '../apps/web/src/pool3d/plan-panel.js';
-import { planNewRoute, planRoute, routeHash, streamPlanRoute } from '../apps/web/src/logic/routes.js';
+import { COCKPIT_HASH, COCKPIT_SIMULATE_HASH, cockpitHash, ctaButtons, describeSelection, panelMode, planRows, renderPlanPanel, selectRow, WALLET_HASH } from '../apps/web/src/pool3d/plan-panel.js';
+import { parseRoute, planNewRoute, planRoute, routeHash, streamPlanRoute } from '../apps/web/src/logic/routes.js';
 import { highlight, PLAN_GROUPS } from '../apps/web/src/pool3d/plan-groups.js';
 import { initialJourney, step } from '../apps/web/src/pool3d/journey.js';
 import { LIT_CLASS } from '../apps/web/src/pool3d/blueprint.js';
@@ -21,7 +21,7 @@ test('rows:planRows(P1) lists the 5 steps (number, imposed title, trade, pay, am
   assert.deepEqual(steps.map((r) => r.title), P1_TITLES);
   for (const r of steps) {
     assert.ok(r.artisan, r.title);
-    assert.ok(['By the day', 'By the task'].includes(r.pay));
+    assert.ok(['Continuous', 'Per task'].includes(r.pay));
     assert.ok(r.amount || r.cap);
     assert.ok(r.state);
     assert.ok(r.groups.length > 0);
@@ -40,7 +40,7 @@ test('rows:planRows(P4) starts with 0 Deposit (Homeowner → vault, 1.00 test US
   const steps = rows.filter((r) => r.kind === 'step');
   assert.deepEqual(steps.map((r) => r.index), [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.deepEqual(steps.map((r) => r.title), P4.steps.map((s) => s.title));
-  for (const r of steps) assert.ok(r.pay === 'By the day' ? r.cap : r.amount, r.title);
+  for (const r of steps) assert.ok(r.pay === 'Continuous' ? r.cap : r.amount, r.title);
   const mats = rows.filter((r) => r.kind === 'material');
   assert.equal(mats.length, 8);
   for (const m of mats) {
@@ -79,7 +79,7 @@ test('highlight:a step, a trade or a material lights exactly its groups, the oth
   }
 });
 
-test('highlight:describeSelection says what, who and how it is paid, in English; the three calls to action', () => {
+test('highlight:describeSelection says what, who and how it is paid, in English; the calls to action (wallet on P1 only)', () => {
   for (const sc of ['P1', 'P4']) {
     for (const r of planRows(sc)) {
       const d = describeSelection(r);
@@ -90,23 +90,36 @@ test('highlight:describeSelection says what, who and how it is paid, in English;
     }
   }
   assert.match(describeSelection(planRows('P4')[0]).howPaid, /Nobody is paid/);
+  // Lot 1 (18/11): the cockpit button opens the Real run of a recorded scenario (never a simulation), its Simulate
+  // only without a recorded run; 'Try it with your wallet' is offered for the pool project (P1) only.
   for (const real of [true, false]) {
     const b = ctaButtons('P4', real);
-    assert.deepEqual(b.map((x) => x.id), ['replay', 'cockpit', 'wallet']);
+    assert.deepEqual(b.map((x) => x.id), ['replay', 'cockpit']);
     assert.equal(b[0].label, real ? 'Replay the real run in 3D' : 'Start the 3D simulation');
-    assert.equal(b[1].label, 'Open in the cockpit');
-    assert.equal(b[2].label, 'Try it with your wallet');
-    assert.match(b[1].href, /index\.html#\/scenario\/P4/);
-    assert.match(b[2].href, /index\.html#\//);
+    // Lot 2 (18/11): the trio Story · Proof · Try, as on the cockpit's project screens.
+    assert.equal(b[1].label, real ? '🔍 Audit · real run in the cockpit' : 'Open in the cockpit');
+    assert.match(b[1].href, real ? /index\.html#\/scenario\/P4\/real-run$/ : /index\.html#\/scenario\/P4\/simulate$/);
+    const p1 = ctaButtons('P1', real);
+    assert.deepEqual(p1.map((x) => x.id), ['replay', 'cockpit', 'wallet']);
+    assert.equal(p1[2].label, '👛 Try it yourself');
+    assert.match(p1[2].href, /index\.html#\//);
   }
-  assert.match(ctaButtons('P1', true)[1].href, /#\/scenario\/P1\/simulate/);
+  assert.match(ctaButtons('P1', true)[1].href, /#\/scenario\/P1\/real-run$/);
   // The addresses are the cockpit's own (logic/routes.js), not imported to keep the cockpit copy out of the 3D bundle.
-  assert.equal(COCKPIT_HASH.P1, routeHash(planRoute('P1', 'simulate')));
-  assert.equal(COCKPIT_HASH.P4, routeHash(streamPlanRoute('P4')));
+  assert.equal(COCKPIT_HASH.P1, routeHash(planRoute('P1', 'live')));
+  assert.equal(COCKPIT_HASH.P4, routeHash(streamPlanRoute('P4', 'live')));
+  assert.equal(COCKPIT_SIMULATE_HASH.P1, routeHash(planRoute('P1', 'simulate')));
+  assert.equal(COCKPIT_SIMULATE_HASH.P4, routeHash(streamPlanRoute('P4')));
+  for (const [id, step] of [['P1', 3], ['P4', 0], ['P4', 8]]) {
+    const route = id === 'P1' ? planRoute(id, 'live', step) : streamPlanRoute(id, 'live', step);
+    assert.equal(cockpitHash(id, { real: true, step }), routeHash(route), `${id} step ${step}`);
+  }
+  assert.equal(cockpitHash('P1', { real: false, step: 3 }), COCKPIT_SIMULATE_HASH.P1, 'no step on a simulation');
   assert.equal(WALLET_HASH, routeHash(planNewRoute('P1')));
   assert.equal(ctaButtons('P1', true)[1].href, `./index.html${COCKPIT_HASH.P1}`);
   const html = renderPlanPanel('P1');
-  for (const l of ['Replay the real run in 3D', 'Open in the cockpit', 'Try it with your wallet']) assert.ok(html.includes(l), l);
+  for (const l of ['Replay the real run in 3D', '🔍 Audit · real run in the cockpit', '👛 Try it yourself']) assert.ok(html.includes(l), l);
+  assert.ok(!renderPlanPanel('P4').includes('Try it yourself'), 'no wallet button in the 3D of P4');
 });
 
 test('read-only:during the animation the list is read-only and follows the step; a selection changes nothing', () => {
@@ -128,13 +141,19 @@ test('read-only:during the animation the list is read-only and follows the step;
   assert.deepEqual([...lit].sort(), [...P4.steps[1].groups].sort(), 'the plan lights the step in progress');
 });
 
-test("right panel: 'Audit this run' for each recorded run, in planning and while the 3D plays, wired to the audit window", () => {
+// Lot 2 (18/11, decision 11): the 3D audit button opens the cockpit's audit window of the same run, on the step in
+// progress while the 3D plays (the cockpit's window shows the same model, logic/run-audit.js).
+test("right panel: 'Audit the real run' for each recorded run, in planning and while the 3D plays, opens the cockpit's audit", () => {
   for (const id of ['P1', 'P4']) {
     for (const mode of [{ open: true, readOnly: false, activeIndex: null }, { open: true, readOnly: true, activeIndex: 2 }]) {
       const html = renderPlanPanel(id, { mode });
-      assert.match(html, new RegExp(`<button type="button" class="audit-open" data-audit="${id}">🔍 Audit this run</button>`), `${id} readOnly=${mode.readOnly}`);
+      const m = new RegExp(`<a class="audit-open pp-cta-link" href="\\./index\\.html(#[^"]+)">🔍 Audit the real run</a>`).exec(html);
+      assert.ok(m, `${id} readOnly=${mode.readOnly}`);
+      const route = parseRoute(m[1].replace(/&amp;/g, '&'));
+      assert.equal(route.id, id);
+      assert.equal(route.mode, 'live');
+      assert.equal(route.audit, true);
+      assert.equal(route.step, mode.activeIndex ?? undefined, 'the step in progress');
     }
   }
-  const main = readFileSync(new URL('../apps/web/src/pool3d/main.js', import.meta.url), 'utf8');
-  assert.match(main, /planPanelBody\.querySelectorAll\('button\[data-audit\]'\)\) b\.onclick = \(\) => openAudit\(b\.dataset\.audit, b\);\n  if \(mode\.readOnly\) return;/);
 });

@@ -1,10 +1,11 @@
 // Plan view of the 3D page: the screen shown right after the choice of a scenario, full screen and without 3D. On the
 // left the architect's plan in SVG (blueprint.js); on the right the complete list: steps (number, title, artisan, badge
-// 'By the day' / 'By the task', amount or cap, state, proofs), for P4 the materials (delivered / to order) and the
+// 'Continuous' / 'Per task', amount or cap, state, proofs), for P4 the materials (delivered / to order) and the
 // vault in test USDC. A splitter between the two resizes them (drag or arrow keys). Hovering or touching a step lights its groups on the plan. It replaces the old flat table view and is the
 // fallback without WebGL. Pure module (strings and models, no DOM, no three): importable by node --test.
 // Proof links of P1 and of P4 (once liveScenarios.P4R is recorded) come from the public records through run-data.js,
 // logic/p4-real-run.js and logic/explorers.js; without a recorded P4R, P4 says 'Simulated · no proof yet'.
+import { auditHref } from './cockpit-links.js';
 import { addressesOf, auditOf, fixedAmount, p4Run, poolRun } from './run-data.js';
 import { shortAddress } from '../logic/run-addresses.js';
 import { renderPlanSvg } from './blueprint.js';
@@ -19,7 +20,7 @@ export const START_3D = 'Start the 3D simulation';
 export const REPLAY_3D = 'Replay the real run in 3D';
 export const CHANGE_SCENARIO_LABEL = 'Change scenario';
 export const NO_PROOF = 'Simulated · no proof yet';
-export const BY_THE_TASK = 'By the task';
+export const BY_THE_TASK = 'Per task';
 
 /** Splitter between the plan (left) and the table (right): share of the plan in %, its bounds, its keyboard step. */
 export const PLAN_SPLIT = Object.freeze({ initial: 53, min: 25, max: 75, step: 5, storageKey: 'oe.pool3d.planSplit' });
@@ -156,9 +157,10 @@ export function vaultLabel(leftMicro, budgetMicro) {
 /** Button of the plan view when a scene was left for it: back to the 3D where it was. */
 export const RESUME_3D = 'Back to the 3D';
 export const ADDRESSES_TITLE = 'Addresses';
-export const AUDIT_LABEL = 'Audit this run';
+export const AUDIT_LABEL = 'Audit the real run';
 export const ONE_WALLET_NOTE = 'Testnet run: one wallet plays the homeowner and every trade, so each payment is a transfer between the contracts and that wallet.';
 export const TEST_WALLETS_NOTE = 'Testnet run: test wallets, one for the homeowner and one for every trade and the supplier.';
+export const ROLE_WALLETS_NOTE = 'Testnet run: one test wallet per role, all controlled by us. Each payment, refund and approval can be checked on Etherscan from its own address.';
 
 export function primaryLabel(scenarioId) {
   return scenarioId === 'P4' && p4Run.simulated ? START_3D : REPLAY_3D;
@@ -174,6 +176,14 @@ const proofsHtml = (r) => (Array.isArray(r.proofs)
  * @param {string} scenarioId 'P1' | 'P4'
  * @param {{ t?: number, webgl?: boolean, lit?: string[], resume?: boolean }} o
  */
+/** Lead of the pool project: its recorded run, dated from the record; the approvals by Who approves when it has its own wallet. */
+function p1Lead() {
+  const audit = auditOf('P1');
+  const date = runDate(audit?.date);
+  const approver = audit?.who?.some((w) => w.label === 'Who approves') ? 'Who approves (a wallet apart from the homeowner)' : 'the homeowner';
+  return `<p class="lead">Our real testnet run${date ? ` of ${esc(date)}` : ''}: five escrows locked at once; the heating installer never came, so the Reactive cron refunded that stage; the homeowner locked it again for a new heating installer; every other stage was paid when ${approver} approved it.</p>`;
+}
+
 export function renderPlanView(scenarioId, { t = 0, webgl = true, lit = [], resume = false } = {}) {
   const sc = SCENARIOS_3D[scenarioId];
   if (!sc) throw new Error(`unknown scenario ${scenarioId}`);
@@ -183,7 +193,7 @@ export function renderPlanView(scenarioId, { t = 0, webgl = true, lit = [], resu
     ? (p4Run.view
       ? `<p class="lead"><span class="real">${esc(P4_SOURCE)}</span> · Our real testnet run${runDate(p4Run.view.date) ? ` of ${runDate(p4Run.view.date)}` : ''}: the homeowner bought the kit and the materials directly and hired seven trades, two paid by the second; the landscaper missed a check-in, so Reactive paused that stream, the homeowner stopped it and a second landscaper finished the garden. Budget ${testAmount(runP4(P4, t).budget)}.</p>`
       : `<p class="lead"><span class="sim">${esc(P4_SOURCE)}</span> · You buy the kit and the materials yourself and hire seven trades. Budget ${testAmount(runP4(P4, t).budget)}.</p>`)
-    : '<p class="lead">Our real testnet run of 16 Nov 2026: five escrows locked at once; the heating installer never came, so the Reactive cron refunded that stage; the homeowner locked it again for a new heating installer; every other stage was paid when the homeowner approved it.</p>';
+    : p1Lead();
   const list = rows.map((r) => `<tr class="step-row" tabindex="0" data-step="${esc(r.id)}" data-groups="${esc(r.groups.join(' '))}" data-n="${r.n}">`
     + `<td class="n">${r.n}</td><td><b>${esc(r.title)}</b><br><small>${esc(r.trade)}</small></td>`
     + `<td><span class="badge">${esc(r.badge)}</span></td><td class="amount">${esc(r.amountLabel)}</td>`
@@ -201,11 +211,12 @@ export function renderPlanView(scenarioId, { t = 0, webgl = true, lit = [], resu
   const addresses = !p4 || p4Run.view ? addressesOf(scenarioId) : [];
   if (addresses.length) {
     const one = addresses.filter((a) => a.group === 'wallet').length === 1;
+    const perRole = addresses.some((a) => a.group === 'wallet' && a.label === 'Who approves');
     extra += `<h3>${ADDRESSES_TITLE}</h3><table class="addresses" id="plan-addresses"><tbody>`
       + addresses.map((a) => `<tr data-address-group="${esc(a.group)}"><td>${esc(a.label)}</td>`
         + `<td><a href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.address)}"><code>${esc(shortAddress(a.address))}</code></a> (${a.chain === 'lasna' ? 'Reactscan' : 'Etherscan'})</td></tr>`).join('')
-      + `</tbody></table><p class="note">${one ? ONE_WALLET_NOTE : TEST_WALLETS_NOTE}</p>`
-      + `<p><button type="button" class="audit-open" data-audit="${esc(scenarioId)}">🔍 ${AUDIT_LABEL}</button></p>`;
+      + `</tbody></table><p class="note">${perRole ? ROLE_WALLETS_NOTE : one ? ONE_WALLET_NOTE : TEST_WALLETS_NOTE}</p>`
+      + `<p><a class="audit-open" href="${esc(auditHref(scenarioId))}">🔍 ${AUDIT_LABEL}</a></p>`;
   }
   const real = !p4 || Boolean(p4Run.view);
   const disabled = webgl ? '' : ' disabled aria-describedby="no-webgl"';
@@ -215,7 +226,7 @@ export function renderPlanView(scenarioId, { t = 0, webgl = true, lit = [], resu
     + `<div class="plan-right" data-plan-list><h2>${esc(sc.choiceLabel)}</h2>${lead}`
     + `<div class="plan-actions"><button type="button" class="primary" data-action="start" id="plan-start"${disabled}>${esc(resume ? RESUME_3D : primaryLabel(scenarioId))}</button>`
     + `<button type="button" data-action="changeScenario">${esc(CHANGE_SCENARIO_LABEL)}</button>`
-    + (real ? `<button type="button" class="audit-open" data-audit="${esc(scenarioId)}">🔍 ${AUDIT_LABEL}</button>` : '') + '</div>'
+    + (real ? `<a class="audit-open" href="${esc(auditHref(scenarioId))}">🔍 ${AUDIT_LABEL}</a>` : '') + '</div>'
     + (webgl ? '' : '<p class="note" id="no-webgl">3D needs WebGL, which this browser does not offer: the plan view shows the whole project.</p>')
     + `<table class="steps"><thead><tr><th scope="col">#</th><th scope="col">Stage</th><th scope="col">Pay</th><th scope="col">Amount</th><th scope="col">State</th><th scope="col">Proofs</th></tr></thead>`
     + `<tbody id="rows">${list}</tbody></table>${extra}</div>`;

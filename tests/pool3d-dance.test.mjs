@@ -152,3 +152,21 @@ test('page option ?music= picks the style; anything else falls back to the defau
   assert.equal(readReplayOptions({ search: '?music=../x' }).music, PARTY_STYLE);
   assert.equal(readReplayOptions({}).music, PARTY_STYLE);
 });
+
+// 18/11: 'hands under the shoulders' failed about once in twenty runs. Not the test: some personal draws (a small
+// upper-arm angle and a large elbow offset) lifted a hand to 0.047 m under the shoulder, because the elbow was capped
+// by 2.2 rad only. dance.js elbowMax now caps it by the hand height itself; 600 seeded dancers check every style.
+test('dance: the elbow cap keeps every hand under the shoulder, whatever the personal draws (seeded)', async () => {
+  const { elbowMax } = await import('../apps/web/src/pool3d/dance.js');
+  for (let up = -0.8; up <= -0.05; up += 0.01) assert.ok(handHeight(up, elbowMax(up)) <= -0.079, `cap @${up.toFixed(2)}`);
+  let s = 42;
+  const rnd = () => { s = (s + 0x6D2B79F5) | 0; let x = Math.imul(s ^ (s >>> 15), 1 | s); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+  for (let n = 0; n < 600; n += 1) {
+    const p = figure([0.45, 0.8, 1][n % 3]);
+    danceFrame(p, 0, rnd);
+    for (let beat = 0; beat < 64; beat += 0.05) {
+      const { extra: e } = danceFrame(p, beat);
+      assert.ok(handHeight(p.arm.rotation.x, e.elbowR) < -0.05 && handHeight(p.armL.rotation.x, e.elbowL) < -0.05, `dancer ${n} @${beat.toFixed(2)}`);
+    }
+  }
+});

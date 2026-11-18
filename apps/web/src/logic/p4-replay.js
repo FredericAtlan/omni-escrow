@@ -290,10 +290,24 @@ export function p4StepsRows(record) {
 
 /** Level 3 (Proof): every recorded transaction, in the order of the run, with its explorer link. */
 export function p4ProofRows(record) {
-  return Object.freeze(p4ReplayEvents(record).map((ev, i) => Object.freeze({
-    key: `${i}-${ev.tx}`, step: ev.step, what: t(`plan.P4.tx.${ev.kind}`), who: ev.kind === 'purchase' ? ev.label : ev.trade,
+  const events = p4ReplayEvents(record);
+  // A direct purchase names no stage: it takes the one of the other transactions of its step.
+  const stageOf = new Map(events.filter((ev) => ev.stage).map((ev) => [ev.step, ev.stage]));
+  return Object.freeze(events.map((ev, i) => Object.freeze({
+    key: `${i}-${ev.tx}`, step: ev.step, stage: ev.stage ?? stageOf.get(ev.step) ?? null, what: t(`plan.P4.tx.${ev.kind}`), who: ev.kind === 'purchase' ? ev.label : ev.trade,
     chain: ev.chain ?? 'sepolia', hash: ev.tx, url: ev.url,
   })));
+}
+
+/**
+ * Where the replay cursor is in the transactions list of P4 (rows of p4ProofRows, one per replay event): 'now' for the
+ * last event played (cursor index - 1; index 0 is the deposit), 'step' for the other transactions of its step.
+ * @returns {Array<'now'|'step'|null>} aligned with rows
+ */
+export function p4ProofFocus(rows, cursorIndex) {
+  const list = Array.isArray(rows) ? rows : [];
+  const now = list[cursorIndex - 1];
+  return list.map((r, i) => (!now ? null : i === cursorIndex - 1 ? 'now' : r.step === now.step ? 'step' : null));
 }
 
 /** Final summary of the run: paid to the trades, materials, back then re-locked, and what you did. */

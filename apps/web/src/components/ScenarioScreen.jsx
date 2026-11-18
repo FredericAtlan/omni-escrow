@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import CockpitGraph from './CockpitGraph.jsx';
 import CommandBar from './CommandBar.jsx';
 import Icon from './Icon.jsx';
@@ -14,6 +14,12 @@ import StoryLevel from './StoryLevel.jsx';
 import TopBar from './TopBar.jsx';
 import TourTimer from './TourTimer.jsx';
 import WalletPanel from './WalletPanel.jsx';
+import WalletHistory, { WalletRunActions } from './WalletHistory.jsx';
+import { runOpen, runRecord, runsOf, walletHistory } from '../logic/wallet-history.js';
+import { walletRunAudit } from '../logic/wallet-run-audit.js';
+import TESTNET_DEPLOYMENT from '../../../../deployments/testnet.json' with { type: 'json' };
+import OUTAGE_DEPLOYMENT from '../../../../deployments/testnet-outage.json' with { type: 'json' };
+import DRY_DEPLOYMENT from '../../../../deployments/testnet-dry.json' with { type: 'json' };
 import { t } from '../copy/en.js';
 import { signatureOf } from '../logic/abi.js';
 import { initialState, reducer } from '../logic/cockpit-reducer.js';
@@ -28,11 +34,11 @@ import { proveLine } from '../logic/prove-map.js';
 import { formatAbsoluteUtc } from '../logic/relative-time.js';
 import { scenarioById, STEP_TYPES } from '../logic/scenarios.js';
 import { notificationsByStep } from '../logic/push-toast.js';
-import { freshNotifications, notifyBrowser } from '../logic/browser-notify.js';
-import NotifyToggle from './NotifyToggle.jsx';
+import { freshNotifications } from '../logic/browser-notify.js';
+import { announce } from '../logic/notification-center.js';
 import {
   captionFor, firstUnsettled, liveCurrent, liveRunPlan, liveSettled, RUN_STATUS, SCENARIO_STEP_MS, settledCount, simSchedule,
-  playingRow, stepAnimation, stepMarks, statusText, withPlaying,
+  annotateLiveEvent, liveStepAnimation, playingRow, stepAnimation, stepMarks, statusText, withPlaying,
 } from '../logic/scenario-run.js';
 import { dataModeOf, initialView, LEVELS, openingLevel, stepViewRows, viewReducer } from '../logic/scenario-view.js';
 import { createLiveSource, DEFAULT_INTERVAL_MS, liveObservations } from '../logic/sources/live-source.js';
@@ -40,8 +46,12 @@ import { simulateScenario } from '../logic/sources/sim-source.js';
 import { chapterTimeline, createLiveWatchdog, liveHoldMs, resumeSchedule } from '../logic/tour.js';
 import { walletRunPlan, walletScriptFor } from '../logic/wallet-scripts.js';
 import { autoPane, nextStepKey, walletHereNode, walletNeedsYou, withHere } from '../logic/compact-pane.js';
+import { chainCheckpoints } from '../logic/wallet.js';
 import { useWalletRun } from '../hooks/useWalletRun.js';
 
+
+// Contract stacks of the 'Your wallet' runs, for their audit (logic/wallet-run-audit.js): public records only.
+const WALLET_STACKS = Object.freeze({ main: TESTNET_DEPLOYMENT, e1: OUTAGE_DEPLOYMENT, e4: DRY_DEPLOYMENT });
 const clock = () => performance.now();
 const schedule = (fn, ms) => {
   const id = setTimeout(fn, ms);
@@ -93,9 +103,13 @@ function scenarioData(steps, observations) {
  * tour: { chapter (TOUR_CHAPTERS entry), number, total, timer, banner, done, showSteps, onSwitched({ reason, stepId }),
  *         onChapterDone(), onReplay(), onShowSteps(shown) }.
  */
-/** Window under 1280 px: one side drawer at a time. */
+/**
+ * Window under 1024 px: one side drawer at a time. From 1024 px the Steps and Wallet drawers fit side by side
+ * (300 to 340 px each, styles.css) and the graph keeps at least about 420 px: a wallet run can be followed in its steps.
+ */
+export const ONE_DRAWER_MAX_PX = 1023;
 function isNarrow() {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1279px)').matches;
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(`(max-width: ${ONE_DRAWER_MAX_PX}px)`).matches;
 }
 
 export default function ScenarioScreen({
@@ -213,6 +227,8 @@ export default function ScenarioScreen({
    * Real run (and Your wallet, with the plan of the visitor's escrow): reads the subgraph only. fresh = false (Retry)
    * keeps the Actual cells already received.
    */
+  // Refused attempts of a Real run already shown on the graph (reset by a fresh run).
+  const liveAttempted = useRef(new Set());
   const startLive = useCallback((fresh, target = plan) => {
     if (!scenario.live || target.status !== 'mapped' || !availability.available) return;
     stopLive();
@@ -221,6 +237,7 @@ export default function ScenarioScreen({
     if (fresh) {
       setCursor(null);
       liveEvents.current = [];
+      liveAttempted.current = new Set();
       graphDispatch({ type: 'reset' });
       setFitKey((k) => k + 1);
       setLive(liveObservations(scenario, [], { indexed: false, attempts: attemptsRef.current, held: heldRef.current, callerSteps: callerRef.current }));
@@ -236,7 +253,7 @@ export default function ScenarioScreen({
       (event, now) => {
         liveEvents.current = [...liveEvents.current, event];
         // While the visitor holds the replay cursor, the graph shows the state at the cursor, not the latest event.
-        if (cursorRef.current === null) graphDispatch({ type: 'event', event, now });
+        if (cursorRef.current === null) graphDispatch({ type: 'event', event: annotateLiveEvent(scenario, event), now });
       },
       (err) => {
         if (sourceRef.current !== source) return;
@@ -288,12 +305,36 @@ export default function ScenarioScreen({
   // visitor's escrow once it is locked.
   const inWallet = view.mode === 'wallet';
   const wallet = useWalletRun({ script: walletScript, active: inWallet });
+  // Runs already played with the visitor's wallet in this tab (logic/wallet-history.js). Back on the scenario, nothing
+  // starts again by itself: they are listed (WalletHistory.jsx), each one can be read again ('Read the proofs': its
+  // escrows, from the subgraph, in the steps panel and on the graph), audited and downloaded; 'Play again' opens the
+  // wallet panel for a new run. A run is saved as soon as its first escrow is locked, and updated until it closes.
+  const history = useSyncExternalStore(walletHistory.subscribe, walletHistory.getSnapshot, walletHistory.getSnapshot);
+  const myRuns = useMemo(() => runsOf(history, scenario.id), [history, scenario.id]);
+  const runAudits = useMemo(() => new Map(myRuns.map((r) => [r.key, walletRunAudit(r, WALLET_STACKS)])), [myRuns]);
+  const [playAgain, setPlayAgain] = useState(false);
+  const [review, setReview] = useState(null);
+  const runInPlay = wallet.escrowIds.length > 0;
+  useEffect(() => { if (runInPlay) setPlayAgain(true); }, [runInPlay]);
+  const showHistory = inWallet && !runInPlay && !playAgain && myRuns.length > 0;
+  // A run still open on chain (left while Reactive had not acted yet) is followed live on the way back, without a click.
+  // Once followed, it stays selected after it closes (its steps keep the refund or the payment just read).
+  const openRun = useMemo(() => myRuns.find(runOpen) ?? null, [myRuns]);
+  useEffect(() => { if (showHistory && !review && openRun) setReview(openRun); }, [showHistory, review, openRun]);
+  const picked = review ? (myRuns.find((r) => r.key === review.key) ?? review) : openRun;
+  const reviewRun = showHistory ? picked : null;
+  const startAgain = useCallback(() => { setReview(null); setPlayAgain(true); wallet.restart(); }, [wallet]);
   // E2: both escrows of the run (chapter 1, then E2b), read together as Real run reads escrows 7 and 8.
-  const walletEscrowKey = wallet.escrowIds.join(',');
+  const walletEscrowKey = (reviewRun ? reviewRun.escrowIds : wallet.escrowIds).join(',');
   const walletPlan = useMemo(() => (walletEscrowKey === '' ? null : walletRunPlan(walletEscrowKey.split(','))), [walletEscrowKey]);
   // The forged attempt (S3, E6) emits no event: its step comes from the visitor's receipt. A new receipt refreshes the
   // Actual column at once and pulses the DAO → ProofVerifier edge once in --oe-danger (rejected attempt).
-  const walletAttempts = inWallet ? wallet.attempts : [];
+  // A run read again: its refused attempts as kept, and S4's check rebuilt from the chain (left before it, or kept
+  // without it), never the engine's (it follows the run in play only).
+  const reviewAttempts = useMemo(() => (reviewRun
+    ? [...reviewRun.attempts.filter((a) => !a.checkpoint), ...chainCheckpoints(walletScript, liveEvents.current.length ? liveEvents.current : reviewRun.events, Date.now() / 1000)]
+    : []), [reviewRun, walletScript, live]); // eslint-disable-line react-hooks/exhaustive-deps
+  const walletAttempts = inWallet ? (reviewRun ? reviewAttempts : wallet.attempts) : [];
   attemptsRef.current = walletAttempts;
   heldRef.current = inWallet && walletScript ? walletScript.holdSteps : [];
   callerRef.current = inWallet && walletScript ? walletScript.callerSteps : [];
@@ -324,7 +365,32 @@ export default function ScenarioScreen({
   }, [inWallet, walletPlan, startLive, stopLive]);
   // Closed on chain: the subgraph may still be indexing the last event; stop reading it after a short grace.
   // E2: the run is closed after its second escrow (wallet.closed), not when chapter 1 is released.
-  const walletClosed = inWallet && wallet.closed;
+  const walletClosed = inWallet && !reviewRun && wallet.closed;
+  // The run in play, saved for the visit (public facts only: escrows, transactions, events read from the subgraph).
+  const walletAccount = wallet.conn.account;
+  useEffect(() => {
+    if (!inWallet || reviewRun || wallet.escrowIds.length === 0) return;
+    walletHistory.save(runRecord({
+      scenarioId: scenario.id, stack: stackOf(scenario.id), account: walletAccount, escrowIds: wallet.escrowIds,
+      txs: wallet.run.txs, attempts: wallet.attempts, events: liveEvents.current,
+      extra: { faucetTx: wallet.run.faucetTx, topUpTx: wallet.run.toppedUp, resyncTx: wallet.run.resynced },
+      now: Date.now() / 1000,
+    }));
+  }, [inWallet, reviewRun, live, scenario.id, walletAccount, wallet.escrowIds, wallet.run.txs, wallet.attempts,
+    wallet.run.faucetTx, wallet.run.toppedUp, wallet.run.resynced]);
+  // A run read again keeps its record up to date (an open run closes while it is followed: refund, release).
+  const reviewKey = reviewRun?.key ?? null;
+  useEffect(() => {
+    if (!inWallet || !reviewRun || liveEvents.current.length === 0) return;
+    walletHistory.save(runRecord({
+      scenarioId: reviewRun.scenarioId, stack: reviewRun.stack, account: reviewRun.account, escrowIds: reviewRun.escrowIds,
+      txs: reviewRun.txs, attempts: reviewAttempts, events: liveEvents.current, extra: reviewRun.extra, track: reviewRun.track,
+      now: Date.now() / 1000,
+    }));
+  }, [inWallet, reviewKey, live]); // eslint-disable-line react-hooks/exhaustive-deps
+  const currentRunKey = `${scenario.id}:${wallet.escrowIds.join(',')}`;
+  const currentAudit = inWallet && (wallet.closed || wallet.ended)
+    ? walletRunAudit(history.find((r) => r.key === currentRunKey) ?? null, WALLET_STACKS) : null;
   useEffect(() => {
     if (!walletClosed) return undefined;
     return schedule(() => {
@@ -422,7 +488,7 @@ export default function ScenarioScreen({
     if (view.mode !== 'live') return;
     for (const note of freshNotifications(notifications, live.observations, { sinceS: openedAtS.current, sent: notifiedTags.current })) {
       notifiedTags.current.add(note.tag);
-      notifyBrowser(note);
+      announce(note);
     }
   }, [view.mode, notifications, live.observations]);
   const data = useMemo(() => (dataMode === 'live'
@@ -479,7 +545,8 @@ export default function ScenarioScreen({
     const past = clock() - 1e7;
     for (let i = forward ? cursorIndex : 0; i <= cursorIndex; i += 1) {
       const step = scenario.steps[i];
-      const action = step ? stepAnimation(step, obs?.[step.id]) : null;
+      const action = !step ? null
+        : dataMode === 'live' ? liveStepAnimation(step, obs?.[step.id], rowsRef.current?.[i]?.status) : stepAnimation(step, obs?.[step.id]);
       if (!action) continue;
       // Simulate never shows a transaction hash on the graph: fixture hashes are not on-chain transactions.
       const shown = dataMode !== 'live' && action.event ? { ...action, event: { ...action.event, txHash: null } } : action;
@@ -491,6 +558,17 @@ export default function ScenarioScreen({
   // Live cells already received stay in Actual; the chapter goes on in Simulate from the pending step.
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
+  // Real run played without the cursor: a refused attempt settled as 'Not indexed' shows on ProofVerifier, once.
+  useEffect(() => {
+    if (dataMode !== 'live' || cursor !== null) return;
+    for (const r of rows) {
+      if (liveAttempted.current.has(r.stepId)) continue;
+      const action = r.step.type === STEP_TYPES.REJECTED ? liveStepAnimation(r.step, null, r.status) : null;
+      if (!action) continue;
+      liveAttempted.current.add(r.stepId);
+      graphDispatch({ ...action, now: clock() });
+    }
+  }, [rows, dataMode, cursor]);
   const watchdog = useMemo(() => (inTour
     ? createLiveWatchdog({ schedule, clock, onTimeout: ({ stepId }) => autoSwitchRef.current && autoSwitchRef.current('timeout', stepId) })
     : null), [inTour]);
@@ -541,10 +619,10 @@ export default function ScenarioScreen({
   // Your wallet on a compact screen: the run leads the visitor (logic/compact-pane.js). A new action to do in the
   // wallet opens the Wallet pane; once only Reactive is left to act (or the run is over), back to the Graph.
   const walletNow = { step: inWallet ? wallet.step : null, closed: Boolean(wallet.closed), busy: wallet.busy };
-  const needsYou = inWallet && walletNeedsYou(walletNow);
+  const needsYou = inWallet && !showHistory && walletNeedsYou(walletNow);
   // Your wallet: while the next action is the visitor's, the turning halo sits on the node it lands on (the graph only
   // moves once the subgraph has indexed the transaction).
-  const youHere = inWallet ? walletHereNode(walletNow) : null;
+  const youHere = inWallet && !showHistory ? walletHereNode(walletNow) : null;
   const graphNodes = useMemo(() => withHere(graph.nodes, youHere), [graph.nodes, youHere]);
   const walletPrev = useRef(null);
   useEffect(() => {
@@ -669,6 +747,7 @@ export default function ScenarioScreen({
           liveDisabled={liveDisabled}
           onSwitchToSimulate={continueInSimulate}
           showWallet={walletScript !== null}
+          withPlay={!showReplay}
         />
       )}
       {showReplay && (
@@ -684,7 +763,6 @@ export default function ScenarioScreen({
       {view.mode === 'live' && plan.status === 'mapped' && plan.until !== null && (
         <p className="live-cutoff">{t('live.until', { time: new Date(plan.until * 1000).toISOString().slice(0, 16).replace('T', ' ') })}</p>
       )}
-      {view.mode === 'live' && plan.status === 'mapped' && !tour && <div className="live-cutoff"><NotifyToggle /></div>}
       {view.mode === 'live' && plan.status === 'mapped' && !tour && <div className="run-audit-bar live-cutoff"><RunAudit scenarioId={scenario.id} /></div>}
       {view.mode === 'live' && liveOrigin === 'recorded' && <RecordedNote date={recordedDate(RECORDED_SNAPSHOT)} />}
       <div className="pane-switch" role="tablist" aria-label={t('pane.aria')}>
@@ -773,7 +851,9 @@ export default function ScenarioScreen({
             </button>
           )}
         </div>
-        {inWallet && walletOpen && <WalletPanel scenario={scenario} script={walletScript} w={wallet} />}
+        {inWallet && walletOpen && (showHistory
+          ? <WalletHistory scenario={scenario} runs={myRuns} auditOf={(r) => runAudits.get(r.key) ?? null} reviewing={reviewRun?.key ?? null} onReview={setReview} onPlayAgain={startAgain} />
+          : <WalletPanel scenario={scenario} script={walletScript} w={wallet} after={currentAudit && <WalletRunActions audit={currentAudit} />} />)}
       </main>
     </div>
   );

@@ -106,7 +106,10 @@ test('"Your wallet" of P1 and "Test with your wallet" of the home page open the 
   assert.match(app, /go\(planNewRoute\(id\)\)/);
   assert.match(app, /<PlanBuilder [^>]*preset=\{route\.preset \?\? null\}/);
   const screen = read('apps', 'web', 'src', 'components', 'PlanScreen.jsx');
-  assert.match(screen, /showWallet=\{Boolean\(onOpenWallet\)\}/);
+  // Lot 2 (18/11): 'Your wallet' is no longer a mode of the switch but the 'Try it yourself' door of the trio, to the
+  // same pre-filled form.
+  assert.match(screen, /showWallet=\{false\}/);
+  assert.match(screen, /walletHref=\{onOpenWallet \? routeHash\(planNewRoute\(plan\.id\)\) : null\}/);
   assert.match(screen, /next === 'wallet'[\s\S]{0,40}onOpenWallet\?\.\(plan\.id\)/);
   const hero = read('apps', 'web', 'src', 'components', 'HomeHero.jsx');
   // The P1 card's 'Try with your wallet' button opens the same pre-filled form.

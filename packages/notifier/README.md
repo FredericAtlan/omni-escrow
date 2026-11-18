@@ -13,9 +13,9 @@ The content is identical in both modes: it is built by `src/message.mjs`, import
 
 | Event | Title | Recipients |
 |---|---|---|
-| `FundsReleased` | Grant Funds Released | beneficiary (`args.beneficiary`) |
-| `FallbackClaimed` | Grant Funds Released (fallback) | beneficiary |
-| `FundsRefunded` | Grant Funds Refunded | DAO (`args.dao`) |
+| `FundsReleased` | Trade Paid | beneficiary (`args.beneficiary`) |
+| `FallbackClaimed` | Trade Paid (fallback) | beneficiary |
+| `FundsRefunded` | Homeowner Refunded | DAO (`args.dao`) |
 | `EscrowVerified` | Milestone Verified | beneficiary and DAO (escrow entity) |
 | `DeadlineExtended` | Deadline Extended (old and new deadline) | beneficiary and DAO |
 | `DeadlineSoon` (internal, computed from the subgraph) | Deadline in 24h | beneficiary and DAO |

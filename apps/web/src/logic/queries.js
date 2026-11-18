@@ -25,6 +25,9 @@ export const ESCROW_FIELDS = Object.freeze([
 
 export const DEADLINE_EXTENSION_FIELDS = Object.freeze(['id', 'oldDeadline', 'newDeadline', 'txHash', 'timestamp']);
 
+// Callbacks the escrow skipped (CallbackSkipped): a late Reactive callback on an escrow already closed (E1).
+export const CALLBACK_SKIP_FIELDS = Object.freeze(['id', 'action', 'stateCode', 'txHash', 'timestamp']);
+
 export const DEFAULT_FIRST = 20;
 
 /**
@@ -39,7 +42,7 @@ export function cockpitQuery(first = DEFAULT_FIRST, { escrowId = null, escrowIds
   const where = ids && ids.length > 1 ? `, where: { id_in: [${ids.map((id) => `"${id}"`).join(', ')}] }`
     : ids ? `, where: { id: "${ids[0]}" }`
       : typeof escrowId === 'string' && /^[0-9]+$/.test(escrowId) ? `, where: { id: "${escrowId}" }` : '';
-  return `{ escrows(first: ${n}, orderBy: updatedAtBlock, orderDirection: desc${where}) { ${ESCROW_FIELDS.join(' ')} deadlineExtensions { ${DEADLINE_EXTENSION_FIELDS.join(' ')} } } }`;
+  return `{ escrows(first: ${n}, orderBy: updatedAtBlock, orderDirection: desc${where}) { ${ESCROW_FIELDS.join(' ')} deadlineExtensions { ${DEADLINE_EXTENSION_FIELDS.join(' ')} } callbackSkips { ${CALLBACK_SKIP_FIELDS.join(' ')} } } }`;
 }
 
 export const COCKPIT_QUERY = cockpitQuery();

@@ -115,10 +115,12 @@ test('live-p4.sh: escrow release re-read on every poll; check-in only while the 
   lines.forEach((l, i) => {
     if (/\bcheck_in "\$id"/.test(l)) {
       assert.match(lines[i - 1], /if state_is "\$id" 0; then/, 'state read right before the check-in');
-      assert.match(l, /\|\| ! state_is "\$id" 0 \|\| fail/, 'refused check-in tolerated once the stream left Active');
+      // Lot R (18/11): the stream must still be Active on three reads 10 s apart (a lagging RPC node stopped a run).
+      assert.match(l, /\|\| ! still_active "\$id" \|\| fail/, 'refused check-in tolerated once the stream left Active');
     }
   });
   assert.ok(lines.some((l) => /check_in "\$id"/.test(l)));
+  assert.match(src, /still_active\(\) \{ local i; for i in 1 2 3; do state_is "\$1" 0 \|\| return 1; sleep 10; done; return 0; \}/);
 });
 
 test('runbook: resume after a partial failure (on-chain check, no redeploy)', () => {

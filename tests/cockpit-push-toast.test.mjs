@@ -44,7 +44,7 @@ test('notificationsByStep: per-step preview with the notifier content; no link i
   const { observations } = replayScenario(s1, { 'local-sim.json': fixture });
   const sim = notificationsByStep(s1.steps, observations, { simulated: true });
   assert.deepEqual(Object.keys(sim), ['S1.release'], 'only the release notifies in S1');
-  assert.match(sim['S1.release'].title, /Grant Funds Released — escrow #1/);
+  assert.match(sim['S1.release'].title, /Trade Paid — escrow #1/);
   assert.match(sim['S1.release'].body, /released for escrow #1/);
   assert.equal(sim['S1.release'].cta, null, 'Simulate: no explorer link');
   const live = notificationsByStep(s1.steps, observations);
@@ -61,7 +61,7 @@ test('FundsReleased from the simulated source: toast content identical to the no
   const options = { explorerBaseUrl: EXPLORERS.sepolia };
   const expected = buildNotification({ name: released.name, args: released.args, txHash: released.txHash }, lockedEscrow('1'), options);
   assert.deepEqual(toast.notification, expected);
-  assert.match(toast.notification.title, /Grant Funds Released/);
+  assert.match(toast.notification.title, /Trade Paid/);
   assert.match(toast.notification.body, /50000 USDC/);
   assert.match(toast.notification.body, /#1/);
   assert.equal(toast.notification.cta, `${EXPLORERS.sepolia}/tx/${released.txHash}`);

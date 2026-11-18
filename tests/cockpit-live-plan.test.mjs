@@ -18,7 +18,7 @@ test('config/live-scenarios.json: P1 lists exactly the six escrows of its testne
   const run = JSON.parse(readFileSync(new URL('../deployments/testnet.json', import.meta.url), 'utf8')).liveScenarios?.P1R;
   assert.ok(run, 'P1R recorded by scripts/live-scenarios.sh');
   assert.deepEqual(CONFIG.P1, { escrowIds: run.escrowIds });
-  assert.deepEqual(CONFIG.P1, { escrowIds: [180, 181, 182, 183, 185, 184] });
+  assert.deepEqual(CONFIG.P1, { escrowIds: [214, 215, 216, 217, 219, 218] });
   assert.deepEqual(Object.keys(CONFIG.P1), ['escrowIds'], 'same frozen format');
   assert.deepEqual(run.stages.map((s) => s.escrowId), run.escrowIds, 'one escrow per recorded stage, same order');
   assert.equal(run.escrowIds.length, 6);

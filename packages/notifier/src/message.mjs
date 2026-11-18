@@ -11,18 +11,18 @@ export const DEFAULT_OPTIONS = Object.freeze({ decimals: 6, symbol: 'USDC' });
 const TEMPLATES = {
   FundsReleased: ({ id, amount, to }) => ({
     kind: 'released',
-    title: `Grant Funds Released — escrow #${id}`,
+    title: `Trade Paid — escrow #${id}`,
     body: `${CHANNEL_NAME}: ${amount} released for escrow #${id} to ${to}, after proof verification.`,
   }),
   FallbackClaimed: ({ id, amount, to }) => ({
     kind: 'released-fallback',
-    title: `Grant Funds Released — escrow #${id} (fallback)`,
+    title: `Trade Paid — escrow #${id} (fallback)`,
     body: `${CHANNEL_NAME}: ${amount} released for escrow #${id} to ${to} through the fallback (claimFallback), because the reactive callback did not arrive.`,
   }),
   FundsRefunded: ({ id, amount, to }) => ({
     kind: 'refunded',
-    title: `Grant Funds Refunded — escrow #${id}`,
-    body: `${CHANNEL_NAME}: ${amount} refunded to the DAO ${to} for escrow #${id} (deadline passed with no verified proof).`,
+    title: `Homeowner Refunded — escrow #${id}`,
+    body: `${CHANNEL_NAME}: ${amount} refunded to the homeowner ${to} for escrow #${id} (deadline passed with no verified proof).`,
   }),
   EscrowVerified: ({ id, amount }) => ({
     kind: 'verified',
@@ -37,7 +37,7 @@ const TEMPLATES = {
   [DEADLINE_SOON]: ({ id, amount, args, escrow }) => ({
     kind: 'deadline-soon',
     title: `Deadline in 24h — escrow #${id}`,
-    body: `${CHANNEL_NAME}: escrow #${id} (${amount}) reaches its deadline on ${formatTimestamp(args.deadline ?? escrow.deadline)}. Without a verified proof by then, the DAO can be refunded.`,
+    body: `${CHANNEL_NAME}: escrow #${id} (${amount}) reaches its deadline on ${formatTimestamp(args.deadline ?? escrow.deadline)}. Without a verified proof by then, the homeowner can be refunded.`,
   }),
 };
 

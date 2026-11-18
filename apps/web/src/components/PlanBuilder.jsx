@@ -1,5 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import TopBar from './TopBar.jsx';
+import WalletHistory from './WalletHistory.jsx';
+import { runRecord, runsOf, walletHistory } from '../logic/wallet-history.js';
+import { walletRunAudit } from '../logic/wallet-run-audit.js';
+import DEPLOYMENT from '../../../../deployments/testnet.json';
 import { t } from '../copy/en.js';
 import { usePlanWallet } from '../hooks/usePlanWallet.js';
 import {
@@ -10,6 +14,8 @@ import { formatTokenAmount } from '../logic/token-amount.js';
 import '../plan.css';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
+const STACKS = Object.freeze({ main: DEPLOYMENT });
+const auditOf = (r) => walletRunAudit(r, STACKS);
 
 /** Initial form: the preset of a catalog scenario (P1, the visitor's own address in every role) or an empty plan. */
 function initialPlan(preset, account) {
@@ -25,8 +31,20 @@ function initialPlan(preset, account) {
  * the wallet: only a click on 'Lock the plan' does (one signature when the wallet can batch, otherwise one
  * confirmation per call). Once locked, the page of the plan opens (onLocked).
  */
-export default function PlanBuilder({ preset = null, initial = null, onBack, onLocked }) {
+export default function PlanBuilder({ preset = null, initial = null, runScenario = null, onBack, onLocked }) {
   const { account, chainOk, switchToSepolia, token, busy, error, progress, partialHash, lockPlan } = usePlanWallet();
+  // Runs of this preset already played in this browser (logic/wallet-history.js): listed instead of the form, so coming
+  // back to P1 in 'Your wallet' locks nothing again by itself; 'Play again' opens the form.
+  const scenarioId = runScenario ?? preset ?? 'PLAN';
+  const history = useSyncExternalStore(walletHistory.subscribe, walletHistory.getSnapshot, walletHistory.getSnapshot);
+  const myRuns = useMemo(() => runsOf(history, scenarioId), [history, scenarioId]);
+  const [again, setAgain] = useState(false);
+  // A locked plan is kept with its tracking address, where its proofs are read (the page adds its events).
+  const locked = (hash) => {
+    const ids = (planFromHash(hash)?.steps ?? []).map((s) => String(s.escrowId));
+    walletHistory.save(runRecord({ scenarioId, account, escrowIds: ids, track: hash, now: nowSeconds() }));
+    onLocked?.(hash);
+  };
   // initial: a plan prepared by the tracking page ('Re-lock for another trade'), shown as is, sent only on click.
   const [plan, setPlan] = useState(() => initial ?? initialPlan(preset, account));
   const [touched, setTouched] = useState(false);
@@ -60,8 +78,26 @@ export default function PlanBuilder({ preset = null, initial = null, onBack, onL
     setTouched(true);
     if (!check.ok || !account) return;
     const hash = await lockPlan(plan);
-    if (hash) onLocked?.(hash);
+    if (hash) locked(hash);
   };
+
+  if (!initial && !again && myRuns.length > 0) {
+    return (
+      <div className="plan-page">
+        <TopBar title={t(plan.preset ? 'plan.wallet.title' : 'builder.title')} onBack={onBack} />
+        <main className="plan-screen builder">
+          <WalletHistory
+            scenario={{ id: scenarioId === 'PLAN' ? t('plan.yours.title') : scenarioId }}
+            runs={myRuns}
+            auditOf={auditOf}
+            reviewing={null}
+            onReview={(r) => { if (r.track) window.location.hash = r.track; }}
+            onPlayAgain={() => setAgain(true)}
+          />
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="plan-page">
@@ -137,7 +173,7 @@ export default function PlanBuilder({ preset = null, initial = null, onBack, onL
         {progress && busy && <p className="story-note">{t('builder.progress', { sent: progress.sent, total: progress.total })}</p>}
         {error && <p className="wallet-alert" role="alert">{t('wallet.error', { message: error })}</p>}
         {partialHash && (
-          <button type="button" className="ghost builder-partial" onClick={() => onLocked?.(partialHash)}>
+          <button type="button" className="ghost builder-partial" onClick={() => locked(partialHash)}>
             {t('builder.partial', { n: planFromHash(partialHash)?.steps.length ?? 0 })}
           </button>
         )}

@@ -6,7 +6,7 @@ import PlanBuilder from './components/PlanBuilder.jsx';
 import PlanScreen from './components/PlanScreen.jsx';
 import ScenarioScreen from './components/ScenarioScreen.jsx';
 import StreamPlanScreen from './components/StreamPlanScreen.jsx';
-import { streamPlanById } from './logic/stream-plan.js';
+import { p4Mode, streamPlanById } from './logic/stream-plan.js';
 import './stream-plan.css';
 import WhatIfSection from './components/WhatIfSection.jsx';
 import TopBar from './components/TopBar.jsx';
@@ -14,25 +14,35 @@ import TourScreen from './components/TourScreen.jsx';
 import { t } from './copy/en.js';
 import { ABI_PROBLEMS } from './logic/abi.js';
 import { liveUrlFrom } from './logic/live-availability.js';
+import { hasLiveRun } from './logic/live-scenarios.js';
 import { WalletProvider } from './hooks/wallet-connection.jsx';
-import { HOME, parseRoute, planNewRoute, planRoute, routeHash, scenarioRoute } from './logic/routes.js';
+import { HOME, parseRoute, planNewRoute, planRoute, routeHash, scenarioRoute, truthfulStreamRoute } from './logic/routes.js';
 import { planById, scenarioById } from './logic/scenarios.js';
 // HUD layer ('Obsidian Telemetry'): loaded after styles.css (main.jsx), same tokens, layout heights unchanged.
 import './hud.css';
 
 // Public scenario → testnet escrow association (no URL, no hash): each scenario reads only its own escrow in Real run.
 import LIVE_SCENARIOS from '../../../config/live-scenarios.json';
+import TESTNET_DEPLOYMENT from '../../../deployments/testnet.json';
 // Public scenario → Foundry tests table (level 3, 'Prove' line): names of tests that exist in packages/contracts/test.
 import SCENARIO_TESTS from '../../../config/scenario-tests.json';
 
 // Subgraph URL: only from the environment (VITE_SUBGRAPH_URL), never a value in the code. Empty = Live unavailable.
 const LIVE_URL = liveUrlFrom({ VITE_SUBGRAPH_URL: import.meta.env.VITE_SUBGRAPH_URL });
 
+// What the P4 screen shows: its recorded run ('real') or its simulation (logic/p4-real-run.js p4Mode).
+const P4_SHOWN = p4Mode(TESTNET_DEPLOYMENT, LIVE_SCENARIOS);
+
+/** Mode a scenario or a plan opens in when the visitor has not chosen one: Real run when it ran on testnet. */
+const defaultModeOf = (id) => (hasLiveRun(id, LIVE_SCENARIOS) ? 'live' : 'simulate');
+
 function currentRoute() {
   if (typeof window === 'undefined') return HOME;
-  const route = parseRoute(window.location.hash);
-  // #/try stays an entry link: it opens S1 in 'Your wallet', and the address bar shows that scenario route.
-  if (window.location.hash === '#/try') window.history.replaceState(null, '', routeHash(route));
+  const parsed = parseRoute(window.location.hash);
+  const route = truthfulStreamRoute(parsed, P4_SHOWN);
+  // #/try stays an entry link: it opens S1 in 'Your wallet', and the address bar shows that scenario route. P4 under
+  // the wrong mode (an old #/scenario/P4/simulate link once its run is recorded) is rewritten the same way.
+  if (window.location.hash === '#/try' || route !== parsed) window.history.replaceState(null, '', routeHash(route));
   return route;
 }
 
@@ -55,7 +65,9 @@ export default function App() {
 
 function Cockpit() {
   const [route, setRoute] = useState(currentRoute);
-  const [mode, setMode] = useState('simulate');
+  // Mode chosen by the visitor (Simulate / Real run); null until a choice: a scenario or a plan that ran on testnet
+  // then opens on its Real run (the proof first), the others on Simulate.
+  const [mode, setMode] = useState(null);
   // Last scenario opened: the home page brings its card back into view (fluid navigation for a recording).
   const [lastId, setLastId] = useState(null);
   // Scenario selected in 'What if…?' (its detail panel and loop animation); back from a scenario, that one.
@@ -127,13 +139,14 @@ function Cockpit() {
       </>
     );
   }
-  // Stream plan (P4 'I buy the kit and hire the trades'): Simulate only, its own screen.
+  // Stream plan (P4 'I buy the kit and hire the trades'): its recorded run (Real run) or its simulation, its own screen;
+  // opened from the 3D page, on the step the 3D was showing.
   const streamPlan = route.screen === 'streamPlan' ? streamPlanById(route.id) : null;
   if (streamPlan) {
     return (
       <>
         {abiAlert}
-        <StreamPlanScreen key={streamPlan.id} plan={streamPlan} onBack={goHome} />
+        <StreamPlanScreen key={`${streamPlan.id}-${route.step ?? ''}-${route.audit ? 'audit' : ''}`} plan={streamPlan} initialStep={route.step ?? null} initialAudit={Boolean(route.audit)} onBack={goHome} />
       </>
     );
   }
@@ -143,11 +156,13 @@ function Cockpit() {
       <>
         {abiAlert}
         <PlanScreen
-          key={plan.id}
+          key={`${plan.id}-${route.step ?? ''}-${route.audit ? 'audit' : ''}`}
           plan={plan}
           liveUrl={LIVE_URL}
           liveScenarios={LIVE_SCENARIOS}
-          initialMode={route.mode ?? (mode === 'live' ? 'live' : 'simulate')}
+          initialMode={route.mode ?? mode ?? defaultModeOf(plan.id)}
+          initialStep={route.step ?? null}
+          initialAudit={Boolean(route.audit)}
           onModeChange={changeMode}
           onOpenWallet={planWithPreset}
           onBack={goHome}
@@ -166,7 +181,7 @@ function Cockpit() {
           liveUrl={LIVE_URL}
           liveScenarios={LIVE_SCENARIOS}
           scenarioTests={SCENARIO_TESTS}
-          initialMode={route.mode ?? mode}
+          initialMode={route.mode ?? mode ?? (scenario.live ? defaultModeOf(scenario.id) : 'simulate')}
           onModeChange={changeMode}
           onBack={goHome}
           onNavigate={navigate}

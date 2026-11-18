@@ -16,11 +16,11 @@ const SCENARIOS = readJson('config', 'live-scenarios.json');
 const STAGES = DEPLOYMENTS.liveScenarios.P1R.stages;
 const stageOf = (id) => STAGES.find((s) => Number(s.escrowId) === id);
 
-test('six steps in the order of P1.escrowIds: 180, 181, 182, 183, 185, 184', () => {
+test('six steps in the order of P1.escrowIds: 214, 215, 216, 217, 219, 218', () => {
   const steps = buildPoolRun({ deployments: DEPLOYMENTS, scenarios: SCENARIOS });
-  assert.deepEqual(steps.map((s) => s.id), [180, 181, 182, 183, 185, 184]);
+  assert.deepEqual(steps.map((s) => s.id), [214, 215, 216, 217, 219, 218]);
   assert.deepEqual(steps.map((s) => s.id), SCENARIOS.P1.escrowIds);
-  assert.deepEqual(poolRun.map((s) => s.id), [180, 181, 182, 183, 185, 184], 'the default run reads the same records');
+  assert.deepEqual(poolRun.map((s) => s.id), [214, 215, 216, 217, 219, 218], 'the default run reads the same records');
   assert.equal(getPoolRun(), poolRun);
 });
 
@@ -41,27 +41,27 @@ test('totals: 1.00 paid to the trades, 0.15 refunded then locked again', () => {
   assert.equal(fixedAmount('1000000'), '1.00');
   assert.equal(fixedAmount('150000'), '0.15');
   assert.equal(fixedAmount('abc'), null);
-  assert.equal(idRange(steps), '#180–#185');
+  assert.equal(idRange(steps), '#214–#219');
 });
 
-test('183 refunded by the cron; 185 replaces 183 for the new heating installer', () => {
+test('217 refunded by the cron; 219 replaces 217 for the new heating installer', () => {
   const steps = buildPoolRun({ deployments: DEPLOYMENTS, scenarios: SCENARIOS });
-  const s183 = steps.find((s) => s.id === 183);
-  const s185 = steps.find((s) => s.id === 185);
-  assert.equal(s183.outcome, 'REFUNDED');
-  assert.equal(s183.refundedBy, 'cron');
-  assert.equal(s183.replaces, null);
-  assert.equal(s185.replaces, 183);
-  assert.equal(s185.trade, 'New heating installer');
-  assert.equal(s185.title, 'Filtration, pump & heating');
+  const s217 = steps.find((s) => s.id === 217);
+  const s219 = steps.find((s) => s.id === 219);
+  assert.equal(s217.outcome, 'REFUNDED');
+  assert.equal(s217.refundedBy, 'cron');
+  assert.equal(s217.replaces, null);
+  assert.equal(s219.replaces, 217);
+  assert.equal(s219.trade, 'New heating installer');
+  assert.equal(s219.title, 'Filtration, pump & heating');
   for (const s of steps.filter((x) => x.outcome === 'RELEASED')) assert.equal(s.refundedBy, null);
 });
 
 test('without a recorded refundedBy, a REFUNDED escrow with no manual refund transaction is credited to the cron', () => {
   const copy = structuredClone(DEPLOYMENTS);
-  delete copy.liveScenarios.P1R.stages.find((s) => s.escrowId === 183).refundedBy;
-  const s183 = buildPoolRun({ deployments: copy, scenarios: SCENARIOS }).find((s) => s.id === 183);
-  assert.equal(s183.refundedBy, 'cron');
+  delete copy.liveScenarios.P1R.stages.find((s) => s.escrowId === 217).refundedBy;
+  const s217 = buildPoolRun({ deployments: copy, scenarios: SCENARIOS }).find((s) => s.id === 217);
+  assert.equal(s217.refundedBy, 'cron');
 });
 
 test('every proof link is txUrl(...) on sepolia.etherscan.io (lock, approval) or lasna.reactscan.net (callback)', () => {
@@ -84,27 +84,27 @@ test('every proof link is txUrl(...) on sepolia.etherscan.io (lock, approval) or
 
 test('a hash removed from a copy of the record removes its link only, without error', () => {
   const copy = structuredClone(DEPLOYMENTS);
-  const target = copy.liveScenarios.P1R.stages.find((s) => s.escrowId === 181);
+  const target = copy.liveScenarios.P1R.stages.find((s) => s.escrowId === 215);
   delete target.submitProofTx;
-  copy.liveScenarios.P1R.stages.find((s) => s.escrowId === 184).reactiveTx = 'not-a-hash';
+  copy.liveScenarios.P1R.stages.find((s) => s.escrowId === 218).reactiveTx = 'not-a-hash';
   let steps;
   assert.doesNotThrow(() => { steps = buildPoolRun({ deployments: copy, scenarios: SCENARIOS }); });
-  const s181 = steps.find((s) => s.id === 181);
-  assert.ok(!('approval' in s181.proofs), 'approval link gone');
-  assert.ok(!('approval' in s181.hashes));
-  assert.equal(s181.proofs.lock, txUrl('sepolia', stageOf(181).lockTx), 'lock link intact');
-  assert.equal(s181.proofs.callback, txUrl('lasna', stageOf(181).reactiveTx), 'callback link intact');
-  const s184 = steps.find((s) => s.id === 184);
-  assert.ok(!('callback' in s184.proofs), 'malformed hash: no link');
-  assert.equal(s184.proofs.approval, txUrl('sepolia', stageOf(184).submitProofTx));
+  const s215 = steps.find((s) => s.id === 215);
+  assert.ok(!('approval' in s215.proofs), 'approval link gone');
+  assert.ok(!('approval' in s215.hashes));
+  assert.equal(s215.proofs.lock, txUrl('sepolia', stageOf(215).lockTx), 'lock link intact');
+  assert.equal(s215.proofs.callback, txUrl('lasna', stageOf(215).reactiveTx), 'callback link intact');
+  const s218 = steps.find((s) => s.id === 218);
+  assert.ok(!('callback' in s218.proofs), 'malformed hash: no link');
+  assert.equal(s218.proofs.approval, txUrl('sepolia', stageOf(218).submitProofTx));
   // The original record is untouched.
-  assert.ok(buildPoolRun({ deployments: DEPLOYMENTS, scenarios: SCENARIOS }).find((s) => s.id === 181).proofs.approval);
+  assert.ok(buildPoolRun({ deployments: DEPLOYMENTS, scenarios: SCENARIOS }).find((s) => s.id === 215).proofs.approval);
 });
 
 test('an escrow of the plan without a recorded stage is left out; no record gives no step', () => {
   const copy = structuredClone(DEPLOYMENTS);
-  copy.liveScenarios.P1R.stages = copy.liveScenarios.P1R.stages.filter((s) => s.escrowId !== 182);
-  assert.deepEqual(buildPoolRun({ deployments: copy, scenarios: SCENARIOS }).map((s) => s.id), [180, 181, 183, 185, 184]);
+  copy.liveScenarios.P1R.stages = copy.liveScenarios.P1R.stages.filter((s) => s.escrowId !== 216);
+  assert.deepEqual(buildPoolRun({ deployments: copy, scenarios: SCENARIOS }).map((s) => s.id), [214, 215, 217, 219, 218]);
   assert.deepEqual(buildPoolRun({ deployments: {}, scenarios: SCENARIOS }), []);
   assert.deepEqual(buildPoolRun({ deployments: DEPLOYMENTS, scenarios: {} }), []);
 });

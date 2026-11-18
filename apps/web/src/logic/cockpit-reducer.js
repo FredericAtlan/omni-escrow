@@ -6,7 +6,7 @@
 import { DEFAULT_DURATION, isRunning, prune } from './animation.js';
 import { applyTarget, toState } from './escrow-states.js';
 import {
-  EVENT_HERE, EVENT_TO_EDGES, EVENT_TO_STATE, initialEdges, initialNodes, isAnimatedEvent, REJECTED_ATTEMPT_EDGE,
+  EVENT_HERE, EVENT_TO_EDGES, EVENT_TO_STATE, initialEdges, initialNodes, isAnimatedEvent, READ_EVENT_CONTRACT, REJECTED_ATTEMPT_EDGE,
 } from './graph-model.js';
 import { edgeValue, mergeFacts, nodeRows, sameRows } from './node-facts.js';
 
@@ -105,7 +105,25 @@ function withDerived(state, patch) {
   return { ...merged, here, edges, nodes };
 }
 
+/**
+ * Event read but never animated (READ_EVENT_CONTRACT: CallbackSkipped, E1's late Reactive callback): the escrow already
+ * followed remembers it (Reactive then says 'callback skipped'), with no state change and no animation. Ignored for an
+ * escrow the graph does not follow.
+ */
+function applyReadEvent(state, event, now) {
+  const escrowId = String(event.escrowId);
+  const previous = state.escrows[escrowId] ?? null;
+  if (!previous) return state;
+  if (event.id && state.log.some((entry) => entry.id === event.id)) return state;
+  const entry = { ...event, escrowId, outcome: 'noop', from: previous.state, to: previous.state, receivedAt: now };
+  const log = state.log.length >= MAX_LOG ? [...state.log.slice(state.log.length - MAX_LOG + 1), entry] : [...state.log, entry];
+  const escrows = { ...state.escrows, [escrowId]: { ...previous, facts: mergeFacts(previous.facts, event) } };
+  return withDerived(state, { now, log, escrows });
+}
+
 function applyEvent(state, event, now) {
+  if (event && Object.prototype.hasOwnProperty.call(READ_EVENT_CONTRACT, event.name)
+    && event.escrowId !== undefined && event.escrowId !== null) return applyReadEvent(state, event, now);
   if (!event || !isAnimatedEvent(event.name) || event.escrowId === undefined || event.escrowId === null) return state;
   if (event.id && state.log.some((entry) => entry.id === event.id)) return state;
   const escrowId = String(event.escrowId);
@@ -146,9 +164,14 @@ function applyEvent(state, event, now) {
  * Rejected attempt (e.g. InvalidSignature): no on-chain event, no state change. The DAO → ProofVerifier edge
  * pulses once in --oe-danger and stops at ProofVerifier; the DAOEscrow badge is untouched.
  */
-function applyAttempt(state, now) {
+function applyAttempt(state, now, reason = null) {
   const anim = { edgeId: REJECTED_ATTEMPT_EDGE, startedAt: now, duration: DEFAULT_DURATION, eventId: null, rejected: true };
-  return withDerived(state, { now, activeAnimations: [...prune(state.activeAnimations, now), anim] });
+  // The tracked escrow remembers the refused attempt (ProofVerifier shows it): its state and badge do not change.
+  const tracked = state.focusId !== null && state.focusId !== undefined ? state.escrows[state.focusId] : null;
+  const escrows = tracked
+    ? { ...state.escrows, [state.focusId]: { ...tracked, facts: { ...tracked.facts, rejected: reason ?? 'rejected' } } }
+    : state.escrows;
+  return withDerived(state, { now, escrows, activeAnimations: [...prune(state.activeAnimations, now), anim] });
 }
 
 /**
@@ -180,7 +203,7 @@ export function reducer(state, action) {
     case 'event':
       return applyEvent(state, action.event, Number.isFinite(action.now) ? action.now : state.now);
     case 'attempt':
-      return applyAttempt(state, Number.isFinite(action.now) ? action.now : state.now);
+      return applyAttempt(state, Number.isFinite(action.now) ? action.now : state.now, action.reason ?? null);
     case 'here':
       return applyHere(state, action.node, Number.isFinite(action.now) ? action.now : state.now);
     case 'tick':

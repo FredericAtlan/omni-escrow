@@ -49,7 +49,7 @@ test('P1 graph nodes: you, vault, 6 escrows, the 4 trades with their imposed lab
   assert.deepEqual(Object.values(TRADE_NODE).sort(), [...trades].sort());
 
   // Real run: the testnet escrows of config/live-scenarios.json, in step order.
-  assert.deepEqual(LIVE_CONFIG.P1.escrowIds, [180, 181, 182, 183, 185, 184]);
+  assert.deepEqual(LIVE_CONFIG.P1.escrowIds, [214, 215, 216, 217, 219, 218]);
   const live = buildPlanGraph(PLAN_P1, await liveEvents(), null, { escrowIds: P1_IDS });
   assert.deepEqual(live.nodes.filter((n) => n.id.startsWith('escrow-')).map((n) => n.id), P1_IDS.map((id) => `escrow-${id}`));
 

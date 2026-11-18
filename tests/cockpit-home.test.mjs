@@ -29,7 +29,7 @@ test('P1 is the main scenario of the home page, first card of the hero', () => {
 });
 
 test('every existing scenario is in exactly one "What if…?" group; S1 in "Single job"; none removed', () => {
-  assert.deepEqual(whatIfGroups.map((g) => g.key), ['safe', 'running', 'single']);
+  assert.deepEqual(whatIfGroups.map((g) => g.key), ['single', 'safe', 'running']);
   const placed = whatIfGroups.flatMap((g) => g.ids);
   assert.equal(placed.length, new Set(placed).size, 'no scenario twice');
   assert.deepEqual([...placed].sort(), [...SCENARIO_IDS].sort(), 'the whole catalog');

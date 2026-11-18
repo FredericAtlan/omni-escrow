@@ -85,8 +85,8 @@ test('landscaper incident: paused on day 2, stopped, he keeps what flowed, exact
 });
 
 test('mode labels and counter text in test USDC', () => {
-  assert.equal(modeLabel('by-the-day'), 'By the day');
-  assert.equal(modeLabel('by-the-task'), 'By the task');
+  assert.equal(modeLabel('by-the-day'), 'Continuous');
+  assert.equal(modeLabel('by-the-task'), 'Per task');
   assert.throws(() => modeLabel('weekly'));
   assert.equal(counterText(73700, 100000), '0.0737 / 0.10 test USDC');
   assert.equal(counterText(250000, 100000), '0.1000 / 0.10 test USDC', 'never above the cap');

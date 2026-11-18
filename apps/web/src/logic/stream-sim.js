@@ -1,6 +1,6 @@
 // Payments of the scenario 'I buy the kit and hire the trades' (P4), in simulation: pure logic, no DOM, no three,
 // importable by node --test, the cockpit and the 3D page. All sums are integer micro-units of the test token (6
-// decimals). An artisan paid 'By the day' receives a stream (a rate per day up to a cap); an artisan paid 'By the task'
+// decimals). An artisan paid 'Continuous' receives a stream (a rate per day up to a cap); an artisan paid 'Per task'
 // is paid once when the task is done. Each material the homeowner buys leaves the vault when it is delivered, before
 // its step. Times are seconds from the start of the demo (one day lasts dayLength seconds). The landscaper incident:
 // he stops checking in on day 2, the stream is paused by Reactive, then stopped (he keeps what flowed), and a second
@@ -9,7 +9,7 @@ import { stepCapMicro } from './stream-scenarios.js';
 import { streamCounter, testAmount, toMicro, vaultText } from './token-amount.js';
 
 export const PAUSE_LABEL = 'Paused by Reactive · no check-in';
-export const MODE_LABELS = Object.freeze({ 'by-the-day': 'By the day', 'by-the-task': 'By the task' });
+export const MODE_LABELS = Object.freeze({ 'by-the-day': 'Continuous', 'by-the-task': 'Per task' });
 export const STREAM_STATES = Object.freeze(['pending', 'working', 'flowing', 'paused', 'stopped', 'done']);
 
 const num = (v) => (typeof v === 'number' && !Number.isNaN(v) ? v : 0);
@@ -19,13 +19,13 @@ export function pauseLabel() {
   return PAUSE_LABEL;
 }
 
-/** 'By the day' | 'By the task' from the mode of a step. */
+/** 'Continuous' | 'Per task' from the mode of a step. */
 export function modeLabel(mode) {
   if (!Object.prototype.hasOwnProperty.call(MODE_LABELS, mode)) throw new Error(`unknown payment mode: ${mode}`);
   return MODE_LABELS[mode];
 }
 
-/** Stream of a step paid by the day: { rate, cap } in micro-units per day and in total, start and end in seconds. */
+/** Stream of a step paid continuously: { rate, cap } in micro-units per day and in total, start and end in seconds. */
 export function stepStream(step, dayLength) {
   if (step?.mode !== 'by-the-day') return null;
   const day = num(dayLength) || 1;

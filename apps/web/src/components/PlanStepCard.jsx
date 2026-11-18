@@ -16,10 +16,13 @@ const STATUS_TONE = Object.freeze({
  * One step of a plan: trade, amount, deadline, status badge (Locked → Approved → Paid, or Deadline passed →
  * Refunded) and a 'Proof' toggle listing the transactions of THIS step's escrow. Real run: each transaction links
  * to its explorer page (logic/explorers.js); Simulate: the fixture transaction, marked 'Simulated', no link.
+ * In the three-column screen, rule (logic/trust-view.js ruleOf) says what Reactive did, and focus marks the step of
+ * the replay cursor ('now') or a step of the trade shown on the right ('trade'); auditHref (Real run) links the step
+ * to the cockpit's audit of the run, opened on this step ('proof ↗').
  */
 function PlanStepCard({
   step, index, live = false, timeline = null, real = null, canApprove = false, approving = false, onApprove = null, as = 'li',
-  nowSec = null,
+  nowSec = null, rule = null, focus = null, auditHref = null,
 }) {
   const [open, setOpen] = useState(false);
   const status = step.status;
@@ -44,7 +47,8 @@ function PlanStepCard({
   const token = live ? tokenOptions() : {};
   return (
     <Tag
-      className={`plan-card tone-${status ? STATUS_TONE[status] : 'none'}`}
+      className={`plan-card tone-${status ? STATUS_TONE[status] : 'none'}${focus === 'now' ? ' is-now' : focus === 'trade' ? ' is-trade' : ''}`}
+      aria-current={focus === 'now' ? 'step' : undefined}
       data-step={step.key}
       aria-label={t('plan.card.aria', { n: index + 1, step: stepText, trade: tradeText, status: statusText })}
     >
@@ -60,6 +64,8 @@ function PlanStepCard({
         <dd>{deadlineText}</dd>
       </dl>
       <StepStatusBadge statusText={statusText} wait={wait} />
+      {/* Three-column screen: what the rule (the contract + Reactive) did, or waits for, on this step. */}
+      {rule && <p className={`plan-card-rule is-${rule}`}>{t(`trust.rule.${rule}`)}</p>}
       {status === 'REFUNDED' && step.refundByCron && <p className="plan-card-note">{t('plan.card.cron')}</p>}
       {history && <p className="plan-card-note plan-card-history">{history}</p>}
       {onApprove && canApprove && (
@@ -78,6 +84,7 @@ function PlanStepCard({
           ))}
         </ul>
       )}
+      {auditHref && <AuditLink href={auditHref} n={index + 1} />}
       {proofLinks.length <= 1 && (
         <button type="button" className="ghost plan-card-proof" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           <Icon name="external" size={12} /> {t('plan.card.proof')}
@@ -99,6 +106,11 @@ function PlanStepCard({
       ))}
     </Tag>
   );
+}
+
+/** 'proof ↗': the cockpit's audit of the real run, opened on step n (same tab; the screen reopens with it). */
+export function AuditLink({ href, n }) {
+  return <a className="plan-card-audit" href={href} aria-label={t('plan.card.audit.aria', { n })}>{t('plan.card.audit')}</a>;
 }
 
 export default memo(PlanStepCard);

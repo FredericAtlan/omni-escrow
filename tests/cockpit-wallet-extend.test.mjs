@@ -199,7 +199,7 @@ test('panel and engine: "deadline soon" alert (E3), extend button, S4 check with
   assert.match(screen, /wallet\.step === 'hold' \? t\('wallet\.status\.hold'\)/);
   assert.equal(
     t('wallet.alert.deadlineSoon', { id: '9', time: '12:03:00 UTC', left: '2 min 05 s' }),
-    'Deadline soon: escrow #9 expires at 12:03:00 UTC (in 2 min 05 s). Without an extension, the Reactive CRON refunds it and the grant is lost. Extend it now.',
+    'Deadline soon: escrow #9 expires at 12:03:00 UTC (in 2 min 05 s). Without an extension, the Reactive CRON refunds it and the trade is not paid. Extend it now.',
   );
   assert.ok(COPY['wallet.tx.extendDeadline']);
 });

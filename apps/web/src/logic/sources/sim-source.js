@@ -3,7 +3,7 @@
 // scenario screen. Clock and scheduler are injectable.
 import { REPLAY_STEP_MS } from '../animation.js';
 import { replayScenario } from '../fixtures.js';
-import { ANIMATED_EVENTS, isAnimatedEvent } from '../graph-model.js';
+import { ANIMATED_EVENTS, isAnimatedEvent, READ_EVENT_CONTRACT } from '../graph-model.js';
 import { makeEvent } from './event.js';
 
 export const DEFAULT_STEP_MS = REPLAY_STEP_MS;
@@ -21,7 +21,8 @@ export function simulateScenario(scenario, fixtures) {
  * event (wait, rejected attempt, CallbackSkipped).
  */
 export function observationEvent(obs) {
-  if (!obs || !obs.event || !isAnimatedEvent(obs.event)) return null;
+  // Animated events, plus the ones read but never animated (CallbackSkipped: E1's late callback, remembered by the graph).
+  if (!obs || !obs.event || !(isAnimatedEvent(obs.event) || Object.prototype.hasOwnProperty.call(READ_EVENT_CONTRACT, obs.event))) return null;
   const { escrowId: _id, ...args } = obs.args ?? {};
   return makeEvent({ name: obs.event, escrowId: obs.escrowId, txHash: obs.txHash, blockTimestamp: obs.timestamp, args, chain: obs.chain });
 }

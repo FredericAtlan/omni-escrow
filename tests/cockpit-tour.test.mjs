@@ -34,7 +34,7 @@ test('chapters: S1 then S2 of the catalog, chapter.tour.* titles, Live escrows f
     assert.ok(t(chapter.titleKey) && t(chapter.titleKey) !== chapter.titleKey, chapter.titleKey);
     assert.ok(Object.isFrozen(chapter));
   }
-  assert.equal(t('chapter.tour.success'), 'Success path: paid on merge');
+  assert.equal(t('chapter.tour.success'), 'Success path: paid on approval');
   // Run live of the tour = Run live of the scenario screen: each chapter reads the escrow of its scenario.
   const mapping = JSON.parse(read('config', 'live-scenarios.json'));
   for (const chapter of TOUR_CHAPTERS) {

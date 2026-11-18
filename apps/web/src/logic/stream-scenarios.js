@@ -94,7 +94,7 @@ function checkScenario(id, sc) {
   const inc = sc.incident;
   if (inc) {
     const step = sc.steps.find((s) => s.n === inc.step);
-    if (!step || step.mode !== 'by-the-day') fail(`${id}: incident must name a step paid by the day`);
+    if (!step || step.mode !== 'by-the-day') fail(`${id}: incident must name a step paid continuously`);
     if (inc.artisan !== step.artisan) fail(`${id}: incident artisan must be the artisan of its step`);
     if (!isInt(inc.stopsOnDay) || inc.stopsOnDay > step.days) fail(`${id}: stopsOnDay inside the stream`);
     const dayStart = step.startAt + (inc.stopsOnDay - 1) * sc.dayLength;

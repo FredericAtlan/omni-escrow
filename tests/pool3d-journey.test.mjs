@@ -68,11 +68,11 @@ test('entry:The plan → planning, Replay in 3D → animation, for P1 and P4; th
   const hrefs = (c) => Object.fromEntries(c.links.map((l) => [l.label, l.href]));
   assert.deepEqual(hrefs(p1), {
     'The plan': './pool-3d.html?scenario=P1', 'Replay in 3D': './pool-3d.html?scenario=P1&view=3d',
-    'On-chain proofs': '#/scenario/P1/real-run', 'Try with your wallet': hrefs(p1)['Try with your wallet'],
+    'Real run': '#/scenario/P1/real-run?audit=1', 'Try with your wallet': hrefs(p1)['Try with your wallet'],
   });
   assert.match(hrefs(p1)['Try with your wallet'], /^#\//);
   assert.deepEqual(hrefs(p4), {
-    'The plan': './pool-3d.html?scenario=P4', 'Replay in 3D': './pool-3d.html?scenario=P4&view=3d', 'On-chain proofs': '#/scenario/P4/simulate',
+    'The plan': './pool-3d.html?scenario=P4', 'Replay in 3D': './pool-3d.html?scenario=P4&view=3d', 'Real run': '#/scenario/P4/real-run?audit=1',
   });
 });
 

@@ -13,7 +13,7 @@ const read = (...p) => readFileSync(join(ROOT, ...p), 'utf8');
 const HERO = read('apps', 'web', 'src', 'components', 'HomeHero.jsx');
 const PLAN = read('apps', 'web', 'src', 'components', 'PlanScreen.jsx');
 const PAGE = read('apps', 'web', 'pool-3d.html');
-const LINK = /<a\b[^>]*href="\.\/pool-3d\.html"[^>]*>\{t\('home\.hero\.see3d'\)\}<\/a>/;
+const LINK = /<a\b[^>]*href="\.\/pool-3d\.html\?scenario=P1&amp;view=3d"[^>]*>\{t\('home\.hero\.see3d'\)\}<\/a>/;
 
 test("copy key home.hero.see3d is 'See it in 3D'", () => {
   assert.equal(t('home.hero.see3d'), 'See it in 3D');
@@ -36,7 +36,7 @@ test("the home hero's P1 card links to the 3D page beside 'On-chain proofs'", ()
   assert.match(HERO, /card\.links\.map\(/, 'rendered from the card links');
 });
 
-test('the Real run screen of the pool project links to ./pool-3d.html', () => {
+test('the Real run screen of the pool project links to the 3D replay of the same project (./pool-3d.html?scenario=P1&view=3d)', () => {
   assert.match(PLAN, LINK);
   assert.match(PLAN, /\{live && plan\.id === MAIN_PLAN_ID && liveIds !== null && \(/, 'only for P1 in Real run');
 });

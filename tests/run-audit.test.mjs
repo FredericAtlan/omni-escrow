@@ -21,7 +21,15 @@ test('P1 audit: six steps, lock → approval → Reactive decision on Lasna; the
   });
   const refunded = a.steps.find((s) => s.outcome === 'refunded');
   assert.match(refunded.result, /Refunded to the homeowner by the Reactive cron.*then locked again/);
-  assert.equal(a.who.length, 5, 'four contracts and one wallet');
+  // Lot R (18/11): one wallet per role — four contracts, then Homeowner, Who approves and the four trades.
+  assert.equal(a.who.length, 10, 'four contracts and six role wallets');
+  assert.deepEqual(a.who.filter((w) => w.group === 'wallet').map((w) => w.label),
+    ['Homeowner', 'Who approves', 'Pool builder', 'Excavation crew', 'Heating installer', 'New heating installer']);
+  const approvals = a.steps.flatMap((s) => s.links).filter((l) => l.role === 'Approved (proof)');
+  assert.equal(approvals.length, 5);
+  assert.ok(approvals.every((l) => l.actor === 'Who approves'), 'every approval is signed and sent by Who approves');
+  assert.ok(a.steps.filter((s) => s.outcome === 'paid').every((s) => /once Who approves approved the step/.test(s.result)));
+  assert.match(a.checks[1].text, /here Who approves, a wallet distinct from the homeowner/);
 });
 
 test('P4 audit: tasks released by the callback on Sepolia; stream 9 paused by Reactive and stopped; purchases', () => {
@@ -46,7 +54,7 @@ test('no recorded run: no audit, no button; every link of the window opens an ex
     const html = renderAudit(runAudit(DEP, id));
     for (const m of html.matchAll(/<a href="([^"]+)"/g)) assert.match(m[1], /^https:\/\/(sepolia\.etherscan\.io|lasna\.reactscan\.net)\//);
     assert.match(html, /Who's who[\s\S]*Step by step[\s\S]*How to check it yourself[\s\S]*Download the proofs \(JSON\)/);
-    assert.match(renderPlanView(id), /data-audit="/);
+    assert.match(renderPlanView(id), new RegExp(`<a class="audit-open" href="\\./index\\.html#/scenario/${id}/real-run\\?audit=1">`), 'opens the cockpit audit (lot 2)');
   }
 });
 
@@ -64,8 +72,15 @@ test('cockpit: the same audit window on the P1 real run and the P4 recorded run'
   assert.match(comp, /runAudit\(TESTNET_DEPLOYMENT, scenarioId\)/);
   assert.match(comp, /<dialog ref=\{dialog\} className="help-dialog run-audit"/);
   assert.match(comp, /onCancel=\{\(e\) => \{ e\.preventDefault\(\); close\(\); \}\}/);
+  // Lot 2 (18/11): one audit window per screen, behind the 'Proof · real run' door of the trio (ProjectTrio.jsx).
+  const trio = SRC('src', 'components', 'ProjectTrio.jsx');
+  assert.match(trio, /<RunAudit scenarioId=\{scenarioId\} autoOpen=\{autoOpen\} focusStep=\{focusStep\} label=\{t\('trio\.proof'\)\}/);
+  assert.doesNotMatch(trio, /<p[^>]*><RunAudit/, 'a dialog never sits in a paragraph');
   const plan = SRC('src', 'components', 'PlanScreen.jsx');
-  assert.match(plan, /live && plan\.id === MAIN_PLAN_ID && <div className="run-audit-bar"><RunAudit scenarioId="P1" \/><\/div>/);
-  assert.doesNotMatch(plan, /<p[^>]*><RunAudit/, 'a dialog never sits in a paragraph');
-  assert.match(SRC('src', 'components', 'StreamPlanScreen.jsx'), /<RunAudit scenarioId="P4" \/>/);
+  assert.equal((plan.match(/<ProjectTrio\b/g) ?? []).length, 1);
+  assert.doesNotMatch(plan, /<RunAudit\b/, 'no second audit window');
+  assert.match(plan, /<ProjectTrio scenarioId=\{plan\.id\} live=\{live && liveIds !== null\}/);
+  const stream = SRC('src', 'components', 'StreamPlanScreen.jsx');
+  assert.match(stream, /<ProjectTrio scenarioId="P4" live autoOpen=\{initialAudit\} focusStep=\{initialStep\} \/>/);
+  assert.doesNotMatch(stream, /<RunAudit\b/, 'no second audit window');
 });

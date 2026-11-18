@@ -19,7 +19,7 @@
       .hud > * { pointer-events:auto; }
       h1 { font-size:17px; margin:0 8px 0 0; text-shadow:0 1px 0 #fff8; }
       .hud-scenario { display:block; margin-top:2px; font-size:13px; font-weight:600; opacity:.85; } .hud-scenario:empty { display:none; }
-      button, a.back { font:inherit; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:6px 14px; cursor:pointer; text-decoration:none; }
+      button, a.back, a.audit-open { font:inherit; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:6px 14px; cursor:pointer; text-decoration:none; }
       button.primary { background:var(--accent); color:#fff; border-color:transparent; }
       button:disabled { opacity:.55; cursor:default; }
       .chips { position:fixed; left:16px; top:56px; display:flex; flex-direction:column; gap:6px; }
@@ -63,6 +63,7 @@
       body:not([data-screen="scene"]) #stage, body:not([data-screen="scene"]) .dock, body:not([data-screen="scene"]) #medallion,
       body:not([data-screen="scene"]) #play, body:not([data-screen="scene"]) #best, body:not([data-screen="scene"]) #plan-view,
       body:not([data-screen="scene"]) #change, body:not([data-screen="scene"]) #sound, body:not([data-screen="scene"]) #panel { display:none !important; }
+      #sound[hidden] { display:none !important; }
       body.no-webgl #loading { display:none; }
       .dock { display:contents; }
       /* Below 1080px the vault no longer fits beside the centred narration: chips (phones), vault and narration stack at the bottom, and the header may wrap to two lines. */
@@ -80,6 +81,8 @@
       #opening h2 { margin:0 0 4px; font-size:22px; } #opening .lead { margin:0 0 12px; opacity:.8; font-size:14px; }
       #opening .choice { display:block; width:100%; text-align:left; border-radius:14px; padding:12px 14px; margin-top:8px; }
       #opening .choice b { display:block; font-size:16px; } #opening .choice small { opacity:.75; }
+      #opening .choice .choice-pay { display:block; font-size:12px; font-weight:700; letter-spacing:.06em; color:var(--accent); margin-bottom:2px; }
+      #opening .choice .choice-line { display:block; font-size:14px; margin:2px 0; }
       #opening .choice:hover, #opening .choice:focus-visible { outline:2px solid var(--accent); }
       .sim { display:inline-block; padding:0 8px; border-radius:999px; background:#f2b63233; color:var(--warn); font-weight:600; font-size:12px; }
       .real { display:inline-block; padding:0 8px; border-radius:999px; background:#3fcf9b26; color:var(--accent); font-weight:600; font-size:12px; }
@@ -160,7 +163,7 @@
          fallback without WebGL or under reduced motion. Panels over the scene are see-through glass: background alpha
          at most 0.55 with a blur, white text. Worst case documented in tests/pool3d-panels-style.test.mjs: rgba(0,0,0,.55)
          over a pure white sky gives #737373 behind white text, contrast 4.76:1 (AA). */
-      body[data-screen="scene"] { --panel-bg:rgba(0, 0, 0, 0.55); --panel-ink:#ffffff; --panel-line:#ffffff40; --panel-blur:blur(10px); }
+      body[data-screen="scene"] { --panel-solid:rgba(18, 22, 20, 0.94); --panel-bg:rgba(0, 0, 0, 0.55); --panel-ink:#ffffff; --panel-line:#ffffff40; --panel-blur:blur(10px); }
       body[data-journey] #medallion { display:none !important; }
       body[data-journey="planning"] #play, body[data-journey="planning"] #pause, body[data-journey="planning"] #best,
       body[data-journey="planning"] #plan-view, body[data-journey="planning"] .narr { display:none !important; }
@@ -169,14 +172,23 @@
       #planpanel[hidden] { display:none; }
       body[data-screen="scene"] #planpanel, body[data-screen="scene"] .chips button, body[data-screen="scene"] .vault, body[data-screen="scene"] .narr.foldable:not(.folded) {
         background:var(--panel-bg); color:var(--panel-ink); border:1px solid var(--panel-line); -webkit-backdrop-filter:var(--panel-blur); backdrop-filter:var(--panel-blur); text-shadow:0 1px 2px #000c; }
-      #planpanel .pp-head { display:flex; justify-content:space-between; align-items:center; gap:8px; position:sticky; top:-10px; padding:2px 0 6px; }
+      #planpanel .pp-head { display:flex; justify-content:space-between; align-items:center; gap:8px; position:sticky; top:-10px; z-index:2; padding:2px 0 6px; }
+      body[data-screen="scene"] #planpanel .pp-head { background:var(--panel-solid); margin:0 -12px; padding-left:12px; padding-right:12px; -webkit-backdrop-filter:var(--panel-blur); backdrop-filter:var(--panel-blur); }
       #planpanel h2 { margin:0; font-size:15px; } #planpanel h3 { margin:10px 0 4px; font-size:13px; text-transform:uppercase; letter-spacing:.05em; }
       #planpanel .pp-plan svg { display:block; width:100%; height:auto; border-radius:6px; background:#f7f6f1; }
       #planpanel .pp-list { list-style:none; margin:0; padding:0; }
       #planpanel .pp-row { display:flex; gap:8px; padding:5px 6px; border-radius:8px; cursor:pointer; font-size:13px; }
       #planpanel .pp-row:hover, #planpanel .pp-row:focus-visible, #planpanel .pp-row.is-chosen { background:#f2b63240; outline:none; }
       #planpanel .pp-row.is-active { background:#3fcf9b40; box-shadow:inset 3px 0 0 #3fcf9b; }
+      #planpanel .pp-now { position:sticky; top:20px; z-index:1; margin:0 0 6px; padding:6px 8px; border-radius:8px; font-size:13px; background:var(--panel-solid); -webkit-backdrop-filter:var(--panel-blur); backdrop-filter:var(--panel-blur); box-shadow:inset 3px 0 0 var(--accent); }
+      #planpanel .pp-plan-fold > summary { cursor:pointer; font-size:12px; text-transform:uppercase; letter-spacing:.05em; padding:2px 0 4px; }
       #planpanel.read-only .pp-row { cursor:default; }
+      #planpanel .pp-pills { display:inline-flex; gap:4px; margin-left:2px; } #planpanel .pp-pill { font-size:11px; border-radius:999px; padding:0 6px; background:var(--panel-line); }
+      #endcard { position:fixed; z-index:5; left:50%; top:50%; transform:translate(-50%, -50%); width:min(460px, calc(100% - 32px)); max-height:calc(100% - 32px); overflow:auto; background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:16px; padding:18px 20px; box-shadow:0 12px 40px #0004; }
+      #endcard[hidden] { display:none; }
+      #endcard .end-title { font-size:22px; font-weight:700; margin:0 0 6px; } #endcard .end-lead { margin:6px 0; } #endcard .end-sum { margin:10px 0; padding:8px 10px; border-radius:10px; box-shadow:inset 3px 0 0 var(--accent); font-size:14px; }
+      #endcard .end-cta { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:10px 0 0; } #endcard .end-cta small { flex-basis:100%; opacity:.8; }
+      #endcard .end-audit { display:inline-block; padding:10px 14px; border-radius:10px; background:var(--accent); color:var(--bg); font-weight:700; text-decoration:none; }
       #planpanel .pp-n { font-weight:700; min-width:16px; } #planpanel .pp-badge { font-size:11px; border:1px solid var(--panel-line); border-radius:999px; padding:0 6px; }
       #planpanel .pp-links a, #planpanel .pp-cta-link { color:#9ff0cf; }
       #planpanel .pp-say { font-size:13px; margin:8px 0; }
@@ -213,7 +225,7 @@
       <button type="button" id="best" title="Bring the camera back to the best angle on the current stage">⌖ Best view</button>
       <button type="button" id="plan-view">Plan view</button>
       <button type="button" id="change">Change scenario</button>
-      <button type="button" id="sound" aria-pressed="false" title="Sound is off until you switch it on">🔇 Sound off</button>
+      <button type="button" id="sound" hidden aria-pressed="false" title="Party music: off until you switch it on">🔇 Sound off</button>
       <a class="back" href="./index.html#/">Back to the cockpit</a>
     </div>
     <div class="dock">
@@ -233,6 +245,7 @@
     </aside>
     <div id="panel" role="dialog" aria-label="Stage proof"></div>
     <div id="hover-tip" role="tooltip"></div>
+    <section id="endcard" role="dialog" aria-label="End of the run" hidden></section>
 
     <script type="module" src="./src/pool3d/main.js"></script>
   </body>

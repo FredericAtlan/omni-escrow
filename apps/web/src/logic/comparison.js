@@ -144,13 +144,19 @@ export function observeSteps(steps, events, { attempts = [], confirmed = false, 
 
   const matchAt = [];
   let search = 0;
+  // Two steps in a row expecting the same event are two moments (E5: three CRON ticks, each refunding several escrows
+  // in one block, one transaction each): the next step only matches an event of a later block than the step before.
+  let prev = null;
+  const timeOf = (ev) => (Number.isFinite(Number(ev?.timestamp)) && ev?.timestamp !== null ? Number(ev.timestamp) : null);
   for (const step of steps) {
     if (!MATCHABLE.has(step.type)) {
       matchAt.push(null);
       continue;
     }
-    const j = search === Infinity ? -1 : events.findIndex((ev, k) => k >= search && ev.name === step.event);
+    const sameMoment = (ev) => prev !== null && prev.name === step.event && prev.time !== null && timeOf(ev) !== null && timeOf(ev) <= prev.time;
+    const j = search === Infinity ? -1 : events.findIndex((ev, k) => k >= search && ev.name === step.event && !sameMoment(ev));
     matchAt.push(j);
+    if (j >= 0) prev = { name: events[j].name, time: timeOf(events[j]) };
     search = j >= 0 ? j + 1 : Infinity; // an unseen step blocks the next ones: order is part of the story
   }
 

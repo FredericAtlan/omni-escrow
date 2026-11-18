@@ -199,9 +199,9 @@ export function homeHeroActions({ planYourOwnEnabled = PLAN_YOUR_OWN_ENABLED } =
  * 'What if…?' groups of the home page (copy whatIf.group.<key>): every catalog scenario in exactly one group.
  */
 export const whatIfGroups = Object.freeze([
+  Object.freeze({ key: 'single', ids: Object.freeze(['S1']) }),
   Object.freeze({ key: 'safe', ids: Object.freeze(['S2', 'S3', 'S4', 'S5', 'E2', 'E6']) }),
   Object.freeze({ key: 'running', ids: Object.freeze(['E1', 'E3', 'E4', 'E5']) }),
-  Object.freeze({ key: 'single', ids: Object.freeze(['S1']) }),
 ]);
 
 /** True when the scenario can be played in Simulate (a typed fixture exists for it). */

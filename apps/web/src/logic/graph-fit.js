@@ -174,6 +174,18 @@ export function computeFit({
 }
 
 /**
+ * Smallest panel height (px) in which computeFit fits the whole graph at the readable zoom (smallest gap, minimal
+ * zoom, margins). Below it the cockpit gives the graph this height and the page scrolls, instead of clipping the
+ * bottom nodes (a short window during a replay, result banner shown).
+ */
+export function minFitHeight(width, opts = {}, chipAllowance = 24) {
+  const f = computeFit({ ...opts, panel: { width: positive(width) ? width : 1, height: 1 } });
+  const b = f.contentBounds;
+  // chipAllowance: a node grows by its state chip (e.g. « Refunded ») under the fitted node height.
+  return Math.ceil((b.maxY - b.minY) * f.zoom + 2 * (opts.margin ?? FIT_MARGIN_PX) + chipAllowance);
+}
+
+/**
  * Legacy fit of a box {x, y, width, height} (kept for compatibility and compared with getViewportForBounds of
  * @xyflow/system): zoom bounded to [minZoom, maxZoom], centred box. The cockpit now uses computeFit.
  * @returns {{zoom:number, x:number, y:number}}

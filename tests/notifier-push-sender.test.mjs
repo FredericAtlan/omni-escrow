@@ -29,7 +29,7 @@ test('live: channel.send called once with (recipients, { notification: { title, 
   const n = result.notification;
   assert.deepEqual(recipients, [BENEFICIARY.toLowerCase()]);
   assert.deepEqual(options, { notification: { title: n.title, body: n.body }, payload: { title: n.title, body: n.body, cta: n.cta } });
-  assert.match(options.notification.title, /Grant Funds Released/);
+  assert.match(options.notification.title, /Trade Paid/);
 });
 
 test('live content strictly equal to the simulated toast for the same event', async () => {

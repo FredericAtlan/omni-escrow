@@ -18,7 +18,7 @@ export function homeHeroLinks(liveScenarios) {
   const proven = hasLiveRun(HERO_PLAN_ID, liveScenarios);
   return Object.freeze({
     proof: proven
-      ? Object.freeze({ textKey: 'home.hero.proof', linkKey: 'home.hero.proofLink', href: routeHash(planRoute(HERO_PLAN_ID, 'live')) })
+      ? Object.freeze({ textKey: 'home.hero.proof', linkKey: 'home.hero.proofLink', href: routeHash(planRoute(HERO_PLAN_ID, 'live', null, true)) })
       : null,
   });
 }
@@ -46,7 +46,7 @@ export function heroLinkScreen(href) {
   return resolveEntry(q < 0 ? '' : String(href).slice(q));
 }
 
-/** Figures of the P4 card, counted from config/stream-scenarios.json: steps, trades, trades paid by the day. */
+/** Figures of the P4 card, counted from config/stream-scenarios.json: steps, trades, trades paid continuously. */
 export function heroCardCounts(scenario = P4) {
   return Object.freeze({
     steps: scenario.steps.length,
@@ -65,8 +65,8 @@ const button = (key, labelKey, href, primary = false) =>
  * counted from config/stream-scenarios.json, badge 'Simulated' while no run P4R is recorded, otherwise its proof line
  * first, with the live dot). No amount here.
  * Buttons, same class and same order on both cards: 'The plan' (P1 only when ?scenario=P1 opens its plan view),
- * 'Replay in 3D' (the one primary button), 'On-chain proofs' (the cockpit's recorded run, only once the scenario ran
- * on testnet) and, on P1 only, 'Try with your wallet' (the 'Plan your own' form pre-filled with the pool plan).
+ * 'Replay in 3D' (the one primary button), 'Real run' (the cockpit's recorded run with its audit window open, only
+ * once the scenario ran on testnet) and, on P1 only, 'Try with your wallet' (the 'Plan your own' form pre-filled with the pool plan).
  */
 export function heroCards(liveScenarios = null, scenario = P4) {
   const proven = hasLiveRun(HERO_PLAN_ID, liveScenarios);
@@ -75,22 +75,22 @@ export function heroCards(liveScenarios = null, scenario = P4) {
   const p1Links = [
     ...(p1HasPlanView() ? [button('plan', 'home.hero.p1.plan', P1_PLAN_HREF)] : []),
     button('see3d', 'home.hero.card.replay3d', P1_3D_HREF, true),
-    ...(proven ? [button('proofs', 'home.hero.card.proofs', routeHash(planRoute(HERO_PLAN_ID, 'live')))] : []),
+    ...(proven ? [button('proofs', 'home.hero.card.proofs', routeHash(planRoute(HERO_PLAN_ID, 'live', null, true)))] : []),
     button('wallet', 'home.hero.card.wallet', routeHash(planNewRoute(HERO_PLAN_ID))),
   ];
   return Object.freeze([
     Object.freeze({
-      id: 'P1', titleKey: 'home.hero.p1.title', modeKey: 'home.hero.p1.mode', title: t('home.hero.p1.title'), text: t('home.hero.p1.mode'),
+      id: 'P1', payKey: 'pay.perTask', pay: t('pay.perTask'), titleKey: 'home.hero.p1.title', modeKey: 'home.hero.p1.mode', title: t('home.hero.p1.title'), text: t('home.hero.p1.mode'),
       facts: Object.freeze(proven ? [t('home.hero.proof')] : []), live: proven, simulated: false, links: Object.freeze(p1Links),
     }),
     Object.freeze({
-      id: 'P4', titleKey: 'home.hero.p4.title', modeKey: 'home.hero.p4.mode', title: t('home.hero.p4.title'), text: t('home.hero.p4.mode'),
+      id: 'P4', payKey: 'pay.continuous', pay: t('pay.continuous'), titleKey: 'home.hero.p4.title', modeKey: 'home.hero.p4.mode', title: t('home.hero.p4.title'), text: t('home.hero.p4.mode'),
       ...(simulated ? { badge: t('home.hero.p4.badge') } : {}),
       facts: Object.freeze([...(simulated ? [] : [t('home.hero.p4.proof')]), t('home.hero.p4.facts', counts)]), live: !simulated, simulated,
       links: Object.freeze([
         button('plan', 'home.hero.p4.plan', P4_PLAN_HREF),
         button('see3d', 'home.hero.p4.see3d', P4_3D_HREF, true),
-        ...(simulated ? [] : [button('proofs', 'home.hero.card.proofs', routeHash(streamPlanRoute('P4')))]),
+        ...(simulated ? [] : [button('proofs', 'home.hero.card.proofs', routeHash(streamPlanRoute('P4', 'live', null, true)))]),
       ]),
     }),
   ]);
@@ -98,12 +98,12 @@ export function heroCards(liveScenarios = null, scenario = P4) {
 
 /** The three steps of the hero, aligned on its animation: lock once, approve → paid, missed deadline → back. */
 /**
- * The hero title cut into plain text and its two accents (the two ways to pay): 'Pay by the step' in violet,
- * 'second' in green (plan.css). A title without them comes back whole.
+ * The hero title cut into plain text and its two accents (the two ways to pay): 'per task' in violet,
+ * 'continuously' in green (plan.css). A title without them comes back whole.
  * @returns {{ text: string, accent?: 'step'|'second' }[]}
  */
 export function heroTitleParts(title) {
-  const m = /^(.*?)(Pay by the step)(.*?\bby the )(second)(.*)$/i.exec(String(title));
+  const m = /^(.*?)(per task)(.*?)(continuously)(.*)$/i.exec(String(title));
   if (!m) return [{ text: String(title) }];
   return [{ text: m[1] }, { text: m[2], accent: 'step' }, { text: m[3] }, { text: m[4], accent: 'second' }, { text: m[5] }]
     .filter((p) => p.text);

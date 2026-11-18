@@ -253,8 +253,8 @@ test('P4 narration: the next step says its own payment mode (by the day for a st
   const src = read(POOL3D, 'streams-3d.js');
   const narrate = src.slice(src.indexOf('function narrate('), src.indexOf('function update('));
   assert.match(narrate, /next\.mode === 'by-the-day'/);
-  assert.match(narrate, /is paid by the day \(\$\{next\.amountLabel\}\)/);
-  assert.match(narrate, /is paid by the task \(\$\{next\.amountLabel\}\), once it is approved/);
+  assert.match(narrate, /is paid continuously \(\$\{next\.amountLabel\}\)/);
+  assert.match(narrate, /is paid per task \(\$\{next\.amountLabel\}\), once it is approved/);
 });
 
 test('the title of the chosen scenario sits under "Omni-Escrow · the pool project", top left', () => {

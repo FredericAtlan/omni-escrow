@@ -28,7 +28,7 @@ function WhatIfPanel({ panel, accordion }) {
       <p className="what-if-panel-story">{panel.story}</p>
       <div className="what-if-actions">
         {panel.actions.map((a) => (
-          <a key={a.kind} className={`what-if-action is-${a.kind}${a.kind === 'wallet' ? ' primary' : a.kind === 'sim' ? ' ghost' : ''}`} href={a.href}>
+          <a key={a.kind} className={`what-if-action is-${a.kind}${a.primary ? ' primary' : a.kind === 'sim' ? ' ghost' : ''}`} href={a.href}>
             <span className="what-if-action-text">
               <span className="what-if-action-label">{a.label}</span>
               <span className="what-if-action-hint">{a.hint}</span>
@@ -45,7 +45,7 @@ function WhatIfPanel({ panel, accordion }) {
  * 'What if…?' under the pool hero: on the left, the scenarios grouped as 'Your money is safe', 'It keeps running' and
  * 'Single job' in compact rows (id, title, outcome on one line); a click selects and highlights a row. Right under the
  * title, the selected scenario's animated loop (HeroLoop) in a band that stays at the top while the page scrolls. On the
- * right, a panel that stays in view too (sticky): the selected scenario's title and story and the actions once: 'Test with your wallet', 'See our run with proofs', 'Simulation'. Keyboard: ↑ ↓
+ * right, a panel that stays in view too (sticky): the selected scenario's title and story and the actions once, the proof first: 'Real run, with proofs', 'Simulation', 'Test with your wallet'. Keyboard: ↑ ↓
  * choose a scenario, Enter opens it. Phone: the panel opens under the clicked row (accordion).
  * A scenario without testnet association carries 'Simulated'. focusId: the scenario the visitor comes back from.
  */

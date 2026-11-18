@@ -18,13 +18,13 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const realView = async () => planView(PLAN_P1, planEscrows(await liveEvents(), IDS, { stages: STAGES }), AT.end);
 const simView = () => planView(PLAN_P1, planEscrowsFromFixture(PLAN_P1, FIXTURE), Math.max(...FIXTURE.events.map((e) => e.timestamp)));
 
-test('Real run: heating step gives refund #183 then paid #185, two distinct Sepolia explorer links', async () => {
+test('Real run: heating step gives refund #217 then paid #219, two distinct Sepolia explorer links', async () => {
   const step = (await realView()).steps[HEATING];
   const links = stageProofLinks(step, { mode: 'live' });
   assert.equal(links.length, 2);
   assert.deepEqual(links.map(({ escrowId, kind, label }) => ({ escrowId, kind, label })), [
-    { escrowId: 183, kind: 'refund', label: 'Proof · refund (#183)' },
-    { escrowId: 185, kind: 'paid', label: 'Proof · paid (#185)' },
+    { escrowId: 217, kind: 'refund', label: 'Proof · refund (#217)' },
+    { escrowId: 219, kind: 'paid', label: 'Proof · paid (#219)' },
   ]);
   const origin = new URL(proofLink({ txHash: links[0].txHash, chain: 'sepolia' }).url).origin;
   assert.equal(origin, 'https://sepolia.etherscan.io');
@@ -36,14 +36,14 @@ test('Real run: heating step gives refund #183 then paid #185, two distinct Sepo
   assert.notEqual(links[0].href, links[1].href);
 });
 
-test('Real run: #183 links its FundsRefunded transaction, #185 its approval or payment', async () => {
+test('Real run: #217 links its FundsRefunded transaction, #219 its approval or payment', async () => {
   const step = (await realView()).steps[HEATING];
   const [refund, paid] = stageProofLinks(step, { mode: 'live' });
   const txsOf = (id) => step.history.find((h) => Number(h.escrowId) === id).txs;
-  const refundTx = txsOf(183).find((x) => x.name === 'FundsRefunded').txHash;
+  const refundTx = txsOf(217).find((x) => x.name === 'FundsRefunded').txHash;
   assert.equal(refund.txHash, refundTx);
   assert.equal(refund.href, proofLink({ txHash: refundTx, chain: 'sepolia' }).url);
-  const paidHashes = txsOf(185).filter((x) => x.name === 'MilestoneVerified' || x.name === 'FundsReleased').map((x) => x.txHash);
+  const paidHashes = txsOf(219).filter((x) => x.name === 'MilestoneVerified' || x.name === 'FundsReleased').map((x) => x.txHash);
   assert.ok(paidHashes.includes(paid.txHash));
   assert.equal(paid.href, proofLink({ txHash: paid.txHash, chain: 'sepolia' }).url);
 });

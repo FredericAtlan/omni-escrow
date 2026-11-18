@@ -9,10 +9,11 @@ import { t } from '../copy/en.js';
  * visitor's own transactions drive the run (wallet panel), the bar shows the next action as status. Under the top bar on desktop; fixed to the bottom
  * of the screen on a phone (styles.css, 56 px, within thumb reach). One click plays the scenario: no keyboard input.
  * The mode and the reading level are independent: this bar never changes the level.
+ * withPlay=false: the replay controls under the bar are shown and carry the only Play (one Play per screen).
  */
 function CommandBar({
   mode, onModeChange, status, statusText, canPlay, playBlockedReason, onPlay, onStop,
-  simulateDisabled, liveDisabled, onSwitchToSimulate, showWallet = false,
+  simulateDisabled, liveDisabled, onSwitchToSimulate, showWallet = false, withPlay = true,
 }) {
   const running = status === 'running';
   const done = status === 'done';
@@ -30,7 +31,7 @@ function CommandBar({
         <button type="button" className="ghost" onClick={onStop}>
           <Icon name="stop" size={14} /> {t('run.stop')}
         </button>
-      ) : (
+      ) : !withPlay ? null : (
         <button type="button" className="cta" onClick={onPlay} disabled={!canPlay} title={playBlockedReason ?? undefined}>
           <Icon name={done ? 'replay' : 'play'} size={14} /> {t(done ? 'run.replay' : 'run.play')}
         </button>

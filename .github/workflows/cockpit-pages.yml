@@ -3,6 +3,7 @@
 # "Try it with your wallet" (visitors sign with their own wallet; the site holds no key).
 # No secret: the public subgraph URL is read from deployments/testnet.json (subgraph.queryUrl).
 # Activation (once, after the public repository is created): Settings → Pages → Source = "GitHub Actions".
+# The build job only runs once the repository is public (see its `if`).
 # Action versions (checkout@v4, setup-node@v4, configure-pages@v5, upload-pages-artifact@v3,
 # deploy-pages@v4) are pinned to their major version.
 name: cockpit-pages
@@ -23,6 +24,9 @@ concurrency:
 
 jobs:
   build:
+    # Skipped while the repository is private: GitHub Pages is enabled when the repository becomes public, and until then
+    # every run would fail at the Pages setup step. The deploy job needs this one, so it is skipped too.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repository

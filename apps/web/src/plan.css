@@ -247,6 +247,8 @@
   border-radius: var(--oe-radius-md);
   color-scheme: dark;
 }
+.builder-check { display: flex; align-items: flex-start; gap: var(--oe-space-2); margin: var(--oe-space-2) 0 0; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); cursor: pointer; }
+.builder-check input { flex: none; margin-top: 2px; accent-color: var(--oe-accent); }
 .builder-field input:focus-visible { outline: 2px solid var(--oe-accent); outline-offset: 1px; }
 .builder-field input::placeholder { color: var(--oe-text-muted); opacity: 0.7; }
 .builder-steps-title { margin: 0; font-size: var(--oe-fs-lg); color: var(--oe-text); }

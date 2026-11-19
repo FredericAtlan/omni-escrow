@@ -68,6 +68,34 @@ function partialError(cause, receipts, total) {
   return err;
 }
 
+/** Transaction hashes found in receipts (0x + 64 hex), without duplicates. */
+const txHashesOf = (receipts) => [...new Set((receipts ?? []).map((r) => r?.transactionHash).filter((h) => typeof h === 'string' && /^0x[0-9a-fA-F]{64}$/.test(h)))];
+
+/**
+ * Polls wallet_getCallsStatus for a batch until it is confirmed (checked receipts), failed (error) or the polls run out.
+ * Out of polls (M16): error BATCH_TIMEOUT that keeps the batch id and any transaction hash the wallet already gave
+ * (err.batchId, err.txHashes), so the visitor can check the batch again (resumePlanLock) instead of losing the escrows
+ * it may have created.
+ */
+async function pollBatch({ request, batchId, sleep = defaultSleep, pollMs = 3000, maxPolls = 100 }) {
+  const keys = { noReceiptKey: 'builder.error.batchNoReceipts', failedKey: 'builder.error.batchReceiptFailed' };
+  let seen = [];
+  for (let i = 0; i < maxPolls; i += 1) {
+    const status = await request({ method: 'wallet_getCallsStatus', params: [batchId] });
+    const outcome = callsOutcome(status);
+    if (outcome.state === 'failed') {
+      if (outcome.failedReceipt) checkBatchReceipts(outcome.receipts, keys);
+      throw Object.assign(new Error(t('builder.error.batchFailed')), { code: 'BATCH_FAILED', receipts: Object.freeze([]) });
+    }
+    if (outcome.state === 'ok') return checkBatchReceipts(outcome.receipts, keys);
+    seen = txHashesOf([...(Array.isArray(status?.receipts) ? status.receipts : []), ...seen.map((transactionHash) => ({ transactionHash }))]);
+    await sleep(pollMs);
+  }
+  throw Object.assign(new Error(t('builder.error.batchTimeout')), {
+    code: 'BATCH_TIMEOUT', batchId, txHashes: Object.freeze(seen), receipts: Object.freeze([]),
+  });
+}
+
 /**
  * Sends the calls of a plan lock (logic/plan-builder.js buildLockCalls) and resolves to { batched, receipts }.
  * onProgress({ sent, total, batched }) after each mined call (or once for the batch).
@@ -97,22 +125,10 @@ export async function sendPlanCalls({
   if (batched) {
     const sent = await request({ method: 'wallet_sendCalls', params: sendCallsParams({ from: account, calls, chainHex }) });
     const id = typeof sent === 'string' ? sent : sent?.id;
-    const keys = { noReceiptKey: 'builder.error.batchNoReceipts', failedKey: 'builder.error.batchReceiptFailed' };
-    for (let i = 0; i < maxPolls; i += 1) {
-      const outcome = callsOutcome(await request({ method: 'wallet_getCallsStatus', params: [id] }));
-      if (outcome.state === 'failed') {
-        if (outcome.failedReceipt) checkBatchReceipts(outcome.receipts, keys);
-        throw Object.assign(new Error(t('builder.error.batchFailed')), { code: 'BATCH_FAILED', receipts: Object.freeze([]) });
-      }
-      if (outcome.state === 'ok') {
-        const receipts = checkBatchReceipts(outcome.receipts, keys);
-        checkLocks(receipts);
-        onProgress({ sent: calls.length, total: calls.length, batched: true });
-        return Object.freeze({ batched: true, receipts });
-      }
-      await sleep(pollMs);
-    }
-    throw new Error('the batch was not confirmed in time');
+    const receipts = await pollBatch({ request, batchId: id, sleep, pollMs, maxPolls });
+    checkLocks(receipts);
+    onProgress({ sent: calls.length, total: calls.length, batched: true });
+    return Object.freeze({ batched: true, receipts });
   }
   const receipts = [];
   for (const call of calls) {
@@ -165,6 +181,25 @@ export async function lockPlanFlow({
   const ids = escrowIdsFromReceipts(receipts, { escrowAddress });
   if (ids.length !== plan.steps.length) throw new Error(t('builder.error.noLock'));
   return Object.freeze({ batched, ids: Object.freeze(ids), hash: planToHash(plan, ids) });
+}
+
+/**
+ * Click on 'Check the batch again' after a BATCH_TIMEOUT (M16): polls the same batch id (nothing is sent again) and,
+ * once it is confirmed, resolves to the tracking hash of the plan, like lockPlanFlow. Fewer FundsLocked than steps:
+ * the escrows found are still returned in err.partialHash; still pending: BATCH_TIMEOUT again, with the batch id.
+ */
+export async function resumePlanLock({ request, batchId, plan, escrowAddress, sleep, pollMs, maxPolls }) {
+  if (batchId === undefined || batchId === null || batchId === '') throw new Error('no batch to check');
+  await assertSepolia(request);
+  const receipts = await pollBatch({ request, batchId, ...(sleep ? { sleep } : {}), ...(pollMs !== undefined ? { pollMs } : {}), ...(maxPolls !== undefined ? { maxPolls } : {}) });
+  const ids = escrowIdsFromReceipts(receipts, { escrowAddress });
+  if (ids.length !== plan.steps.length) {
+    throw Object.assign(new Error(t('builder.error.noLock')), {
+      code: 'NO_LOCK', receipts, txHashes: Object.freeze(txHashesOf(receipts)), partialIds: ids,
+      partialHash: ids.length ? planToHash({ ...plan, steps: plan.steps.slice(0, ids.length) }, ids) : null,
+    });
+  }
+  return Object.freeze({ batched: true, ids: Object.freeze(ids), hash: planToHash(plan, ids) });
 }
 
 /** Calldata of ProofVerifier.signerOf(escrowId): selector computed from the frozen ABI. */

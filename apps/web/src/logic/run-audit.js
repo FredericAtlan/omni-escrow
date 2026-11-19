@@ -121,11 +121,21 @@ export function runAudit(deployment, scenarioId) {
   const vault = who.find((a) => a.address === deployment.daoEscrow);
   const firstProof = steps.flatMap((s) => s.links).find((l) => l.role.startsWith('Approved'));
   const reactive = who.find((a) => a.address === deployment.reactiveContract);
-  const checks = [
+  // P4 pays its trades by the second: the stream escrow and the stream relay hold the opening, the pause and the
+  // settlement (M12). Read from the who's who (deployment.streams), never written here.
+  const streamEscrow = who.find((a) => a.address === deployment.streams?.streamEscrow);
+  const streamRelay = who.find((a) => a.address === deployment.streams?.streamReactiveRelay);
+  const proofCheck = { title: 'Match the proof', text: `Open an approval transaction: the proof hash in its input is the one recorded for that step. The verifier contract accepts it only when it is signed by the approver named at lock, here ${approverOf(run) === 'Homeowner' ? 'the homeowner' : 'Who approves, a wallet distinct from the homeowner'}.`, url: firstProof?.url ?? null };
+  const checks = (scenarioId === 'P4' && streamEscrow && streamRelay ? [
+    { title: 'Read the stream events', text: 'Open the stream escrow on Etherscan, tab Events: every stream opened, check-in, pause, stop and settlement of the run is there, with its stream id and amount.', url: streamEscrow.url },
+    proofCheck,
+    { title: 'See that no human paused or settled', text: 'The pause for absence and the settlement come from a Reactive callback, not from the homeowner\'s wallet: open the Reactive stream relay on Reactscan.', url: streamRelay.url },
+    { title: 'Read the task escrows', text: 'The steps paid on approval live in the budget vault: open it on Etherscan, tab Events, for each lock and release.', url: vault?.url ?? null },
+  ] : [
     { title: 'Read the contract events', text: 'Open the budget vault on Etherscan, tab Events: every lock, release and refund of the run is there, with its escrow id and amount.', url: vault?.url ?? null },
-    { title: 'Match the proof', text: `Open an approval transaction: the proof hash in its input is the one recorded for that step. The verifier contract accepts it only when it is signed by the approver named at lock, here ${approverOf(run) === 'Homeowner' ? 'the homeowner' : 'Who approves, a wallet distinct from the homeowner'}.`, url: firstProof?.url ?? null },
+    proofCheck,
     { title: 'See that no human paid', text: 'The payment comes from a Reactive transaction (or its callback), not from the homeowner\'s wallet: open the Reactive contract on Reactscan.', url: reactive?.url ?? null },
-  ].map((c) => Object.freeze(c));
+  ]).map((c) => Object.freeze(c));
   const data = {
     scenario: scenarioId, date: run.date ?? null, chains: { origin: deployment.originChainId, reactive: deployment.reactiveChainId },
     addresses: who.map(({ label, address, chain }) => ({ label, address, chain })),

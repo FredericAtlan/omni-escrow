@@ -43,7 +43,7 @@ function PlanGraph({ graph, height = PLAN_GRAPH_HEIGHT, ariaLabel = null }) {
   const viewport = useMemo(() => fitPlanGraph(graph.nodes, { width, height }), [graph.nodes, width, height]);
   const [initial] = useState(() => ({ x: viewport.x, y: viewport.y, zoom: viewport.zoom }));
   return (
-    <div className="plan-graph" ref={ref} role="img" aria-label={ariaLabel ?? t('plan.graph.aria')} style={height === PLAN_GRAPH_HEIGHT ? undefined : { height }}>
+    <div className="plan-graph" ref={ref} role="group" aria-label={ariaLabel ?? t('plan.graph.aria')} style={height === PLAN_GRAPH_HEIGHT ? undefined : { height }}>
       <ReactFlow
         className="cockpit-flow"
         colorMode="dark"

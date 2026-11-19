@@ -84,3 +84,19 @@ test('cockpit: the same audit window on the P1 real run and the P4 recorded run'
   assert.match(stream, /<ProjectTrio scenarioId="P4" live autoOpen=\{initialAudit\} focusStep=\{initialStep\} \/>/);
   assert.doesNotMatch(stream, /<RunAudit\b/, 'no second audit window');
 });
+
+test('M12: P4 "How to check it yourself" points to the stream escrow and the stream relay of deployments/testnet.json', () => {
+  const a = runAudit(DEP, 'P4');
+  const { streamEscrow, streamReactiveRelay } = DEP.streams;
+  const lower = (s) => String(s).toLowerCase();
+  assert.ok(lower(a.checks[0].url).endsWith(lower(streamEscrow)), 'first check opens the stream escrow');
+  assert.match(a.checks[0].url, /^https:\/\/sepolia\.etherscan\.io\//);
+  const relay = a.checks.find((c) => /stream relay/.test(c.text));
+  assert.ok(relay && lower(relay.url).endsWith(lower(streamReactiveRelay)), 'a check opens the stream relay');
+  assert.match(relay.url, /^https:\/\/lasna\.reactscan\.net\//);
+  assert.ok(!a.checks.some((c) => c.url && lower(c.url).endsWith(lower(DEP.reactiveContract))), 'not the milestone relay');
+  // P1 keeps the budget vault and the milestone Reactive contract.
+  const p1 = runAudit(DEP, 'P1');
+  assert.ok(lower(p1.checks[0].url).endsWith(lower(DEP.daoEscrow)));
+  assert.ok(lower(p1.checks[2].url).endsWith(lower(DEP.reactiveContract)));
+});

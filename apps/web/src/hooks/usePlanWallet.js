@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { t } from '../copy/en.js';
 import { decodeUint, calls } from '../logic/wallet.js';
-import { approveStep, lockPlanFlow } from '../logic/plan-wallet.js';
+import { approveStep, lockPlanFlow, resumePlanLock } from '../logic/plan-wallet.js';
 import { readToken } from '../logic/token-amount.js';
 import { useWalletConnection } from './wallet-connection.jsx';
 import { contractsFor } from './stack-contracts.js';
@@ -26,6 +26,8 @@ export function usePlanWallet({ escrowIds = [] } = {}) {
   const [error, setError] = useState(null);
   const [progress, setProgress] = useState(null);
   const [partialHash, setPartialHash] = useState(null);
+  // M16: a batch still pending when the polls ran out: { batchId, txHashes, plan }, kept to check it again.
+  const [pendingBatch, setPendingBatch] = useState(null);
   const [chain, setChain] = useState({});
   const [tick, setTick] = useState(0);
 
@@ -38,6 +40,7 @@ export function usePlanWallet({ escrowIds = [] } = {}) {
   const lockPlan = useCallback(async (plan) => {
     setError(null);
     setPartialHash(null);
+    setPendingBatch(null);
     setBusy('lock');
     try {
       if (!provider || !account) throw new Error(t('builder.error.connect'));
@@ -50,11 +53,37 @@ export function usePlanWallet({ escrowIds = [] } = {}) {
       const message = e?.message ?? String(e);
       setError(Number.isInteger(e?.sent) && e.sent > 0 ? t('builder.error.partial', { n: e.sent, total: e.total, message }) : message);
       setPartialHash(e?.partialHash ?? null);
+      setPendingBatch(e?.code === 'BATCH_TIMEOUT' ? { batchId: e.batchId, txHashes: e.txHashes ?? [], plan } : null);
       return null;
     } finally {
       setBusy(null);
     }
   }, [account, ESCROW, provider, refresh, request, token, USDC]);
+
+  /**
+   * Click on 'Check the batch again' (M16): the batch that timed out is polled again by its id, nothing is sent again;
+   * resolves to the tracking hash of the plan once it is confirmed, null otherwise (the batch id stays on screen).
+   */
+  const resumeLock = useCallback(async () => {
+    if (!pendingBatch) return null;
+    setError(null);
+    setBusy('lock');
+    try {
+      if (!provider) throw new Error(t('builder.error.connect'));
+      const { hash } = await resumePlanLock({ request, batchId: pendingBatch.batchId, plan: pendingBatch.plan, escrowAddress: ESCROW });
+      setPendingBatch(null);
+      refresh?.().catch(() => {});
+      return hash;
+    } catch (e) {
+      setError(e?.message ?? String(e));
+      setPartialHash(e?.partialHash ?? null);
+      if (e?.code !== 'BATCH_TIMEOUT') setPendingBatch(null);
+      else setPendingBatch((p) => (p ? { ...p, txHashes: e.txHashes?.length ? e.txHashes : p.txHashes } : p));
+      return null;
+    } finally {
+      setBusy(null);
+    }
+  }, [ESCROW, pendingBatch, provider, refresh, request]);
 
   /** Click on 'Approve' of one step: the proof path of the wallet scenarios (signature, then submitProof). */
   const approve = useCallback(async (escrowId) => {
@@ -91,5 +120,5 @@ export function usePlanWallet({ escrowIds = [] } = {}) {
   /** Click on 'Switch to Sepolia' (wallet_switchEthereumChain through the wallet connection): only on that click. */
   const switchToSepolia = useCallback(() => conn.switchChain?.(), [conn]);
 
-  return { conn, account, chainOk, switchToSepolia, token, busy, error, progress, partialHash, chain, lockPlan, approve };
+  return { conn, account, chainOk, switchToSepolia, token, busy, error, progress, partialHash, pendingBatch, chain, lockPlan, resumeLock, approve };
 }

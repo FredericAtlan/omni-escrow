@@ -85,6 +85,21 @@ export function updateStep(plan, index, field, value) {
 }
 
 /**
+ * Plan with the 'Test alone' choice on or off (M15). On: the visitor plays every role with test tokens (homeowner, Who
+ * approves and trade), like the catalog presets (logic/plan-preset.js), so TRADE_IS_APPROVER is lifted on purpose, and
+ * the empty trade fields take the visitor's address. Off: the guard applies again; the addresses typed stay as they are.
+ * @param {object} plan
+ * @param {boolean} on
+ * @param {string|null} [visitorAddress]
+ */
+export function setSelfTest(plan, on, visitorAddress = null) {
+  const me = typeof visitorAddress === 'string' && ADDRESS.test(visitorAddress) ? visitorAddress : '';
+  if (!on) return Object.freeze({ ...plan, selfTest: false });
+  const steps = plan.steps.map((s) => (String(s.trade ?? '').trim() || !me ? s : Object.freeze({ ...s, trade: me })));
+  return Object.freeze({ ...plan, selfTest: true, steps: Object.freeze(steps) });
+}
+
+/**
  * Decimal input → base units (bigint), with the token decimals. { value } or { code } (INVALID_AMOUNT, ZERO_AMOUNT,
  * TOO_MANY_DECIMALS). No float arithmetic.
  */

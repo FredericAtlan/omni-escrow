@@ -180,7 +180,7 @@ function CockpitGraph({ nodes: modelNodes, edges: modelEdges, fitKey = 0 }) {
   const edges = useOrientedEdges(modelEdges, vertical);
   const positioned = usePositionedNodes(nodes, fit.nodes);
   return (
-    <div className={`graph${vertical ? ' is-vertical' : ''}`} ref={ref} style={minHeight ? { minHeight } : undefined} role="img" aria-label={t('graph.aria')} title={t('graph.flowSummary')}>
+    <div className={`graph${vertical ? ' is-vertical' : ''}`} ref={ref} style={minHeight ? { minHeight } : undefined} role="group" aria-label={t('graph.aria')} title={t('graph.flowSummary')}>
       <ReactFlow
         className="cockpit-flow"
         colorMode="dark"

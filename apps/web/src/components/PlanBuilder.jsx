@@ -7,10 +7,11 @@ import DEPLOYMENT from '../../../../deployments/testnet.json';
 import { t } from '../copy/en.js';
 import { usePlanWallet } from '../hooks/usePlanWallet.js';
 import {
-  addStep, emptyPlan, MAX_STEPS, PLAN_CAP_BASE_UNITS, planFromHash, removeStep, updateStep, validateField, validatePlan,
+  addStep, emptyPlan, MAX_STEPS, PLAN_CAP_BASE_UNITS, planFromHash, removeStep, setSelfTest, updateStep, validateField, validatePlan,
 } from '../logic/plan-builder.js';
 import { presetById, presetToForm } from '../logic/plan-preset.js';
 import { formatTokenAmount } from '../logic/token-amount.js';
+import { txUrl } from '../logic/explorers.js';
 import '../plan.css';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -32,7 +33,7 @@ function initialPlan(preset, account) {
  * confirmation per call). Once locked, the page of the plan opens (onLocked).
  */
 export default function PlanBuilder({ preset = null, initial = null, runScenario = null, onBack, onLocked }) {
-  const { account, chainOk, switchToSepolia, token, busy, error, progress, partialHash, lockPlan } = usePlanWallet();
+  const { account, chainOk, switchToSepolia, token, busy, error, progress, partialHash, pendingBatch, lockPlan, resumeLock } = usePlanWallet();
   // Runs of this preset already played in this browser (logic/wallet-history.js): listed instead of the form, so coming
   // back to P1 in 'Your wallet' locks nothing again by itself; 'Play again' opens the form.
   const scenarioId = runScenario ?? preset ?? 'PLAN';
@@ -74,10 +75,26 @@ export default function PlanBuilder({ preset = null, initial = null, runScenario
   const isYou = account && plan.approver.toLowerCase() === account.toLowerCase();
   const capError = validateField('total', null, context);
 
+  // Toggling 'Test alone' changes the trade rule: the messages already shown for the trade fields are recomputed.
+  const onSelfTest = (ev) => {
+    const next = setSelfTest(plan, ev.target.checked, account);
+    setPlan(next);
+    const ctx = { ...context, selfTest: Boolean(next.selfTest), plan: next };
+    setBlurred((b) => Object.fromEntries(Object.entries(b).map(([k, v]) => {
+      const m = /^steps\.(\d+)\.trade$/.exec(k);
+      return m ? [k, validateField('trade', next.steps[Number(m[1])]?.trade, ctx)] : [k, v];
+    })));
+  };
+
   const onLock = async () => {
     setTouched(true);
     if (!check.ok || !account) return;
     const hash = await lockPlan(plan);
+    if (hash) locked(hash);
+  };
+  // M16: the batch timed out; it is polled again by its id (nothing sent again), then the plan page opens.
+  const onResume = async () => {
+    const hash = await resumeLock();
     if (hash) locked(hash);
   };
 
@@ -118,6 +135,14 @@ export default function PlanBuilder({ preset = null, initial = null, runScenario
             {show(errorsOf('approver'))}
           </label>
         </div>
+        {!plan.preset && (
+          // M15: a visitor with a single wallet can play every role on purpose (the presets do the same); the guard
+          // TRADE_IS_APPROVER stays on for any other plan.
+          <label className="builder-check">
+            <input type="checkbox" checked={Boolean(plan.selfTest)} onChange={onSelfTest} />
+            <span>{t('builder.selfTest')}</span>
+          </label>
+        )}
         <h2 className="builder-steps-title">{t('builder.steps')}</h2>
         <ol className="builder-steps">
           {plan.steps.map((s, i) => (
@@ -172,6 +197,15 @@ export default function PlanBuilder({ preset = null, initial = null, runScenario
         {!account && <p className="story-note">{t('builder.error.connect')}</p>}
         {progress && busy && <p className="story-note">{t('builder.progress', { sent: progress.sent, total: progress.total })}</p>}
         {error && <p className="wallet-alert" role="alert">{t('wallet.error', { message: error })}</p>}
+        {pendingBatch && (
+          <div className="builder-batch" role="status">
+            <p className="story-note">{t('builder.batch.id', { id: String(pendingBatch.batchId) })}</p>
+            {pendingBatch.txHashes.map((h, i) => (txUrl('sepolia', h)
+              ? <p key={h} className="story-note"><a href={txUrl('sepolia', h)} target="_blank" rel="noreferrer">{t('builder.batch.tx', { n: i + 1 })}</a></p>
+              : null))}
+            <button type="button" className="ghost builder-resume" disabled={Boolean(busy)} onClick={onResume}>{t('builder.batch.resume')}</button>
+          </div>
+        )}
         {partialHash && (
           <button type="button" className="ghost builder-partial" onClick={() => locked(partialHash)}>
             {t('builder.partial', { n: planFromHash(partialHash)?.steps.length ?? 0 })}

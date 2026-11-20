@@ -208,6 +208,28 @@
       body.contracts-right #contracts-side { left:auto; right:560px; }
       body:not([data-screen="scene"]) #contracts-side { display:none !important; }
       @media (max-width:760px) { #planpanel { top:auto; bottom:120px; max-height:45vh; } #contracts-side { display:none; } }
+      /* Chapter banner (decision of 20/11): while the 3D plays, the steps as a frieze of numbered dots at the top centre,
+         and the story under it as a cartoon caption, cream with a dark outline, in large type. Phones keep the story at
+         the bottom; the frieze stays at the top, smaller. */
+      body[data-screen="scene"] { --story-paper:#fffdf3; --story-ink:#14231b; --story-step:#7a5a00; --dot-done:#2e9e6b; --dot-warn:#d9772f; --dot-now:#ffd24a; --dot-now-ink:#3a2a00; --dot-todo:#ffffff3d; }
+      .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+      .chapter { position:fixed; left:50%; transform:translateX(-50%); top:62px; z-index:2; display:flex; align-items:center; gap:14px; margin:0; padding:6px 12px; list-style:none; border-radius:999px; background:var(--glass); }
+      .chapter[hidden], body:not([data-journey="animation"]) .chapter { display:none; }
+      .ch-dot { position:relative; width:30px; height:30px; border-radius:50%; display:grid; place-items:center; font-size:14px; font-weight:700; color:#fff; background:var(--dot-todo); }
+      .ch-dot + .ch-dot::before { content:""; position:absolute; right:100%; width:14px; height:2px; background:var(--dot-todo); }
+      .ch-dot.is-done, .ch-dot.is-done + .ch-dot::before { background:var(--dot-done); }
+      .ch-dot.is-warn { background:var(--dot-warn); }
+      .ch-dot.is-now { background:var(--dot-now); color:var(--dot-now-ink); outline:3px solid #fff; }
+      .chapter-step { display:block; font-size:13px; font-weight:700; letter-spacing:.04em; color:var(--story-step); margin-bottom:2px; }
+      .chapter-step[hidden] { display:none; }
+      @media (min-width:761px) {
+        body[data-screen="scene"][data-journey="animation"] .narr.foldable { position:fixed; left:50%; transform:translateX(-50%); top:112px; bottom:auto; z-index:2; width:min(640px, calc(100% - 32px)); }
+        body[data-screen="scene"][data-journey="animation"] .narr.foldable:not(.folded) { background:var(--story-paper); color:var(--story-ink); border:3px solid var(--story-ink); border-radius:16px; padding:10px 18px; font-size:20px; font-weight:600; line-height:1.35; text-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:0 6px 18px #0004; }
+      }
+      @media (min-width:761px) and (max-width:1080px) { .chapter { top:108px; } body[data-screen="scene"][data-journey="animation"] .narr.foldable { top:158px; } }
+      /* With the right panel open, the banner is centred in the space left of it. */
+      @media (min-width:1081px) { body:has(#planpanel:not([hidden]):not(.folded)) .chapter, body[data-journey="animation"]:has(#planpanel:not([hidden]):not(.folded)) .narr.foldable { left:calc((100% - 432px) / 2); } body[data-journey="animation"]:has(#planpanel:not([hidden]):not(.folded)) .narr.foldable { width:min(600px, calc(100% - 480px)); } }
+      @media (max-width:760px) { .chapter { top:100px; gap:8px; padding:4px 8px; } .ch-dot { width:22px; height:22px; font-size:11px; } .ch-dot + .ch-dot::before { width:8px; } }
     </style>
   </head>
   <body data-screen="entry">
@@ -232,6 +254,7 @@
       <button type="button" id="sound" hidden aria-pressed="false" title="Party music: off until you switch it on">🔇 Sound off</button>
       <a class="back" href="./index.html#/">Back to the cockpit</a>
     </header>
+    <ol id="chapter" class="chapter" aria-label="Steps of the story" hidden></ol>
     <div class="dock">
       <div class="sheet" id="sheet">
         <button type="button" class="fold chips-fold" id="chips-fold" aria-controls="chips chips-p4" aria-expanded="true"><span class="for-p1">Stages</span><span class="for-p4">Streams &amp; contracts</span> <span class="fold-mark">▾</span></button>
@@ -241,7 +264,7 @@
         <div class="vault foldable" id="vault-box"><button type="button" class="fold" aria-controls="vault-body" aria-expanded="true" data-fold="Vault">Vault ▾</button><div class="fold-body" id="vault-body" aria-live="polite">Budget vault: <b id="left"></b> / <span id="budget"></span> test USDC<br><small>Escrows <span id="range"></span> · Ethereum Sepolia</small></div></div>
       </div>
       <button type="button" class="sheet-toggle" id="sheet-toggle" aria-controls="sheet" aria-expanded="false">Stages &amp; budget ▴</button>
-      <div class="narr foldable" id="narr-box"><button type="button" class="fold" aria-controls="narr" aria-expanded="true" data-fold="Story">Story ▾</button><span class="fold-body" id="narr" aria-live="polite">Six escrows: five locked at once, one locked again. Press “Replay the real run”, or tap a stage.</span></div>
+      <div class="narr foldable" id="narr-box"><button type="button" class="fold" aria-controls="narr" aria-expanded="true" data-fold="Story">Story ▾</button><span class="fold-body chapter-step" id="chapter-step" hidden></span><span class="fold-body" id="narr" aria-live="polite">Six escrows: five locked at once, one locked again. Press “Replay the real run”, or tap a stage.</span></div>
     </div>
     <aside id="planpanel" aria-label="Plan" hidden>
       <div class="pp-head"><h2>Plan</h2><button type="button" class="fold" id="planpanel-toggle" aria-controls="planpanel-body" aria-expanded="true">Hide the plan ▸</button></div>

@@ -36,7 +36,7 @@ test('sharpness: phone screens and bubbles drawn at twice their size; a slow mac
 });
 
 test('far camera: the bubbles above people grow upwards to stay readable', () => {
-  assert.match(src('scene.js'), /Math\.min\(2\.4, Math\.max\(1, readableAt\.distanceTo\(cam\.position\) \/ 13\)\)/);
+  assert.match(src('scene.js'), /Math\.min\(1\.8, Math\.max\(1, readableAt\.distanceTo\(cam\.position\) \/ 15\)\)/);
   assert.match(src('scene.js'), /s\.center\.y = 0\.5 \/ f/);
   assert.match(src('replay.js'), /world\.keepReadable\(waitBubble\)/);
   assert.match(src('replay.js'), /world\.updateReadable\(camera\)/);

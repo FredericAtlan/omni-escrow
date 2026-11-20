@@ -109,7 +109,7 @@ export function createScene({ container, mobile, speed, steps, titleOf, signRang
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false })); s.scale.set(2.6, 0.65, 1); s.renderOrder = 10; return s;
   };
-  // Bubbles above people: when the camera is far, they grow (up to 2.4 times) so their text stays readable on screen.
+  // Bubbles above people: when the camera is far, they grow (up to 1.8 times; they start larger since 20/11) so their text stays readable on screen.
   const readable = new Set();
   const keepReadable = (s) => { s.userData.baseScale = s.scale.clone(); readable.add(s); return s; };
   const readableAt = new Vector3();
@@ -117,7 +117,7 @@ export function createScene({ container, mobile, speed, steps, titleOf, signRang
     for (const s of readable) {
       if (!s.visible) continue;
       s.getWorldPosition(readableAt);
-      const f = Math.min(2.4, Math.max(1, readableAt.distanceTo(cam.position) / 13));
+      const f = Math.min(1.8, Math.max(1, readableAt.distanceTo(cam.position) / 15));
       // It grows upwards: its bottom edge stays where it was, above the head.
       s.scale.copy(s.userData.baseScale).multiplyScalar(f); s.center.y = 0.5 / f;
     }

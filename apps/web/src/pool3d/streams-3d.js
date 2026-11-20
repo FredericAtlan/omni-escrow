@@ -333,11 +333,11 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
   };
   for (const s of P4.steps.filter((x) => x.mode === 'by-the-day')) {
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: counterCanvas(counterText(0, 1), false), depthTest: false }));
-    sprite.scale.set(3, 0.9, 1); sprite.renderOrder = 11; sprite.visible = false; root.add(sprite); keepReadable(sprite);
+    sprite.scale.set(4.2, 1.26, 1); sprite.renderOrder = 11; sprite.visible = false; root.add(sprite); keepReadable(sprite);
     counters[s.id] = { sprite, text: '' };
   }
   const pauseSign = label(pauseLabel(), '#b5541b');
-  pauseSign.scale.set(4.2, 1.05, 1); pauseSign.visible = false; root.add(pauseSign); keepReadable(pauseSign);
+  pauseSign.scale.set(5.2, 1.3, 1); pauseSign.visible = false; root.add(pauseSign); keepReadable(pauseSign);
 
   let t = 0;
   let dep = DEPOSIT_SECONDS; // step 0 'Deposit' clock: replayed from 0 by restart()

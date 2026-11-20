@@ -8,6 +8,7 @@
 
 import { PARTY_MUSIC, PARTY_STYLE } from './party-music.js';
 import { approverOfRun } from './run-data.js';
+import { chapterHtml, chapterModel, chapterSteps, p1StageStatus, p4StepStatus } from './chapter.js';
 
 // Who signs the approvals of each recorded run (run-data.js approverOfRun): the narration and the approval phones say it.
 const P1_APPROVER = approverOfRun('P1');
@@ -57,10 +58,19 @@ export async function startReplay(ui) {
   const { phone: phone2, drawPhone: drawPhone2 } = createPhone(world, duos.duoAmount);
   const p4Duo = duos.p4DuoData();
   // P1: a small bubble above the trade while the work waits for its approval (lot 4b).
+  // 20/11: larger, and it names the trade that waits.
   const waitBubble = world.label('⏳ Waiting for approval · money locked', '#1e3a5f');
-  waitBubble.scale.set(3.2, .8, 1); waitBubble.visible = false; scene.add(waitBubble); world.keepReadable(waitBubble);
-  let bubbleOn = null;
-  const bubble = (p) => { bubbleOn = p; waitBubble.visible = Boolean(p); };
+  waitBubble.scale.set(4.6, 1.15, 1); waitBubble.visible = false; scene.add(waitBubble); world.keepReadable(waitBubble);
+  let bubbleOn = null, bubbleText = '';
+  const bubble = (p, trade = null) => {
+    bubbleOn = p; waitBubble.visible = Boolean(p);
+    const text = trade ? `⏳ ${trade} · waiting for approval` : '';
+    if (p && text && text !== bubbleText) {
+      bubbleText = text;
+      const made = world.label(text, '#1e3a5f'), fresh = made.material.map; made.material.dispose();
+      waitBubble.material.map.dispose(); waitBubble.material.map = fresh; waitBubble.material.needsUpdate = true;
+    }
+  };
   // End of the animation (part 6 bis): what happened, the homeowner's summary, then the cockpit to check it.
   const endBox = document.getElementById('endcard');
   function endCard(id) {
@@ -236,7 +246,12 @@ export async function startReplay(ui) {
     phone.position.copy(at); phone.scale.setScalar(.001); phone.visible = true;
     phone2.scale.setScalar(.001); phone2.visible = Boolean(pair);
     const was = p.mode; p.mode = 'phone'; face(p, o.x + dir.x + side.x * .5, o.z + dir.z + side.z * .5);
-    const camAt = look.clone().addScaledVector(dir, pair ? 3.5 : 2.7).add(V(0, pair ? .2 : .3, 0));
+    // Close enough for the screen to be read (about half the height of the view): the orbit's minimum distance is
+    // lifted for the moment, then put back.
+    const camAt = look.clone().addScaledVector(dir, pair ? 4.2 : 3.6).add(V(0, pair ? .2 : .3, 0));
+    const minDistance = controls.minDistance; controls.minDistance = 1.5;
+    // The camera aims a little above the phone, so the phone sits lower in the view, under the story caption.
+    look.y += .3;
     // Nothing between the camera and the phone: a lamp post, a tree or a sign in the line of sight is hidden for the moment.
     const hidden = occluders(camAt, at, p);
     if (pair) hidden.push(...occluders(camAt, phone2.position, p).filter((o) => !hidden.includes(o)));
@@ -247,6 +262,7 @@ export async function startReplay(ui) {
     await tween(250, k => { phone.scale.setScalar(Math.max(.001, .7 * (1 - k))); phone2.scale.setScalar(Math.max(.001, .7 * (1 - k))); }); phone.visible = false; phone2.visible = false; p.mode = was === 'phone' ? 'idle' : was;
     hidden.forEach((o) => { o.visible = true; });
     await shot(bestView.pos, bestView.target, 700, false);
+    controls.minDistance = minDistance;
   }
   // The person of a P1 trade on the site.
   const tradePerson = (trade) => ({ 'Pool builder': site.builder, 'Excavation crew': site.crew, 'New heating installer': site.installer2, 'Heating installer': site.installer }[trade] ?? site.builder);
@@ -605,7 +621,7 @@ export async function startReplay(ui) {
     for (const [i, s] of RUN.entries()) {
       window.__progress = s.stage; p1Index = i; chips.forEach((c, j) => c.classList.toggle('active', i === j)); lightP1(i);
       const who = tradePerson(s.trade);
-      if (s.outcome === 'RELEASED') bubble(who);
+      if (s.outcome === 'RELEASED') bubble(who, s.trade);
       if (s.replaces) await relock(site, s); else if (STAGES[s.stage]) await STAGES[s.stage](site, s);
       if (s.outcome === 'RELEASED') {
         await approveAndPay(s, who);
@@ -805,6 +821,7 @@ export async function startReplay(ui) {
     if (site.mixerOn) site.drum.rotation.y += dt * 4;
     if (site.fanOn) site.fan.rotation.z += dt * 14;
     world.updateReadable(camera);
+    updateChapter();
     if (phone.visible) phone.lookAt(camera.position);
     if (phone2.visible) phone2.lookAt(camera.position);
     if (bubbleOn) { if (bubbleOn.g.visible) waitBubble.position.set(bubbleOn.g.position.x, 2.7, bubbleOn.g.position.z); waitBubble.visible = bubbleOn.g.visible && !phone.visible; }
@@ -823,6 +840,25 @@ export async function startReplay(ui) {
     renderer.render(scene, camera);
     if (firstFrame) { firstFrame = false; fx.hideLoading(); }
   });
+  // Chapter banner (chapter.js): the frieze of steps and 'Step n of N · title' above the story; redrawn only when it changes.
+  const chapterEl = document.getElementById('chapter'), chapterStep = document.getElementById('chapter-step');
+  let chapterKey = '';
+  function updateChapter() {
+    if (!chapterEl || !chapterStep) return;
+    const titles = chapterSteps(scenarioId);
+    const status = scenarioId === 'P4'
+      ? p4StepStatus(streams.state()?.steps)
+      : p1StageStatus(RUN, chips.map((c) => (c.classList.contains('paid') ? 'paid' : c.classList.contains('refunded') ? 'refunded' : null)));
+    const started = scenarioId === 'P4' ? Boolean(streams.state()) : busy || status.some(Boolean);
+    const model = chapterModel(titles, stepIndex(), status);
+    const key = `${scenarioId}|${started}|${model.label}|${model.dots.map((d) => d.state).join(',')}`;
+    if (key === chapterKey) return;
+    chapterKey = key;
+    chapterEl.hidden = !started;
+    chapterEl.innerHTML = started ? chapterHtml(model) : '';
+    chapterStep.hidden = !started || !model.label;
+    chapterStep.textContent = model.label;
+  }
   /** Row of the plan view the scene is on: the escrow being replayed (P1) or the step at work (P4); null otherwise. */
   function currentStep() {
     if (scenarioId === 'P1') return busy && p1Index >= 0 ? String(RUN[p1Index].id) : null;

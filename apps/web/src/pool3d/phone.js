@@ -15,6 +15,16 @@ export function createPhone(world, usdc) {
   const phoneCanvas = document.createElement('canvas'); phoneCanvas.width = 400 * SHARP; phoneCanvas.height = 800 * SHARP;
   const phoneTex = new THREE.CanvasTexture(phoneCanvas); phoneTex.colorSpace = THREE.SRGBColorSpace; phoneTex.anisotropy = 8;
   const phone = new Group(); phone.visible = false; scene.add(phone);
+  // The Omni-Escrow logo (public/logo.svg, same origin) in the header of the homeowner's app; loaded once, long before
+  // the first phone moment. Until it is loaded the header shows the name alone.
+  const logo = globalThis.Image ? new Image() : null;
+  if (logo) logo.src = new URL('./logo.svg', document.baseURI).href;
+  const appHeader = (g, sub) => {
+    const ready = logo?.complete && logo.naturalWidth > 0;
+    if (ready) g.drawImage(logo, 24, 78, 64, 64);
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = 'bold 34px system-ui'; g.fillText('Omni-Escrow', ready ? 100 : 28, 108);
+    g.font = '21px system-ui'; g.fillText(sub, ready ? 100 : 28, 140);
+  };
   rbox(1.0, 1.98, .09, .1, M(0x1c1f24, { roughness: .35, metalness: .4 }), phone, 0, 0, 0);
   mesh(new THREE.PlaneGeometry(.9, 1.8), new THREE.MeshBasicMaterial({ map: phoneTex, toneMapped: false }), phone, 0, 0, .047).castShadow = false;
   box(.22, .05, .01, M(0x000000), phone, 0, .9, .05);
@@ -36,9 +46,9 @@ export function createPhone(world, usdc) {
     g.fillStyle = '#eef3f0'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#14231b'; g.font = '600 20px system-ui'; g.textAlign = 'left'; g.fillText('9:41', 28, 40); g.textAlign = 'right'; g.fillText('Sepolia ●', W - 28, 40);
     g.fillStyle = wallet ? '#1e3a5f' : '#004d40'; g.fillRect(0, 60, W, 100);
-    g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = 'bold 32px system-ui'; g.fillText(wallet ? 'Wallet' : 'Omni-Escrow', 28, 106);
     // d.role: who holds this phone when it is not the homeowner (an approval signed by Who approves, run-data.js).
-    g.font = '21px system-ui'; g.fillText(wallet ? d.who : `Pool project · ${d.role ?? 'homeowner'}`, 28, 140);
+    if (wallet) { g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = 'bold 32px system-ui'; g.fillText('Wallet', 28, 106); g.font = '21px system-ui'; g.fillText(d.who, 28, 140); }
+    else appHeader(g, `Pool project · ${d.role ?? 'homeowner'}`);
     if (wallet) {
       const refund = kind === 'refund';
       g.textAlign = 'center'; g.fillStyle = refund ? '#c4571c' : '#0b7a5a'; g.font = 'bold 92px system-ui'; g.fillText('+' + usdc(d.amount), W / 2, 300);
@@ -83,8 +93,8 @@ export function createPhone(world, usdc) {
     g.fillStyle = '#eef3f0'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#14231b'; g.font = '600 20px system-ui'; g.textAlign = 'left'; g.fillText('9:41', 28, 40); g.textAlign = 'right'; g.fillText('Sepolia ●', W - 28, 40);
     g.fillStyle = home ? '#004d40' : '#1e3a5f'; g.fillRect(0, 60, W, 100);
-    g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = 'bold 32px system-ui'; g.fillText(home ? 'Omni-Escrow' : 'Wallet', 28, 106);
-    g.font = '21px system-ui'; g.fillText(home ? 'Pool project · homeowner' : d.who, 28, 140);
+    if (home) appHeader(g, 'Pool project · homeowner');
+    else { g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = 'bold 32px system-ui'; g.fillText('Wallet', 28, 106); g.font = '21px system-ui'; g.fillText(d.who, 28, 140); }
     const tone = { ok: '#0b7a5a', info: '#1e5aa8', warn: '#c4571c' }[d.tone] ?? '#0b7a5a';
     g.textAlign = 'center'; g.fillStyle = tone; g.font = `bold ${String(d.big).length > 6 ? 64 : 88}px system-ui`; g.fillText(d.big, W / 2, 290);
     g.fillStyle = '#14231b'; g.font = '600 25px system-ui'; wrap(d.sub, W / 2, 336, W - 60, 30);

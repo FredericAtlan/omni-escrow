@@ -43,7 +43,7 @@ contract DAOEscrowV1Test is EscrowTestBase {
         _submit(signerAPk, id, PROOF);
         vm.warp(uint256(deadline) + 1);
         _refundExpiredViaProxy(id);
-        assertEq(_status(id), 1, "validated proof: never a refund");
+        assertEq(_status(id), 4, "validated proof: never a refund (recorded as VERIFIED)");
         _releaseViaProxy(id, PROOF);
         assertEq(usdc.balanceOf(beneficiary), AMOUNT);
     }

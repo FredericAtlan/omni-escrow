@@ -15,7 +15,7 @@
 #   USDC_ADDRESS          default: Circle test USDC on Sepolia
 #   REACTIVE_CRON         automatic refund interval in Lasna blocks, default 100 (~2 min, demo)
 #   REACTIVE_FUNDING_WEI  lREACT paid to the reactive contract at deployment, default 1 lREACT
-#   CALLBACK_DEPOSIT      Sepolia ETH deposited with the Callback Proxy for the escrow, default 0.02ether
+#   CALLBACK_DEPOSIT      Sepolia ETH put in DAOEscrow's callback gas reserve with depositGas(), default 0.02ether
 #   FALLBACK_DELAY        fallback claim delay in seconds (setFallbackDelay), default 300 (demo)
 #   FAUCET_ETH            Sepolia ETH converted to lREACT if the Lasna balance is short (1 ETH → 100 lREACT), default 0.03ether
 #   TESTBED_PROTOCOL=1    confirmations through "::confirm::" lines (interactive runner) instead of a terminal prompt
@@ -28,6 +28,9 @@ set +x
 
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.foundry/bin:$PATH"
+# Keys scoped to the signing call (keystore, never --private-key nor exported), faucet check: scripts/common.sh.
+# shellcheck source=scripts/common.sh
+source scripts/common.sh
 
 DRY=0
 [[ "${1:-}" == "--dry-run" ]] && DRY=1
@@ -43,7 +46,8 @@ SECRETS_FILE="${TESTBED_SECRETS_FILE:-${OMNI_ESCROW_ENV_FILE:-$HOME/.config/omni
 CALLBACK_DEPOSIT="${CALLBACK_DEPOSIT:-0.02ether}"
 FALLBACK_DELAY="${FALLBACK_DELAY:-300}"
 FAUCET_ETH="${FAUCET_ETH:-0.03ether}"
-REACTIVE_FAUCET="0x9b9BB25f1A81078C544C829c5EB7822d747Cf434"
+# Reactive faucet (Sepolia → lREACT): public constant of config/reactive-lasna.json, checked on-chain before use (B16).
+REACTIVE_FAUCET=$(lasna_config faucet.address)
 CALLBACK_PROXY="0xAa14d9Cd0f788Ca23d11805986C1d8bd035D23b4"
 SEPOLIA_ID=11155111
 LASNA_ID=5318007
@@ -86,17 +90,17 @@ command -v forge >/dev/null && command -v cast >/dev/null || fail "Foundry not f
 step "1. Deployment accounts"
 if [[ $DRY -eq 1 ]]; then
   DEPLOYER="$DUMMY_SENDER"; RDEPLOYER="$DUMMY_SENDER"
-  SIGN_SEPOLIA=(--sender "$DEPLOYER"); SIGN_LASNA=(--sender "$RDEPLOYER"); BROADCAST=()
+  SIGN_SEPOLIA=(--sender "$DEPLOYER"); SIGN_LASNA=(--sender "$RDEPLOYER"); FORGE_SEPOLIA=("${SIGN_SEPOLIA[@]}"); BROADCAST=()
   echo "Dry run: dummy account $DUMMY_SENDER, no key read."
 else
   [[ -f "$SECRETS_FILE" ]] || fail "key file missing: $SECRETS_FILE"
-  set -a; # shellcheck disable=SC1090
-  source "$SECRETS_FILE"; set +a
-  [[ -n "${DEPLOYER_PRIVATE_KEY:-}" ]] || fail "DEPLOYER_PRIVATE_KEY empty in $SECRETS_FILE"
-  [[ -n "${REACTIVE_PRIVATE_KEY:-}" ]] || fail "REACTIVE_PRIVATE_KEY empty in $SECRETS_FILE"
-  DEPLOYER=$(cast wallet address --private-key "$DEPLOYER_PRIVATE_KEY")
-  RDEPLOYER=$(cast wallet address --private-key "$REACTIVE_PRIVATE_KEY")
-  SIGN_SEPOLIA=(--private-key "$DEPLOYER_PRIVATE_KEY"); SIGN_LASNA=(--private-key "$REACTIVE_PRIVATE_KEY")
+  key_load "$SECRETS_FILE" DEPLOYER_PRIVATE_KEY deployer
+  key_load "$SECRETS_FILE" REACTIVE_PRIVATE_KEY reactive
+  DEPLOYER=$(key_addr deployer)
+  RDEPLOYER=$(key_addr reactive)
+  # forge script also gets --sender (keystore signer); cast send gets the keystore pair alone.
+  key_forge deployer; FORGE_SEPOLIA=("${KEY_ARGS[@]}"); key_use deployer; SIGN_SEPOLIA=("${KEY_ARGS[@]}")
+  key_forge reactive; SIGN_LASNA=("${KEY_ARGS[@]}")
   BROADCAST=(--broadcast --slow --start-fresh)  # --slow: one transaction at a time (EIP-7702 delegated account = a single pending one)
 fi
 echo "Sepolia deployer : $DEPLOYER"
@@ -120,7 +124,8 @@ if [[ $DRY -eq 0 ]]; then
     FAUCET_WEI=$(cast to-wei "${FAUCET_ETH%ether}")
     gte 5000000000000000000 "$FAUCET_WEI" || fail "FAUCET_ETH exceeds 5 ETH: the excess would be lost."
     gte "$SEP_BAL" "$(( NEED_SEP + FAUCET_WEI ))" || fail "Sepolia balance too low for the lREACT faucet ($FAUCET_ETH) and the deployment."
-    echo "lREACT too low: the Reactive faucet ($REACTIVE_FAUCET) converts $FAUCET_ETH Sepolia into lREACT for $RDEPLOYER."
+    check_faucet "$REACTIVE_FAUCET" "$SEPOLIA_RPC_URL" "$(lasna_config faucet.chainId)"
+    echo "lREACT too low: the Reactive faucet ($REACTIVE_FAUCET, code checked) converts $FAUCET_ETH Sepolia into lREACT for $RDEPLOYER."
     confirm "Send $FAUCET_ETH to the Reactive faucet (Sepolia → lREACT on Lasna)?"
     csend "$REACTIVE_FAUCET" "request(address)" "$RDEPLOYER" --value "$FAUCET_ETH" \
       --rpc-url "$SEPOLIA_RPC_URL" "${SIGN_SEPOLIA[@]}" | awk '/^(status|transactionHash)/'
@@ -150,7 +155,7 @@ echo "Creation gas is high under the current Sepolia schedule (~29 M estimated),
 confirm "Deploy ProofVerifier and DAOEscrow on Sepolia?"
 DEPLOY_OUT=$(REACTIVE_CONTRACT="$PREDICTED_REACTIVE" USDC_ADDRESS="$USDC_ADDRESS" CALLBACK_PROXY_ADDR="" GAS_FUNDING_WEI="" \
   forge script packages/contracts/script/Deploy.s.sol:Deploy --rpc-url "$SEPOLIA_RPC_URL" \
-  "${SIGN_SEPOLIA[@]}" ${BROADCAST[@]+"${BROADCAST[@]}"} 2>&1) || { echo "$DEPLOY_OUT" | tail -30; fail "Sepolia deployment failed."; }
+  "${FORGE_SEPOLIA[@]}" ${BROADCAST[@]+"${BROADCAST[@]}"} 2>&1) || { echo "$DEPLOY_OUT" | tail -30; fail "Sepolia deployment failed."; }
 DEPLOYED_ESCROW=$(echo "$DEPLOY_OUT" | first_addr DAOEscrow)
 DEPLOYED_VERIFIER=$(echo "$DEPLOY_OUT" | first_addr ProofVerifier)
 [[ -n "$DEPLOYED_ESCROW" && -n "$DEPLOYED_VERIFIER" ]] || { echo "$DEPLOY_OUT" | tail -30; fail "addresses not found in the output."; }
@@ -189,11 +194,14 @@ if [[ $DRY -eq 0 ]]; then
 fi
 
 # ——— 6. Callback gas funding ———
-step "6. Sepolia: callback gas ($CALLBACK_DEPOSIT deposited with the Callback Proxy)"
-confirm "Deposit $CALLBACK_DEPOSIT for DAOEscrow with the Callback Proxy?"
+# v3 (audit M9): DAOEscrow.depositGas() rather than depositTo on the Callback Proxy. The ETH lands in the escrow's own
+# reserve (the one the callbackFee of each lock feeds), a Callback Proxy debt is covered first, and EscrowGasToppedUp
+# lets the relay watch again the escrows whose attempts ran out (EntryRevived). depositTo on the proxy emits nothing.
+step "6. Sepolia: callback gas ($CALLBACK_DEPOSIT in DAOEscrow with depositGas)"
+confirm "Deposit $CALLBACK_DEPOSIT in DAOEscrow's callback gas reserve (depositGas)?"
 CALLBACK_DEPOSIT_TX=""
 if [[ $DRY -eq 0 ]]; then
-  OUT=$(csend "$CALLBACK_PROXY" "depositTo(address)" "$DEPLOYED_ESCROW" --value "$CALLBACK_DEPOSIT" \
+  OUT=$(csend "$DEPLOYED_ESCROW" "depositGas()" --value "$CALLBACK_DEPOSIT" \
     --rpc-url "$SEPOLIA_RPC_URL" "${SIGN_SEPOLIA[@]}")
   echo "$OUT" | awk '/^(status|transactionHash)/'
   CALLBACK_DEPOSIT_TX=$(echo "$OUT" | tx_hash)
@@ -230,7 +238,7 @@ node -e '
     "escrowStartBlock","reactiveContract","usdc","callbackProxy","reactiveCron","reactiveFundingWei","fallbackDelay"];
   const o = { originChainId: 11155111, reactiveChainId: 5318007 };
   k.forEach((key, i) => { o[key] = v[i]; });
-  o.callbackDeposit = { amountWei: cbAmount, tx: cbTx };
+  o.callbackDeposit = { amountWei: cbAmount, tx: cbTx, method: "depositGas" };
   o.setFallbackDelayTx = fbTx;
   require("fs").writeFileSync(out, JSON.stringify(o, null, 2) + "\n");' \
   "$OUT_FILE" "$CALLBACK_DEPOSIT_TX" "$SET_FALLBACK_TX" "$(cast to-wei "${CALLBACK_DEPOSIT%ether}")" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$DEPLOYER" "$RDEPLOYER" "$DEPLOYED_VERIFIER" "$VERIFIER_BLOCK" \

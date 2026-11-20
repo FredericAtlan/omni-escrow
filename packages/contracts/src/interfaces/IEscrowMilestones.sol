@@ -89,7 +89,7 @@ interface IEscrowMilestones is IEscrowCore {
     /// @param deadline shared deadline
     /// @param arbiter dispute arbiter (zero = disputes disabled)
     /// @param amounts amounts per milestone
-    /// @param signers signers per milestone, designated by the DAO
+    /// @param signers signers per milestone, designated by the DAO, never the DAO itself (IEscrowCore.SignerIsPayer)
     /// @return escrowId assigned identifier
     function lockMilestones(
         address beneficiary,
@@ -116,12 +116,14 @@ interface IEscrowMilestones is IEscrowCore {
     /// @param milestoneIndex milestone index
     function claimMilestoneFallback(uint256 escrowId, uint256 milestoneIndex) external;
 
-    /// @notice Replaces the signer of a single-milestone escrow. Locking DAO only, milestone LOCKED.
+    /// @notice Replaces the signer of a single-milestone escrow. Locking DAO only, milestone LOCKED; the new signer
+    ///         is never the locking DAO itself (IEscrowCore.SignerIsPayer).
     /// @param escrowId identifier
     /// @param newSigner new signer
     function replaceSigner(uint256 escrowId, address newSigner) external;
 
-    /// @notice Replaces the signer of a milestone. Locking DAO only, milestone LOCKED.
+    /// @notice Replaces the signer of a milestone. Locking DAO only, milestone LOCKED; the new signer is never the
+    ///         locking DAO itself (IEscrowCore.SignerIsPayer).
     /// @param escrowId identifier
     /// @param milestoneIndex milestone index
     /// @param newSigner new signer

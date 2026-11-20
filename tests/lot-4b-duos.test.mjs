@@ -61,7 +61,10 @@ test('P1 end: the homeowner summary is read from the run (locked 1.00, paid 1.00
   const html = endCardHtml('P1', { run: RUN });
   assert.match(html, /🎉 The pool is built\./);
   assert.match(html, /Reactive paid every step and refunded the late one/);
-  assert.match(html, /Locked 1\.00 · paid 1\.00 · 0\.15 came back and was locked again · your actions after the lock: approvals only/);
+  // The recorded run has its own approver wallet (liveScenarios.P1R.wallets.approver): the approvals are not the homeowner's.
+  assert.match(html, /Locked 1\.00 · paid 1\.00 · 0\.15 came back and was locked again · approvals signed by Who approves, not by you/);
+  const homeSigned = endCardHtml('P1', { run: RUN, approver: { apart: false } });
+  assert.match(homeSigned, /your actions after the lock: approvals only/);
   const href = /<a class="end-audit" data-end-audit href="\.\/index\.html(#[^"]+)">🔍 Audit this run in the cockpit →<\/a>/.exec(html);
   assert.ok(href, 'the invitation to the cockpit');
   const route = parseRoute(href[1].replace(/&amp;/g, '&'));
@@ -102,7 +105,7 @@ test('P4 duos: first purchase, streams opened, pause by Reactive and warranty re
 
 test('the 3D replay shows the duos, the bubbles and the end card (phone.js card screen, second phone)', () => {
   const replay = src('src', 'pool3d', 'replay.js');
-  assert.match(replay, /const \{ phone: phone2, drawPhone: drawPhone2 \} = createPhone\(world, usdc\);/);
+  assert.match(replay, /const \{ phone: phone2, drawPhone: drawPhone2 \} = createPhone\(world, duos\.duoAmount\);/);
   for (const re of [/duos\.p1LockDuo\(RUN, budget\)/, /duos\.p1PaidDuo\(s, wallets\[s\.trade\]\)/, /duos\.p1RefundDuo\(s, wallets\.Homeowner\)/,
     /duos\.p1RelockDuo\(s\)/, /duos\.p4PurchaseDuo\(p4Duo\.purchase\)/, /duos\.p4StreamDuo\(rs, step\.title\)/,
     /duos\.p4PausedTrade\(rs, step\.title\)/, /duos\.p4RetentionDuo\(rs, step\.title\)/]) assert.match(replay, re);

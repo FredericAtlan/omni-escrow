@@ -1,0 +1,17 @@
+{
+  "name": "cockpit-pages-build",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Dependencies of the GitHub Pages build of the cockpit (exact versions of apps/web/package.json, ethers for the tests), installed in CI with npm ci --ignore-scripts from package-lock.json.",
+  "license": "MIT",
+  "dependencies": {
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "@xyflow/react": "12.12.1",
+    "ethers": "5.8.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.3.8"
+  }
+}

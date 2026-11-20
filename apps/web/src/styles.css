@@ -69,12 +69,12 @@
   --oe-font-sans: 'Inter', 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --oe-font-mono: 'JetBrains Mono', 'IBM Plex Mono', 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   /* Desktop scale (dense, for a laptop screen); the phone keeps the larger scale (@media (max-width: 480px)).
-     Floors: 10 px (type 2 px smaller than the first dense scale). */
-  --oe-fs-xs: 10px;
-  --oe-fs-sm: 10px;
-  --oe-fs-md: 11px;
-  --oe-fs-lg: 14px;
-  --oe-fs-xl: 17px;
+     Floors: 12 px for labels, 13 px for running text (charter minimum), readable in a video or on a projector. */
+  --oe-fs-xs: 12px;
+  --oe-fs-sm: 13px;
+  --oe-fs-md: 13px;
+  --oe-fs-lg: 15px;
+  --oe-fs-xl: 18px;
   /* Minimum size of a click target: 32 px with a mouse (WCAG 2.5.8 asks 24 px), 44 px on touch screens and phones. */
   --oe-target: 32px;
   /* Durations (300 ms or less) */
@@ -169,7 +169,7 @@ button {
   border-radius: var(--oe-radius-sm);
   padding: 7px 14px;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--oe-fs-xs);
   cursor: pointer;
   white-space: nowrap;
   transition: opacity var(--oe-dur-fast) ease, transform var(--oe-dur-fast) ease;
@@ -270,9 +270,12 @@ button.ghost { background: transparent; }
 .chain-band { position: absolute; top: 0; left: 0; pointer-events: none; z-index: -1; border-radius: var(--oe-radius-lg); }
 .chain-band-sepolia { background: color-mix(in srgb, var(--oe-chain-sepolia) 4%, transparent); }
 .chain-band-lasna { background: color-mix(in srgb, var(--oe-chain-lasna) 9%, transparent); border-left: 2px dashed color-mix(in srgb, var(--oe-chain-lasna) 55%, transparent); border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.chain-band-label { position: absolute; top: 6px; left: 12px; font-family: var(--oe-font-mono); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--oe-text-muted); white-space: nowrap; }
+.chain-band-label { position: absolute; top: 6px; left: 12px; font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--oe-text-muted); white-space: nowrap; }
 .chain-band-lasna .chain-band-label { color: var(--oe-chain-lasna); }
-.graph .react-flow__attribution a { color: var(--oe-text-muted); }
+.run-bars { display: contents; }
+/* Every React Flow graph (scenario and plan screens): the attribution in the theme's colours, readable (axe 20/11). */
+.react-flow__attribution { background: var(--oe-surface); }
+.react-flow__attribution a { color: var(--oe-text-muted); }
 .panel {
   grid-area: steps;
   display: grid;
@@ -373,7 +376,7 @@ button.ghost { background: transparent; }
 .step-row.is-current .step-mark { color: var(--oe-accent); }
 .step-main { grid-area: main; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .step-label { font-weight: 600; font-size: var(--oe-fs-sm); overflow-wrap: anywhere; }
-.step-detail { color: var(--oe-text-muted); overflow-wrap: anywhere; font-family: var(--oe-font-mono); font-size: 10px; }
+.step-detail { color: var(--oe-text-muted); overflow-wrap: anywhere; font-family: var(--oe-font-mono); font-size: var(--oe-fs-sm); }
 .step-rejected .icon { color: var(--oe-tone, var(--oe-danger)); }
 .step-cell { display: flex; align-items: flex-start; min-width: 0; }
 .step-cell:nth-of-type(1) { grid-area: exp; }
@@ -498,8 +501,8 @@ button.ghost { background: transparent; }
 /* Fact rows: key (muted, uppercase) and value (mono), one per line, explorer link when a real hash exists. */
 .node-facts { margin: 0; padding-top: 6px; border-top: 1px solid var(--oe-border); display: flex; flex-direction: column; gap: 2px; font-family: var(--oe-font-mono); }
 .node-fact { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: baseline; gap: 6px; }
-.node-fact dt { color: var(--oe-text-muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
-.node-fact dd { margin: 0; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node-fact dt { color: var(--oe-text-muted); font-size: var(--oe-fs-xs); text-transform: uppercase; letter-spacing: 0.04em; }
+.node-fact dd { margin: 0; font-size: var(--oe-fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .node-fact.is-muted dd { color: var(--oe-text-muted); font-style: italic; }
 .node-fact.tone-locked dd { color: var(--oe-state-locked); }
 .node-fact.tone-verified dd { color: var(--oe-state-verified); }
@@ -555,7 +558,7 @@ button.ghost { background: transparent; }
   position: absolute;
   pointer-events: none;
   z-index: 5;
-  font-size: 11px;
+  font-size: var(--oe-fs-xs);
   font-family: var(--oe-font-mono);
   line-height: 1.25;
   text-align: center;
@@ -690,7 +693,7 @@ button.ghost { background: transparent; }
 .wallet-warn p { margin: 0; }
 .wallet-forged { font-weight: 600; overflow-wrap: anywhere; }
 /* S5, E2: 'advanced' mention in the panel head (same discreet tag as the card), countdown of the race. */
-.wallet-advanced { margin-right: 6px; font-family: var(--oe-font-mono); font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 0 4px; border: 1px solid currentColor; border-radius: var(--oe-radius-sm); opacity: 0.8; }
+.wallet-advanced { margin-right: 6px; font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 0 4px; border: 1px solid currentColor; border-radius: var(--oe-radius-sm); opacity: 0.8; }
 .wallet-race { font-variant-numeric: tabular-nums; }
 .wallet-forged a { font-family: var(--oe-font-mono); font-weight: 400; white-space: nowrap; }
 .wallet-checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px var(--oe-space-3); font-size: var(--oe-fs-xs); }
@@ -802,6 +805,8 @@ button.ghost { background: transparent; }
 .replay-time { color: var(--oe-text-muted); font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); white-space: nowrap; }
 .live-recorded { margin: 0; padding: var(--oe-space-1) var(--oe-space-3); color: var(--oe-text-muted); font-size: var(--oe-fs-xs); }
 .live-recorded strong { color: var(--oe-text); }
+.live-indexing { margin: 0; padding: var(--oe-space-1) var(--oe-space-3); color: var(--oe-text-muted); font-size: var(--oe-fs-xs); }
+.live-indexing strong { color: var(--oe-text); }
 
 /* Notification bell of the top bar (NotificationBell.jsx): unread count on the bell, list under it on click. */
 .notify-bell { position: relative; flex: none; }
@@ -814,7 +819,7 @@ button.ghost { background: transparent; }
 .notify-bell-list li { display: flex; flex-direction: column; gap: 2px; padding: var(--oe-space-2); border-left: 3px solid var(--oe-accent); border-radius: var(--oe-radius-sm); background: var(--oe-surface-2); }
 .notify-bell-note-title { font-weight: 700; }
 .notify-bell-note-body { color: var(--oe-text-muted); overflow-wrap: anywhere; }
-.notify-bell-list time { font-family: var(--oe-font-mono); font-size: 10px; color: var(--oe-text-muted); }
+.notify-bell-list time { font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); color: var(--oe-text-muted); }
 .notify-bell-foot { margin-top: var(--oe-space-2); padding-top: var(--oe-space-2); border-top: 1px solid var(--oe-border); }
 /* Phone: the bell is not at the right edge of the bar, so the list spans the screen with the 16 px gutters. */
 @media (max-width: 480px) {
@@ -1007,7 +1012,7 @@ button.notify-toggle { cursor: pointer; }
   .help-contracts a, .faucet-group a { display: inline-flex; align-items: center; min-height: 44px; padding-block: 0; }
   .help-contracts li { padding-block: 0; }
 }
-/* Tablets (touch, wider than a phone): the dense desktop type (10 px floor) is unreadable at arm's length, so a touch
+/* Tablets (touch, wider than a phone): the dense desktop type is small at arm's length, so a touch
    tablet gets a middle scale between the desktop and the phone. A desktop window keeps the dense scale. */
 @media (pointer: coarse) and (min-width: 481px) {
   :root { --oe-fs-xs: 12px; --oe-fs-sm: 13px; --oe-fs-md: 14px; --oe-fs-lg: 16px; --oe-fs-xl: 20px; }
@@ -1037,7 +1042,24 @@ button.notify-toggle { cursor: pointer; }
 .run-audit-chain { margin: var(--oe-space-1) 0; padding-left: var(--oe-space-5); font-size: var(--oe-fs-lg); }
 .run-audit-result, .run-audit-checks, .run-audit-buys { color: var(--oe-text-muted); font-size: var(--oe-fs-lg); line-height: 1.45; }
 .run-audit-result { margin: 0; }
+.run-audit-balance-table { border-collapse: collapse; margin: var(--oe-space-1) 0; font-size: var(--oe-fs-lg); }
+.run-audit-balance-table th { text-align: left; font-weight: 400; color: var(--oe-text-muted); padding: 2px var(--oe-space-3) 2px 0; }
+.run-audit-balance-table td { text-align: right; white-space: nowrap; font-family: var(--oe-font-mono); font-variant-numeric: tabular-nums; padding: 2px 0; }
+.run-audit-balance-table tr.is-locked th, .run-audit-balance-table tr.is-locked td { color: var(--oe-text); font-weight: 600; }
+.run-audit-balance-table tr.is-gap th, .run-audit-balance-table tr.is-gap td { border-top: 1px solid var(--oe-border); padding-top: var(--oe-space-1); }
+.run-audit-balance-verdict { display: flex; gap: var(--oe-space-1); align-items: baseline; margin: var(--oe-space-1) 0; font-size: var(--oe-fs-lg); }
+.run-audit-balance-verdict.is-ok { color: var(--oe-state-released); }
+.run-audit-balance-verdict.is-ko, .run-audit-balance-mismatches { color: var(--oe-state-refunded); }
+.run-audit-balance-command { display: flex; flex-wrap: wrap; gap: var(--oe-space-2); align-items: center; }
+.run-audit-balance-command code { overflow-wrap: anywhere; }
 @media (max-width: 760px) {
-  .help-dialog.run-audit { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; margin: 0; border-radius: 0; }
+  .help-dialog.run-audit { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
   .run-audit-who-label { min-width: 0; width: 100%; }
 }
+
+/* Badge of the data mode (LIVE / REPLAY / SIMULATED): :root tokens only. */
+.mode-badge { display: inline-flex; align-items: center; gap: var(--oe-space-1); padding: 2px var(--oe-space-2); border: 1px solid currentColor; border-radius: 999px; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; white-space: nowrap; align-self: center; }
+.mode-badge::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.mode-badge.is-live { color: var(--oe-state-released); }
+.mode-badge.is-replay { color: var(--oe-chain-lasna); }
+.mode-badge.is-sim { color: var(--oe-text-muted); }

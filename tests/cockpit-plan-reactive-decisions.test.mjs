@@ -8,11 +8,11 @@ import { ROOT } from './abi-utils.mjs';
 import { txUrl } from '../apps/web/src/logic/explorers.js';
 import { createPlanLiveSource, planEscrows } from '../apps/web/src/logic/plan.js';
 import { planProofRows } from '../apps/web/src/logic/plan-proof.js';
-import { reactiveDecisionsFor } from '../apps/web/src/logic/reactive-decisions.js';
+import { decisionOfEvent, REACTIVE_DECISIONS, reactiveDecisionsFor } from '../apps/web/src/logic/reactive-decisions.js';
 import { PLAN_P1 } from '../apps/web/src/logic/scenarios.js';
 import { COPY } from '../apps/web/src/copy/en.js';
 import { countingFetch, TEST_URL } from './cockpit-live-helpers.mjs';
-import { P1_IDS, p1LiveResponse } from './cockpit-plan-live-p1.mjs';
+import { P1_IDS, P1_REACTIVE, p1LiveResponse } from './cockpit-plan-live-p1.mjs';
 import { read } from './cockpit-scenario-helpers.mjs';
 
 const DEPLOYMENT = JSON.parse(read('deployments', 'testnet.json'));
@@ -28,14 +28,27 @@ async function liveEscrows() {
   return planEscrows(got, P1_IDS);
 }
 
-test('reactiveDecisionsFor(P1) reads the five Lasna transactions of deployments/testnet.json', () => {
+test('reactiveDecisionsFor(P1) reads the recorded run P1R, whose escrows are the ones the cockpit plays', () => {
+  const run = DEPLOYMENT.liveScenarios.P1R;
+  const played = JSON.parse(read('config', 'live-scenarios.json')).P1.escrowIds;
   const map = reactiveDecisionsFor('P1');
+  assert.deepEqual([...map.keys()].sort(), [...played].sort(), 'one decision per escrow of config/live-scenarios.json P1');
+  for (const stage of run.stages) {
+    assert.equal(map.get(stage.escrowId).hash, stage.reactiveTx, `#${stage.escrowId}`);
+    assert.equal(map.get(stage.escrowId).event, stage.outcome === 'REFUNDED' ? 'RefundRequested' : 'ReleaseRequested', `#${stage.escrowId}`);
+  }
+  assert.ok([...map.values()].some((d) => d.event === 'RefundRequested'), 'the refunded step of the run');
+});
+
+test('reactiveDecisionsFor(P1) without a P1R record reads the five Lasna transactions of liveScenarios.P1', () => {
+  const map = reactiveDecisionsFor('P1', { liveScenarios: { P1: DEPLOYMENT.liveScenarios.P1 } });
   assert.deepEqual([...map.keys()].sort(), [165, 166, 167, 168, 169]);
   for (const stage of STAGES) {
     assert.equal(map.get(stage.escrowId).hash, stage.reactiveTx, `#${stage.escrowId}`);
   }
   assert.equal(map.get(168).event, 'RefundRequested');
   for (const id of [165, 166, 167, 169]) assert.equal(map.get(id).event, 'ReleaseRequested', `#${id}`);
+  assert.deepEqual(P1_REACTIVE, map);
   // Injected record: missing scenario or stages → empty map; object form { hash, event } accepted.
   assert.equal(reactiveDecisionsFor('S1').size, 0);
   assert.equal(reactiveDecisionsFor('P1', {}).size, 0);
@@ -47,7 +60,7 @@ test('reactiveDecisionsFor(P1) reads the five Lasna transactions of deployments/
 });
 
 test('Real run: five "Reactive decision on Lasna" rows with their lasna.reactscan.net link, never "not indexed yet"', async () => {
-  const rows = planProofRows(PLAN_P1, await liveEscrows());
+  const rows = planProofRows(PLAN_P1, await liveEscrows(), { reactive: P1_REACTIVE });
   const decisions = rows.filter((r) => r.kind === 'reactive');
   assert.equal(decisions.length, 5);
   assert.equal(COPY['plan.proof.kind.reactive'], 'Reactive decision on Lasna');
@@ -63,6 +76,9 @@ test('Real run: five "Reactive decision on Lasna" rows with their lasna.reactsca
     assert.equal(row.note, null);
   }
   assert.equal(decisions.find((r) => r.escrowId === '168').event, 'RefundRequested');
+  assert.equal(decisions.find((r) => r.escrowId === '168').decision, 'refund');
+  for (const r of decisions.filter((d) => d.escrowId !== '168')) assert.equal(r.decision, 'pay', `#${r.escrowId}`);
+  for (const r of rows.filter((x) => x.kind !== 'reactive')) assert.equal(r.decision, null);
   for (const r of rows) assert.doesNotMatch(JSON.stringify(r), NOT_INDEXED);
   assert.ok(!Object.values(COPY).some((text) => NOT_INDEXED.test(text)), 'the wording is gone from the copy');
 });
@@ -85,6 +101,34 @@ test('a missing reactiveTx gives the exact note and no link; Sepolia rows are un
   // The Sepolia rows do not depend on the record.
   const sepolia = (list) => list.filter((r) => r.chain === 'sepolia').map((r) => `${r.escrowId}:${r.kind}:${r.url}`);
   assert.deepEqual(sepolia(rows), sepolia(planProofRows(PLAN_P1, escrows)));
+  // Without any recorded event, the decision still reads from the final state of the escrow.
+  assert.equal(none.find((r) => r.escrowId === '168').decision, 'refund');
+  assert.ok(none.filter((r) => r.escrowId !== '168').every((r) => r.decision === 'pay'));
+});
+
+test('the five decisions of the reactive contract: one per event, each named and explained in copy/en.js', () => {
+  assert.deepEqual([...REACTIVE_DECISIONS], ['pay', 'refund', 'ignore', 'retry', 'unlist']);
+  assert.equal(decisionOfEvent('ReleaseRequested'), 'pay');
+  assert.equal(decisionOfEvent('RefundRequested'), 'refund');
+  assert.equal(decisionOfEvent('DuplicateLogIgnored'), 'ignore');
+  assert.equal(decisionOfEvent('GasTopUpIgnored'), 'ignore');
+  assert.equal(decisionOfEvent('ReleaseRetried'), 'retry');
+  assert.equal(decisionOfEvent('EntryUnlisted'), 'unlist');
+  assert.equal(decisionOfEvent(null, 'REFUNDED'), 'refund');
+  assert.equal(decisionOfEvent(null, 'LOCKED'), null);
+  // Every event named here is an event of the reactive contracts.
+  const relay = read('packages', 'contracts', 'src', 'reactive', 'EscrowReactiveRelay.sol') + read('packages', 'contracts', 'src', 'reactive', 'OmniEscrowReactive.sol');
+  for (const ev of ['ReleaseRequested', 'RefundRequested', 'DuplicateLogIgnored', 'GasTopUpIgnored', 'ReleaseRetried', 'EntryUnlisted']) {
+    assert.match(relay, new RegExp(`event ${ev}\\(`), ev);
+    assert.ok(COPY[`plan.proof.event.${ev}`], `plan.proof.event.${ev}`);
+  }
+  for (const d of REACTIVE_DECISIONS) {
+    assert.ok(COPY[`reactive.decision.${d}`], d);
+    assert.ok(COPY[`reactive.decision.${d}.what`], `${d}.what`);
+  }
+  const levels = read('apps', 'web', 'src', 'components', 'PlanLevels.jsx');
+  assert.match(levels, /<ReactiveDecisionsLegend \/>/, 'the legend sits under the transactions');
+  assert.match(levels, /reactive\.decision\.\$\{r\.decision\}/, 'each reactive row names its decision');
 });
 
 test('apps/web/src holds no hash, no address and no unlisted URL; new strings in copy/en.js only', () => {

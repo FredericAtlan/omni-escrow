@@ -26,8 +26,9 @@ test('3D: the narration before Play is the chosen project’s (P4 no longer show
   assert.match(src('src', 'pool3d', 'main.js'), /if \(SCENARIOS_3D\[id\]\?\.idleText\) narr\.textContent = SCENARIOS_3D\[id\]\.idleText;/);
 });
 
-test("cockpit: 'proof ↗' on each step of a real run opens the audit of the same run on that step", () => {
-  assert.equal(t('plan.card.audit'), 'proof ↗');
+// 20/11: 'proof ↗' renamed 'Full audit ↗' (the transactions of the step are now pills of the card, decision of 20/11).
+test("cockpit: 'Full audit ↗' on each step of a real run opens the audit of the same run on that step", () => {
+  assert.equal(t('plan.card.audit'), 'Full audit ↗');
   for (const [id, n] of [['P1', 2], ['P4', 8]]) {
     const route = parseRoute(cockpitRunHash(id, { step: n, audit: true }));
     assert.equal(route.id, id);

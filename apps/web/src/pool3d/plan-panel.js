@@ -7,7 +7,7 @@
 import { renderPlanSvg } from './blueprint.js';
 import { GROUP_LABELS, groupsForStep, P1_STEPS, PLAN_GROUPS } from './plan-groups.js';
 import { highlight } from './plan-groups.js';
-import { AUDIT_LABEL, materialRows, planRows as viewRows } from './plan-view.js';
+import { auditLinkLabel, materialRows, planRows as viewRows } from './plan-view.js';
 import { fixedAmount, p4Run, poolRun } from './run-data.js';
 import { P4 } from '../logic/stream-scenarios.js';
 import { runP4 } from '../logic/stream-sim.js';
@@ -173,7 +173,7 @@ export function describeSelection(row) {
 export function ctaButtons(scenarioId, hasRealRun, runs = keptRunsOf(scenarioId)) {
   return Object.freeze([
     Object.freeze({ id: 'replay', label: hasRealRun ? 'Replay the real run in 3D' : 'Start the 3D simulation' }),
-    Object.freeze({ id: 'cockpit', label: hasRealRun ? '🔍 Audit · real run in the cockpit' : 'Open in the cockpit', href: `./index.html${cockpitHash(scenarioId, { real: hasRealRun })}` }),
+    Object.freeze({ id: 'cockpit', label: hasRealRun ? '🔍 Open the real run in the cockpit' : 'Open in the cockpit', href: `./index.html${cockpitHash(scenarioId, { real: hasRealRun })}` }),
     ...(WALLET_SCENARIOS.includes(scenarioId) ? [Object.freeze({ id: 'wallet', label: runs > 0 ? `👛 Your wallet runs (${runs}) · audit` : '👛 Try it yourself', href: `./index.html${WALLET_HASH}` })] : []),
   ]);
 }
@@ -215,13 +215,17 @@ export function renderPlanPanel(scenarioId, { t = 0, selection = null, mode = { 
       const chosen = sel === r;
       const links = r.kind === 'proof' && r.links?.length
         ? `<span class="pp-links">${r.links.map((l) => `<a href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(' · ')}</span>` : '';
+      // The row stays a plain list item; what selects it is a real button, and the proof links sit beside that button,
+      // never inside it (axe 20/11: a list item may not be a button, and a button may not hold links).
+      const pick = mode.readOnly ? 'span' : 'button';
       return `<li class="pp-row${active ? ' is-active' : ''}${chosen ? ' is-chosen' : ''}" data-kind="${r.kind}" data-index="${r.index}"`
-        + ` data-groups="${esc(r.groups.join(' '))}"${mode.readOnly ? ' aria-disabled="true"' : ' tabindex="0" role="button"'}${active ? ' aria-current="step"' : ''}>`
+        + ` data-groups="${esc(r.groups.join(' '))}"${active ? ' aria-current="step"' : ''}>`
+        + `<${pick} class="pp-pick"${pick === 'button' ? ` type="button"${chosen ? ' aria-pressed="true"' : ' aria-pressed="false"'}` : ''}>`
         + `<span class="pp-n">${r.kind === 'step' || r.kind === 'deposit' ? r.index : ''}</span>`
         + `<span class="pp-main"><b>${esc(r.title)}</b> <small>${esc(whoOf(r))}</small>`
         + `${r.pay ? ` <span class="pp-badge">${esc(r.pay)}</span>` : ''}${r.kind === 'material' ? ` <small>step ${r.step}</small>` : ''}`
         + `${stepPills(r).length ? ` <span class="pp-pills">${stepPills(r).map((x) => `<span class="pp-pill">${esc(x)}</span>`).join('')}</span>` : ''}`
-        + `<br><small>${esc(rowText(r))}${rowText(r) ? ' · ' : ''}${esc(r.state)}</small>${links}</span></li>`;
+        + `<br><small>${esc(rowText(r))}${rowText(r) ? ' · ' : ''}${esc(r.state)}</small></span></${pick}>${links}</li>`;
     }).join('')}</ul>`;
   };
   const cta = mode.readOnly ? '' : `<div class="pp-cta">${ctaButtons(scenarioId, hasRealRunOf(scenarioId)).map((b) => (b.href
@@ -246,10 +250,11 @@ export function renderPlanPanel(scenarioId, { t = 0, selection = null, mode = { 
 }
 
 /**
- * 'Audit the real run' (who's who, step by step, how to check, JSON): for a recorded run, in planning and while the 3D
+ * 'Check this step in the cockpit →' (the cockpit's audit: who's who, step by step, how to check, JSON; label decided on
+ * 20/11; 'Check the real run…' in planning, where no step is in progress): for a recorded run, in planning and while the 3D
  * plays, a link to the cockpit's audit window of the same run, opened on the step in progress (decision of 18/11).
  */
 export function auditButton(scenarioId, step = null) {
   return hasRealRunOf(scenarioId)
-    ? `<p class="pp-audit"><a class="audit-open pp-cta-link" href="${esc(auditHref(scenarioId, step))}">🔍 ${AUDIT_LABEL}</a></p>` : '';
+    ? `<p class="pp-audit"><a class="audit-open pp-cta-link" href="${esc(auditHref(scenarioId, step))}">${esc(auditLinkLabel(step))}</a></p>` : '';
 }

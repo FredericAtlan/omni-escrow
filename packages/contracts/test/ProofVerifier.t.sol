@@ -86,4 +86,14 @@ contract ProofVerifierTest is EscrowTestBase {
         vm.expectRevert(ProofVerifier.InvalidSignature.selector);
         verifier.submitProof(id, PROOF, hex"1234");
     }
+
+    /// Audit 20/11 M5: a zero proofHash is refused, even with a valid signature from the designated signer (the relay
+    /// and the escrow read zero as "no proof yet", so a zero hash would leave the escrow without retry).
+    function test_ZeroProofHashReverts() public {
+        uint256 id = _lock(daoA, signerA);
+        bytes memory sig = _sign(signerAPk, id, bytes32(0));
+        vm.expectRevert(ProofVerifier.ZeroProofHash.selector);
+        verifier.submitProof(id, bytes32(0), sig);
+        assertFalse(verifier.isVerified(id));
+    }
 }

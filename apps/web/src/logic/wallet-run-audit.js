@@ -7,6 +7,7 @@ import { testAmount } from './token-amount.js';
 import { shownEscrowId } from './stacks.js';
 import { runFileName } from './wallet-history.js';
 import { planFromHash } from './plan-builder.js';
+import { registryVersion, runDeployment, runStack } from './deployment-registry.js';
 
 const EXPLORER = Object.freeze({ sepolia: 'Etherscan', lasna: 'Reactscan' });
 const link = (role, actor, chain, hash) => {
@@ -58,13 +59,19 @@ function escrowStep(id, n, record, label = null) {
 
 /**
  * @param {object} record a run of logic/wallet-history.js
- * @param {{ main: object, e1?: object, e4?: object }} deployments the stack records (deployments/*.json)
- * @returns the audit (who, steps, checks, file), or null without a record or a stack record
+ * @param {{ main: object, e1?: object, e4?: object, v3?: object }} deployments the stack records (deployments/*.json):
+ *   main = v2 main stack, v3 = v3 main stack (hooks/stack-contracts.js WALLET_DEPLOYMENTS)
+ * @returns the audit (who, steps, checks, file), or null without a record or a stack record of the run's deployment
  */
 export function walletRunAudit(record, deployments) {
   if (!record || !Array.isArray(record.escrowIds) || record.escrowIds.length === 0) return null;
-  const dep = deployments?.[record.stack ?? 'main'];
-  if (!dep) return null;
+  // The run's own deployment, from its subgraph ids (the v3 main stack carries its offset): a run saved before v3 is
+  // audited on the v2 contracts, never on the contracts deployed since. A map without 'v3' (only { main, e1, e4 })
+  // still serves a v3 run when its main record is the v3 one.
+  const deployment = runDeployment(record);
+  const key = record.stack ?? runStack(record) ?? 'main';
+  const dep = deployments?.[key] ?? (key === 'v3' ? deployments?.main : null);
+  if (!dep || registryVersion(dep) !== deployment) return null;
 
   // A plan run: the step labels typed in the form, read from its tracking address.
   const labels = new Map((planFromHash(record.track)?.steps ?? []).map((s) => [String(s.escrowId), s.label]));
@@ -128,7 +135,7 @@ export function walletRunAudit(record, deployments) {
     file: Object.freeze({
       name,
       data: {
-        scenario: record.scenarioId, run: record.n, stack: record.stack, date, startedAt: record.startedAt, endedAt: record.endedAt,
+        scenario: record.scenarioId, run: record.n, stack: record.stack, deployment, date, startedAt: record.startedAt, endedAt: record.endedAt,
         outcome: record.outcome, account: record.account, ...(record.track ? { plan: planFromHash(record.track) } : {}),
         addresses: who.map(({ label, address, chain }) => ({ label, address, chain })),
         escrows: record.escrowIds.map((id) => ({ subgraphId: id, escrowId: shownEscrowId(id) })),

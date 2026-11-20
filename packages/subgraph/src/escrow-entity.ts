@@ -13,13 +13,19 @@ export function logEntryId(txHash: Bytes, logIndex: BigInt): string {
 }
 
 /**
- * Dedicated stacks (scenarios E1, E4): same contract, different address. The data source context (subgraph.yaml)
- * provides an id offset (1,000,000 for E1, 2,000,000 for E4) and the stack name, so escrows from these stacks do
- * not mix with those of the main stack, whose ids stay unchanged (no context).
+ * Other stacks (scenarios E1, E4, and the v3 main stack): same contract, different address. The data source context
+ * (subgraph.yaml) provides an id offset (shared/stacks.mjs: 1,000,000 for E1, 2,000,000 for E4, 3,000,000 for v3)
+ * and the stack name, so their escrows do not mix with those of the v2 main stack, whose ids stay unchanged.
  */
 export function escrowIdOffset(): BigInt {
   const v = dataSource.context().get('escrowIdOffset');
   return v == null ? BigInt.zero() : v.toBigInt();
+}
+
+/** Contract deployment of the data source (context 'deployment'): 'v2' when absent (sources written before v3). */
+export function deploymentName(): string {
+  const v = dataSource.context().get('deployment');
+  return v == null ? 'v2' : v.toString();
 }
 
 export function stackName(): string | null {
@@ -49,6 +55,7 @@ export function newEscrow(escrowId: BigInt): Escrow {
   const escrow = new Escrow(escrowEntityId(escrowId));
   escrow.escrowId = indexedEscrowId(escrowId);
   escrow.stack = stackName();
+  escrow.deployment = deploymentName();
   escrow.callbackSkippedCount = BigInt.zero();
   escrow.deadlineExtensionCount = BigInt.zero();
   return escrow;

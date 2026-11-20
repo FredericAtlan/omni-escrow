@@ -117,6 +117,16 @@ test('keyboard: space = Play / Pause, arrows = step, nothing from a form field',
   assert.equal(keyToReplayAction({ key: 'ArrowLeft', target: { tagName: 'DIV', getAttribute: () => 'true' } }), null);
 });
 
+test('keyboard (audit v3, M27): Space on a button, a link or a role=button element is left to the element', () => {
+  for (const tagName of ['BUTTON', 'button', 'A', 'a']) assert.equal(keyToReplayAction({ key: ' ', target: { tagName } }), null, tagName);
+  const roleButton = { tagName: 'DIV', getAttribute: (n) => (n === 'role' ? 'button' : null) };
+  assert.equal(keyToReplayAction({ key: ' ', target: roleButton }), null);
+  assert.equal(keyToReplayAction({ key: 'Spacebar', target: { tagName: 'SPAN', role: 'Button' } }), null);
+  // The arrows still step the replay from a focused button; Space still toggles elsewhere.
+  assert.deepEqual(keyToReplayAction({ key: 'ArrowRight', target: { tagName: 'BUTTON' } }), { type: 'next' });
+  assert.deepEqual(keyToReplayAction({ key: ' ', target: { tagName: 'DIV', getAttribute: (n) => (n === 'role' ? 'region' : null) } }), { type: 'toggle' });
+});
+
 test('one replay component for every scenario and for P1; the former cursor of P1 is gone', () => {
   const screen = read('apps', 'web', 'src', 'components', 'ScenarioScreen.jsx');
   const plan = read('apps', 'web', 'src', 'components', 'PlanScreen.jsx');

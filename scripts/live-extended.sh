@@ -17,7 +17,11 @@
 #   scripts/live-extended.sh --dry-run         reads and simulated calls, no key, no broadcast
 #   scripts/live-extended.sh E1 E4 E5          plays these scenarios (default: all three)
 #
-# Variables (optional): TESTBED_SECRETS_FILE, OMNI_ESCROW_ENV_FILE, SEPOLIA_RPC_URL, LASNA_RPC_URL, LIVE_AMOUNT
+# Who approves: every lock designates ROLE_APPROVER_KEY of the role key file (ROLES_ENV_FILE, default
+# ~/.config/omni-escrow/roles.env, scripts/role-wallets.sh) as signer, never the account that locks: DAOEscrow.lock
+# refuses a signer equal to the payer (SignerIsPayer). That key signs the E1 proof; the account sends it.
+#
+# Variables (optional): TESTBED_SECRETS_FILE, OMNI_ESCROW_ENV_FILE, ROLES_ENV_FILE, SEPOLIA_RPC_URL, LASNA_RPC_URL, LIVE_AMOUNT
 #   (default 500000), E5_AMOUNT (default 20000 = 0.02 USDC per escrow), E4_DELAY_S (default 900), E5_DELAY_S
 #   (default 900), E4_MARGIN_WEI (top-up margin above the debt, default 0.1 lREACT), WAIT_S (max wait, default 1800).
 #
@@ -32,6 +36,9 @@ set +x
 
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.foundry/bin:$PATH"
+# Keys scoped to the signing call (keystore, never --private-key nor exported), v3 callback fee: scripts/common.sh.
+# shellcheck source=scripts/common.sh
+source scripts/common.sh
 
 DRY=0
 WANTED=()
@@ -139,19 +146,32 @@ if [[ $DRY -eq 1 ]]; then
   echo "Dry run: public account $DEPLOYER, no key read."
 else
   [[ -f "$SECRETS_FILE" ]] || fail "key file missing: $SECRETS_FILE"
-  set -a; # shellcheck disable=SC1090
-  source "$SECRETS_FILE"; set +a
-  [[ -n "${DEPLOYER_PRIVATE_KEY:-}" ]] || fail "DEPLOYER_PRIVATE_KEY empty."
-  DEPLOYER=$(cast wallet address --private-key "$DEPLOYER_PRIVATE_KEY")
-  SIGN=(--private-key "$DEPLOYER_PRIVATE_KEY")
+  key_load "$SECRETS_FILE" DEPLOYER_PRIVATE_KEY deployer
+  DEPLOYER=$(key_addr deployer)
+  key_use deployer; SIGN=("${KEY_ARGS[@]}")
 fi
-echo "DAO, signer and beneficiary (E1: the fallback is claimed by the beneficiary): $DEPLOYER"
+# Who approves: its own wallet from the role key file (control audit: the payer never approves its own payment).
+ROLES_FILE="${ROLES_ENV_FILE:-$HOME/.config/omni-escrow/roles.env}"
+if [[ $DRY -eq 1 && ! -f "$ROLES_FILE" ]]; then
+  APPROVER="0x000000000000000000000000000000000000A99A"
+  echo "Dry run: no role key file, placeholder address for Who approves ($APPROVER)."
+else
+  [[ -f "$ROLES_FILE" ]] || fail "role key file missing: run scripts/role-wallets.sh --create first (Who approves needs its own wallet)."
+  key_defined "$ROLES_FILE" ROLE_APPROVER_KEY || fail "ROLE_APPROVER_KEY missing in the role key file."
+  key_load "$ROLES_FILE" ROLE_APPROVER_KEY approver
+  APPROVER=$(key_addr approver)
+fi
+[[ "$(printf '%s' "$DEPLOYER" | tr 'A-F' 'a-f')" != "$(printf '%s' "$APPROVER" | tr 'A-F' 'a-f')" ]] \
+  || fail "Who approves and the account that locks share an address: give ROLE_APPROVER_KEY its own key."
+echo "DAO and beneficiary (E1: the fallback is claimed by the beneficiary): $DEPLOYER · Who approves: $APPROVER"
 
 use_stack() { # record
   OUT_FILE=$1
   ESCROW=$(json_get daoEscrow < "$OUT_FILE"); VERIFIER=$(json_get proofVerifier < "$OUT_FILE")
   REACTIVE=$(json_get reactiveContract < "$OUT_FILE"); USDC=$(json_get usdc < "$OUT_FILE")
-  echo "Stack $OUT_FILE: DAOEscrow $ESCROW · ProofVerifier $VERIFIER · reactive $REACTIVE"
+  # v3 (audit M4): lock() sends callbackFee(), read on-chain; a v2 stack (E1, E4: "version": "v2") takes no value.
+  FEE=$(callback_fee "$ESCROW" "$SEPOLIA_RPC_URL" "$OUT_FILE")
+  echo "Stack $OUT_FILE: DAOEscrow $ESCROW · ProofVerifier $VERIFIER · reactive $REACTIVE · lock fee $FEE wei"
 }
 ensure_allowance() { # amount
   local allow
@@ -164,7 +184,8 @@ ensure_allowance() { # amount
 do_lock() { # label amount deadline(absolute) → LOCK_ID LOCK_TX
   confirm "$1: lock $2 USDC units (deadline $3)?"
   if [[ $DRY -eq 1 ]]; then LOCK_ID=0; LOCK_TX="(dry run)"; return 0; fi
-  local r; r=$(csend "$ESCROW" "lock(address,uint256,address,uint64)" "$DEPLOYER" "$2" "$DEPLOYER" "$3")
+  FEE=$(callback_fee "$ESCROW" "$SEPOLIA_RPC_URL" "$OUT_FILE")  # re-read before each lock: the owner may change it
+  local r; r=$(csend "$ESCROW" "lock(address,uint256,address,uint64)" "$DEPLOYER" "$2" "$APPROVER" "$3" --value "$FEE")
   LOCK_ID=$(echo "$r" | lock_id); LOCK_TX=$(echo "$r" | txh)
   [[ -n "$LOCK_ID" ]] || fail "escrow id not found in receipt $LOCK_TX."
   echo "Escrow #$LOCK_ID: $LOCK_TX"
@@ -197,8 +218,8 @@ play_E1() {
   ph=$(cast keccak "live E1 $(date -u +%Y-%m-%dT%H:%M:%SZ) escrow $id")
   confirm "E1: submit the proof signed by the designated signer (escrow #$id)?"
   if [[ $DRY -eq 0 ]]; then
-    digest=$(cast call "$VERIFIER" "digest(uint256,bytes32)(bytes32)" "$id" "$ph" --rpc-url "$SEPOLIA_RPC_URL")
-    sig=$(cast wallet sign --no-hash "$digest" --private-key "$DEPLOYER_PRIVATE_KEY")
+    digest=$(proof_digest "$VERIFIER" "$id" "$ph" "$SEPOLIA_RPC_URL" 11155111) || fail "digest check failed: nothing signed."
+    key_use approver; sig=$(cast wallet sign --no-hash "$digest" "${KEY_ARGS[@]}")
     proof=$(csend "$VERIFIER" "submitProof(uint256,bytes32,bytes)" "$id" "$ph" "$sig" | txh)
     echo "submitProof: $proof"
     local verified_at; verified_at=$(chain_time)
@@ -284,7 +305,8 @@ play_E5() {
   confirm "E5: lock 25 escrows of $E5_AMOUNT USDC units, shared deadline $deadline?"
   for i in $(seq 1 25); do
     if [[ $DRY -eq 1 ]]; then ids+=(0); continue; fi
-    local r; r=$(csend "$ESCROW" "lock(address,uint256,address,uint64)" "$DEPLOYER" "$E5_AMOUNT" "$DEPLOYER" "$deadline")
+    FEE=$(callback_fee "$ESCROW" "$SEPOLIA_RPC_URL" "$OUT_FILE")
+    local r; r=$(csend "$ESCROW" "lock(address,uint256,address,uint64)" "$DEPLOYER" "$E5_AMOUNT" "$APPROVER" "$deadline" --value "$FEE")
     ids+=("$(echo "$r" | lock_id)"); txs+=("$(echo "$r" | txh)")
     echo "lock $i/25: escrow #${ids[${#ids[@]}-1]}"
   done

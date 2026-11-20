@@ -16,6 +16,12 @@ interface IEscrowTermsReader {
 ///      EIP-712 domain: {name:"OmniEscrowProofVerifier", version:"1", chainId, verifyingContract}.
 ///      A proof is only accepted up to the escrow's current deadline (M-1): past that point, only the DAO
 ///      can recover its funds, even if the refund (DAO or CRON) is delayed.
+///      v3 limit (audit L5, known as N-6): single-chain only. submitProof reads the deadline with a synchronous call
+///      to DAOEscrow.getEscrowTerms, so the verifier and DAOEscrow must be on the same chain. Deployed on another
+///      chain than the escrow, that call hits an address without code and every proof reverts
+///      (ProofVerifierExternalCall.t.sol, test_N6_RemoteEscrow_ProofAlwaysReverts). The v3 deployment keeps both on
+///      Ethereum Sepolia (ORIGIN_CHAIN_ID = DESTINATION_CHAIN_ID); a cross-chain verifier would need the deadline
+///      relayed by an event instead (roadmap, docs/ESCROW-SPEC.md sections 9 and 14).
 contract ProofVerifier {
     bytes32 private constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
@@ -42,6 +48,8 @@ contract ProofVerifier {
     error InvalidSignature();
     error ZeroAddress();
     error ProofAfterDeadline(uint256 escrowId, uint64 deadline);
+    /// @notice proofHash zero: the relay and the escrow read zero as "no proof yet" (audit 20/11 M5).
+    error ZeroProofHash();
 
     constructor(address escrow_) {
         if (escrow_ == address(0)) revert ZeroAddress();
@@ -64,6 +72,7 @@ contract ProofVerifier {
         if (_verified[escrowId]) revert AlreadyVerified(escrowId);
         address recovered = _recover(_digest(escrowId, proofHash), signature);
         if (recovered != expected) revert InvalidSignature();
+        if (proofHash == bytes32(0)) revert ZeroProofHash();
         // M-1: same bound as refund / refundExpired (refundable when block.timestamp > deadline).
         (, uint64 deadline) = IEscrowTermsReader(escrow).getEscrowTerms(escrowId);
         if (block.timestamp > deadline) revert ProofAfterDeadline(escrowId, deadline);

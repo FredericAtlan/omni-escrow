@@ -69,7 +69,8 @@ contract ThreatLifecycleTest is EscrowTestBase {
     // ——— Deadline / proof race ———
 
     /// @notice Order 1: proof validated just before the deadline, then CRON refundExpired after the deadline.
-    ///         The refund is skipped (CallbackSkipped, state LOCKED) and refused to the DAO; the release goes through.
+    ///         The refund is skipped (the escrow records the validated proof: EscrowVerified, CallbackSkipped with
+    ///         state VERIFIED) and refused to the DAO; the release goes through.
     function test_RaceProofBeforeDeadlineThenRefundExpired() public {
         uint256 id = _lock(daoA, signerA);
         vm.warp(deadline); // last valid instant (refund requires block.timestamp > deadline)
@@ -77,11 +78,11 @@ contract ThreatLifecycleTest is EscrowTestBase {
         vm.warp(uint256(deadline) + 1);
 
         vm.expectEmit(true, true, false, true, address(escrow));
-        emit DAOEscrow.CallbackSkipped(id, DAOEscrow.refundExpired.selector, 1);
+        emit DAOEscrow.CallbackSkipped(id, DAOEscrow.refundExpired.selector, 4);
         _refundExpiredViaProxy(id);
 
         vm.prank(daoA);
-        vm.expectRevert(MilestoneAlreadyVerified.selector);
+        vm.expectRevert(NotLocked.selector);
         escrow.refund(id);
 
         uint256 daoBefore = usdc.balanceOf(daoA);
@@ -278,8 +279,8 @@ contract ThreatLifecycleTest is EscrowTestBase {
         assertEq(usdc.balanceOf(daoA), daoBefore + AMOUNT, "refunded only once");
     }
 
-    /// @notice Finding (low): the owner changes fallbackDelay retroactively for escrows already VERIFIED
-    ///         (up to 30 days), which delays a beneficiary's fallback claim.
+    /// @notice Finding L-4 (fixed, audit M5): the fallback delay is frozen in each escrow at lock; a later
+    ///         setFallbackDelay (up to 30 days) no longer delays the fallback claim of an existing escrow.
     /// @custom:finding L-4
     function test_L4_FallbackDelayRetroactive() public {
         uint256 id = _lock(daoA, signerA);
@@ -287,12 +288,12 @@ contract ThreatLifecycleTest is EscrowTestBase {
         escrow.recordVerification(id);
         uint64 initial = escrow.claimableAt(id);
         escrow.setFallbackDelay(escrow.MAX_FALLBACK_DELAY());
-        assertEq(escrow.claimableAt(id), initial - escrow.DEFAULT_FALLBACK_DELAY() + escrow.MAX_FALLBACK_DELAY());
+        assertEq(escrow.claimableAt(id), initial, "existing escrow keeps its frozen delay");
+        assertEq(escrow.fallbackDelayOf(id), escrow.DEFAULT_FALLBACK_DELAY());
         vm.warp(initial);
-        uint64 moved = escrow.claimableAt(id);
         vm.prank(beneficiary);
-        vm.expectRevert(abi.encodeWithSelector(DAOEscrow.FallbackDelayNotElapsed.selector, moved));
         escrow.claimFallback(id);
+        assertEq(_status(id), 2);
     }
 
     // ——— Reactive debt and gas isolation ———
@@ -344,10 +345,10 @@ contract ThreatLifecycleTest is EscrowTestBase {
         _lock(daoB, signerB);
         vm.deal(address(escrow), 1 ether);
         address payable to = payable(makeAddr("treasury"));
-        escrow.withdrawGas(to, 1 ether);
-        assertEq(to.balance, 1 ether);
+        escrow.withdrawGas(to, 1 ether - escrow.gasReserve());
+        assertEq(to.balance, 1 ether - escrow.gasReserve());
         vm.expectRevert(DAOEscrow.NativeTransferFailed.selector);
-        escrow.withdrawGas(to, 1);
+        escrow.withdrawGas(to, address(escrow).balance + 1);
         assertEq(usdc.balanceOf(address(escrow)), 2 * AMOUNT, "escrowed tokens untouched");
         assertEq(usdc.balanceOf(to), 0);
     }

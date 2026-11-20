@@ -3,13 +3,16 @@ import FaucetList from './FaucetList.jsx';
 import Icon from './Icon.jsx';
 import StateBadge from './StateBadge.jsx';
 import WalletChooser from './WalletChooser.jsx';
+import { LOOP_METRICS } from './MeasuredLine.jsx';
 import { t } from '../copy/en.js';
 import { STATE } from '../logic/escrow-states.js';
 import { shortHex, txUrl } from '../logic/explorers.js';
+import { siteTimeLine } from '../logic/site-time.js';
 import {
   formatClock, formatLeft, formatUnits, formatUtc, RACE_MARGIN_S, racePhase, STALL_AFTER_S, USDC_DECIMALS, waitClock,
 } from '../logic/wallet.js';
 import { durationLabel, WAIT_ACTIONS } from '../logic/wallet-scripts.js';
+import { lockFeeNote } from '../logic/lock-fee.js';
 import { overTypical, stopwatch, typicalLabel, typicalRange } from '../logic/wallet-timing.js';
 
 const MARK_ICON = Object.freeze({ done: 'check', current: 'pending', next: 'dot' });
@@ -206,10 +209,22 @@ function WalletPanel({ scenario, script, w, after = null }) {
           <p>{t('wallet.late.warning')}</p>
         </div>
       )}
+      {/* S5: the visitor's refund races the Reactive CRON; said before the button, not only after a loss. */}
+      {step === 'refund' && run.deadline && (
+        <p className="wallet-warn wallet-refund-race" role="note">{t('wallet.refund.raceWarning')}</p>
+      )}
+      {/* v3: a lock also sends the callback fee; said before the wallet asks for it (logic/lock-fee.js). The batch of E5
+          sends one per escrow still to lock. */}
+      {(step === 'lock' || step === 'relock' || step === 'batch')
+        && lockFeeNote(w.feeWei, { locks: step === 'batch' ? Math.max(1, (script.many ?? 1) - run.many.length) : 1 }) && (
+        <p className="wallet-note wallet-fee" role="note">
+          {lockFeeNote(w.feeWei, { locks: step === 'batch' ? Math.max(1, (script.many ?? 1) - run.many.length) : 1 })}
+        </p>
+      )}
       {PRIMARY_KEY[step] && (
         <button
           type="button"
-          className="cta wallet-next"
+          className={`cta wallet-next${step === 'refund' ? ' wallet-refund-now' : ''}`}
           disabled={disabled || (lowUsdc && (step === 'approve' || step === 'lock'))
             || (script.dryStack && run.escrowId === null && w.dry?.status !== 'dry' && (step === 'approve' || step === 'lock'))
             || (step === 'faucet' && w.faucetEth === 0n)
@@ -264,6 +279,11 @@ function WalletPanel({ scenario, script, w, after = null }) {
           )}
           {!closed && (step === 'watch' || step === 'hold' || step === 'release' || step === 'expire') && !ended && (
             <WaitClock scenarioId={scenario.id} deadline={w.followedDeadline ?? run.deadline} submittedAt={run.submittedAt} />
+          )}
+          {/* The wait in the words of the building site (logic/site-time.js), measured on our own runs. */}
+          {!closed && (step === 'watch' || step === 'hold' || step === 'release' || step === 'expire') && !ended
+            && siteTimeLine(step === 'expire' ? 'wallet.wait.expire' : script.waitKey, LOOP_METRICS) && (
+            <p className="wallet-note wallet-site-time">{siteTimeLine(step === 'expire' ? 'wallet.wait.expire' : script.waitKey, LOOP_METRICS)}</p>
           )}
           {/* E4: the CRON stalls, then the faucet and the top-up on Lasna. */}
           {!closed && step === 'stall' && w.stallCheckAt && (

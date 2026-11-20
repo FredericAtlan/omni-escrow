@@ -120,12 +120,13 @@ contract EscrowHandler is Test {
     }
 
     /// @dev Submits a valid proof from the designated signer and checks the bound: accepted if and only if
-    ///      block.timestamp <= current deadline and escrow LOCKED.
+    ///      block.timestamp <= current deadline, escrow LOCKED and proofHash non-zero (a zero proofHash is always
+    ///      refused, audit 20/11 M5).
     function _submitBounded(uint256 id, bytes32 proofHash) internal {
         uint256 pk = verifier.signerOf(id) == signers[0] ? signerPks[0] : signerPks[1];
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, verifier.digest(id, proofHash));
         (, uint64 d) = escrow.getEscrowTerms(id);
-        bool inWindow = block.timestamp <= d && escrow.escrowState(id) == LOCKED;
+        bool inWindow = block.timestamp <= d && escrow.escrowState(id) == LOCKED && proofHash != bytes32(0);
         try verifier.submitProof(id, proofHash, abi.encodePacked(r, s, v)) {
             if (!inWindow) proofBoundViolations++;
             proofsAccepted++;

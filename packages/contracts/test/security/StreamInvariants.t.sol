@@ -27,6 +27,7 @@ contract StreamInvariantsTest is StreamTestBase {
         // The invariant suite runs on a token with a blacklist, so the push-or-credit path is exercised.
         bl = new BlacklistToken();
         stream = new StreamEscrow(address(bl), address(proxy), reactiveContract);
+        stream.setCallbackFee(0); // callback fee (M4) tested in StreamAuditV3.t.sol
         handler = new StreamHandler(stream, bl, address(proxy), reactiveContract);
         targetContract(address(handler));
     }
@@ -108,6 +109,7 @@ contract StreamInvariantsTest is StreamTestBase {
         assertEq(bal, measuredHeld + measuredCredits, "balance == sum held + sum credits (measured)");
         assertEq(bal, recordedHeld + recordedCredits, "balance == sum held + sum credits (contract records)");
         assertEq(measuredHeld, recordedHeld, "held measured == held recorded");
+        assertEq(stream.totalOwed(), bal, "totalOwed (on-chain conservation view) == balance");
     }
 
     /// forge-config: default.invariant.runs = 64

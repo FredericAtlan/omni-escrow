@@ -10,7 +10,8 @@ const DEP = JSON.parse(readFileSync(new URL('../deployments/testnet.json', impor
 test('P1: contracts of the main stack and one wallet per role (lot R, 18/11), each under its own name', () => {
   const a = runAddresses(DEP, 'P1');
   const contracts = a.filter((x) => x.group === 'contract').map((x) => x.address);
-  assert.deepEqual(contracts, [DEP.daoEscrow, DEP.proofVerifier, DEP.usdc, DEP.reactiveContract]);
+  // 3.4 (20/11): the callback proxy, the only sender of payments and refunds, is listed so that its address can be matched.
+  assert.deepEqual(contracts, [DEP.daoEscrow, DEP.proofVerifier, DEP.usdc, DEP.reactiveContract, DEP.callbackProxy]);
   const wallets = a.filter((x) => x.group === 'wallet');
   const roles = DEP.liveScenarios.P1R.wallets.roles;
   assert.deepEqual(wallets.map((w) => w.label), Object.keys(roles));

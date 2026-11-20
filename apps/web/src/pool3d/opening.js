@@ -36,10 +36,10 @@ const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 
 /** HTML of the entry card: the two choices, least freedom first. */
 export function entryCardHtml() {
-  return `<h2>${escapeHtml(OPENING_TITLE)}</h2><p class="lead">Pick how the pool gets built. The choices go from one trade for everything to the most freedom.</p>`
+  return `<h2>${escapeHtml(OPENING_TITLE)}</h2><p class="lead">Pick how the pool gets built. The choices go from a fixed plan, paid step by step, to the most freedom.</p>`
     + choices().map((c) => `<button type="button" class="choice" data-id="${escapeHtml(c.id)}"><span class="choice-pay">${escapeHtml(c.payLabel)}</span>`
       + `<b>${escapeHtml(c.choiceLabel)}</b><span class="choice-line">${escapeHtml(c.payLine)}</span>`
-      + `<small>${c.simulated ? `<span class="sim">${escapeHtml(SIMULATED)}</span> · ` : ''}${c.freedomRank === 1 ? 'Least freedom · one contract' : 'Most freedom · seven trades, some paid continuously'}</small></button>`).join('');
+      + `<small>${c.simulated ? `<span class="sim">${escapeHtml(SIMULATED)}</span> · ` : ''}${c.freedomRank === 1 ? 'Least freedom · one escrow per step' : 'Most freedom · seven trades, some paid continuously'}</small></button>`).join('');
 }
 
 export { CHANGE_SCENARIO };

@@ -19,12 +19,13 @@ const AMOUNTS = [
   '0.05 test USDC', '3 days × 0.033 · cap 0.10 test USDC',
 ];
 
-test('P4 in the cockpit: Simulate only, the same table as config/stream-scenarios.json', () => {
-  assert.deepEqual([...streamPlanModes('P4')], ['simulate']);
+test('P4 in the cockpit: the simulation reads the same table as config/stream-scenarios.json', () => {
+  // Audit, M13: the modes follow what the screen renders; P4R is recorded since run 9 (17/11), so Real run.
+  assert.deepEqual([...streamPlanModes('P4')], ['live']);
   assert.equal(STREAM_PLAN_P4.scenario, P4, 'the cockpit reads the table from logic/stream-scenarios.js');
   const view = streamPlanView(STREAM_PLAN_P4, 0);
   assert.equal(view.badge, 'Simulated');
-  assert.equal(view.simulated, false, 'liveScenarios.P4R is recorded since run 9 (17/11)');
+  assert.equal(view.simulated, true, 'the simulation view is simulated data, recorded run or not');
   assert.deepEqual(view.steps.map((s) => s.label), P4.steps.map((s) => s.title));
   assert.deepEqual(view.steps.map((s) => s.trade), P4.steps.map((s) => s.artisan));
   assert.deepEqual(view.steps.map((s) => s.modeLabel), BADGES);

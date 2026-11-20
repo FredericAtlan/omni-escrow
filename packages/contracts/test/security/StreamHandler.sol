@@ -77,7 +77,7 @@ contract StreamHandler is Test {
         bps = uint16(bound(bps, 0, StreamTypes.MAX_RETENTION_BPS));
         // Mostly partial deposits; a deposit equal to the cap (opens in CapReached) now and then.
         deposit = seed % 7 == 1 ? cap : bound(deposit, 0, cap);
-        rate = bound(rate, 0, 100e6);
+        rate = deposit == cap ? bound(rate, 0, 100e6) : bound(rate, 1, 100e6); // rate 0 only on a full deposit (ZeroRate)
         warranty = uint64(bound(warranty, 0, 30 days));
         window = seed % 3 == 0 ? 0 : uint64(bound(window, stream.MIN_CHECKIN_WINDOW(), 3 days));
         usdc.mint(p, FUND_EACH);

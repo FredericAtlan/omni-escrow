@@ -6,11 +6,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { calls, decodeUint, SEPOLIA_CHAIN_HEX } from '../logic/wallet.js';
 import { discoverWallets, pickAccount } from '../logic/wallet-discovery.js';
-// Public addresses of the deployment: read from the deployment record, never written in the code.
-import DEPLOYMENT from '../../../../deployments/testnet.json';
+// Public addresses of the live deployment (v2 or v3): read from the deployment records, never written in the code.
+import { DEPLOYMENTS } from './stack-contracts.js';
 
-const ESCROW = DEPLOYMENT.daoEscrow;
-const USDC = DEPLOYMENT.usdc;
+const ESCROW = DEPLOYMENTS.main.daoEscrow;
+const USDC = DEPLOYMENTS.main.usdc;
 const NO_BALANCES = Object.freeze({ eth: null, usdc: null, allowance: null });
 
 const WalletContext = createContext(null);

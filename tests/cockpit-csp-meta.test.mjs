@@ -14,7 +14,11 @@ const CONFIG = read('apps/web/vite.config.js');
 test('meta description: the project wording, no "DAO"', () => {
   const m = /<meta name="description" content="([^"]*)"/.exec(HTML);
   assert.ok(m);
-  assert.equal(m[1], "Your project's budget releases on proof, with no human signer.");
+  assert.equal(m[1], "Your project's budget releases on proof: Who approves signs off, then the payout runs automatically.");
+  // The human approval (Who approves) and the automatic release are told apart: no "no human" promise.
+  assert.match(m[1], /Who approves/);
+  assert.match(m[1], /automatically/);
+  assert.doesNotMatch(m[1], /no human/i);
   assert.doesNotMatch(m[1], /DAO/);
 });
 

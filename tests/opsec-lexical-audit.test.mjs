@@ -81,3 +81,36 @@ test('lexical audit — config: exact scopes without wildcards; empty tracked pr
   const ignored = readFileSync(join(ROOT, '.gitignore'), 'utf8').split('\n').map((l) => l.trim());
   assert.ok(ignored.includes('config/lexical-denylist.local.json'));
 });
+
+// Audit M12: the private denylist is resolved from the source repository when the audited tree is an export,
+// and a list that is expected but missing is never skipped silently.
+test('lexical audit M12 — export tree: denylist resolved from the source repository, missing list reported', () => {
+  const exportTree = fixtureTree(); // not a git repository: an export
+  const source = tmp('opsec-lex-source-');
+  try {
+    put(source, 'config/lexical-denylist.local.json', JSON.stringify({ terms: [PRIVATE] }));
+    // Resolved from the source: the private term in the export is found, source named, no warning.
+    const r = auditLexicon({ rootDir: exportTree, config: CONFIG, env: {}, sourceDir: source });
+    assert.equal(r.findings.filter((f) => f.private).length, 1);
+    assert.match(r.privateTermsSource, /source repository/);
+    assert.deepEqual(r.warnings, []);
+    // No list anywhere: clear warning on an export tree (the audit does not pretend to be complete).
+    const none = auditLexicon({ rootDir: exportTree, config: CONFIG, env: {} });
+    assert.equal(none.privateTermsCount, 0);
+    assert.equal(none.warnings.length, 1);
+    assert.match(none.warnings[0], /WITHOUT the private denylist/);
+    // Expected but not found: error.
+    assert.throws(() => auditLexicon({ rootDir: exportTree, config: CONFIG, env: {}, requirePrivate: true }), LexicalConfigError);
+    // Variable set but file missing: error, no longer a silent empty list.
+    assert.throws(() => auditLexicon({ rootDir: exportTree, config: CONFIG, env: { OPSEC_PRIVATE_TERMS_FILE: join(source, 'nope.json') } }), LexicalConfigError);
+    // CLI: --source resolves, --require-private fails with exit 2.
+    const ok = runNode(CLI, ['--repo', exportTree, '--source', source]);
+    assert.equal(ok.status, 1);
+    assert.ok(!ok.stdout.includes(PRIVATE));
+    const missing = runNode(CLI, ['--repo', exportTree, '--require-private']);
+    assert.equal(missing.status, 2);
+  } finally {
+    rm(exportTree);
+    rm(source);
+  }
+});

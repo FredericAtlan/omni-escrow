@@ -7,6 +7,7 @@
 // (sessionStorage) are moved over on load.
 // Pure helpers (node --test) plus a small store for React (useSyncExternalStore).
 import { shownEscrowId } from './stacks.js';
+import { runDeployment } from './deployment-registry.js';
 
 import { HISTORY_KEY } from './wallet-runs-count.js';
 
@@ -78,7 +79,9 @@ export function runRecord({ scenarioId, stack = null, account = null, escrowIds 
   const at = Number.isFinite(now) ? Math.floor(now) : null;
   return Object.freeze({
     key: `${scenarioId}:${ids.join(',')}`,
-    scenarioId, stack: stack ?? null, account: ADDRESS.test(account ?? '') ? account : null,
+    scenarioId, stack: stack ?? null,
+    // Contract deployment of the run ('v2' | 'v3'), derived from its subgraph ids (never stored apart from them).
+    deployment: runDeployment({ escrowIds: ids }), account: ADDRESS.test(account ?? '') ? account : null,
     // A plan run: its tracking page (labels and escrow ids only), where its proofs are read again.
     track: typeof track === 'string' && TRACK.test(track) ? track : null,
     escrowIds: Object.freeze(ids),

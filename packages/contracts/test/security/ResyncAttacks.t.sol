@@ -63,6 +63,7 @@ abstract contract ResyncHarness is Test {
         relay = new EscrowReactiveRelay(block.chainid, predVerifier, block.chainid, predEscrow, CB_GAS, CRON100, MAX_PER_TICK);
         verifier = new ProofVerifier(predEscrow);
         escrow = new DAOEscrow(address(verifier), address(usdc), address(proxy), address(relay));
+        escrow.setCallbackFee(0); // callback fee (M4) tested in CallbackFee.t.sol
         require(address(escrow) == predEscrow && address(verifier) == predVerifier, "address prediction");
         (signer, signerPk) = makeAddrAndKey("resync-signer");
     }
@@ -384,11 +385,13 @@ contract ResyncAttacksTest is ResyncHarness {
         assertEq(escrow.lastResyncAt(id), 0);
     }
 
-    /// @notice F1 fix — an account that opens N escrows of 1 unit (as DAO, beneficiary and signer) now only
+    /// @notice F1 fix — an account that opens N escrows of 1 unit (as DAO and beneficiary, with a second address it
+    ///         controls as signer, since the signer cannot be the DAO itself) now only
     ///         makes the relay pay for MAX_RESYNCS re-announcements per escrow over its whole lifetime: the cost for the relay
     ///         is bounded per open escrow (like the registration itself), and no longer proportional to time.
     function test_Defense_GasDrain_SybilEscrowsBounded() public {
         address sybil = makeAddr("resync-sybil");
+        address sybilSigner = makeAddr("resync-sybil-signer");
         uint256 unit = escrow.MIN_LOCK_AMOUNT_FLOOR(); // B13 (M7): the smallest escrow lock() still accepts
         _fund(sybil, 100 * unit);
         uint256 n = 20;
@@ -397,7 +400,7 @@ contract ResyncAttacksTest is ResyncHarness {
         for (uint256 i; i < n; ++i) {
             vm.recordLogs();
             vm.prank(sybil);
-            ids[i] = escrow.lock(sybil, unit, sybil, uint64(block.timestamp + 365 days));
+            ids[i] = escrow.lock(sybil, unit, sybilSigner, uint64(block.timestamp + 365 days));
             _forward(vm.getRecordedLogs());
         }
         (uint256 bal0, uint256 debt0,) = escrow.gasStatus();
@@ -1046,10 +1049,11 @@ contract ResyncAttacksTest is ResyncHarness {
 
     // ═════════════════════════════ outside the grid — refund loop ═════════════════════════════
 
-    /// @notice FINDING F5 (low) — LOCKED escrow whose proof is validated by the verifier but whose relay
-    ///         missed MilestoneVerified: at the deadline, each refundExpired is skipped (proof validated) with state
-    ///         LOCKED, which decrements refundAttempts: the requests start again endlessly (beyond MAX_ATTEMPTS). The
-    ///         re-announcement does not fix it (it announces LOCKED without a hash). recordVerification, open to anyone, unblocks it.
+    /// @notice FINDING F5 (low, fixed by audit M6) — LOCKED escrow whose proof is validated by the verifier but whose
+    ///         relay missed MilestoneVerified. Before the fix, each refundExpired was skipped with state LOCKED, which
+    ///         gave the attempt back: requests started again endlessly. Now the first refundExpired records the
+    ///         validated proof (EscrowVerified with its hash, CallbackSkipped with state VERIFIED): the relay requests
+    ///         the release and stops asking for a refund.
     function test_Finding_VerifiedAtVerifierMissed_RefundRetriesUnbounded() public {
         // FINDING: see docs/security/RESYNC-REVIEW.md §F5
         uint64 dl = uint64(block.timestamp + 1 hours);
@@ -1066,13 +1070,8 @@ contract ResyncAttacksTest is ResyncHarness {
             _deliverPending();
             vm.roll(block.number + retry);
         }
-        assertEq(_requests(DAOEscrow.refundExpired.selector, id), 6, "observed: beyond MAX_ATTEMPTS");
-        assertEq(escrow.escrowState(id), LOCKED, "no undue refund");
-        // Expected fixed behavior: assertLe(_requests(DAOEscrow.refundExpired.selector, id), relay.MAX_ATTEMPTS());
-
-        _exec(stranger, address(escrow), abi.encodeCall(DAOEscrow.recordVerification, (id)));
-        _deliverPending();
-        assertEq(escrow.escrowState(id), RELEASED, "remedy open to anyone");
+        assertLe(_requests(DAOEscrow.refundExpired.selector, id), relay.MAX_ATTEMPTS(), "bounded refund requests");
+        assertEq(escrow.escrowState(id), RELEASED, "released by the relay, no undue refund");
         assertEq(releasedEvents[id], 1);
     }
 }

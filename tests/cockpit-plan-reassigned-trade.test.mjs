@@ -255,5 +255,5 @@ test('summary of the plan screen: per-trade payment of the re-lock and the re-lo
 });
 
 test('hero proof line', () => {
-  assert.equal(t('home.hero.proof'), 'Tested for real on Ethereum Sepolia: 6 escrows, 5 trades paid by Reactive Network, 1 refund by the Reactive cron, re-assigned to a new trade.');
+  assert.equal(t('home.hero.proof'), 'Tested for real on Ethereum Sepolia: 6 escrows, 5 steps paid by Reactive Network, 1 refund by the Reactive cron, re-assigned to a new trade.');
 });

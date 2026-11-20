@@ -12,6 +12,7 @@ import {
 import { presetById, presetToForm } from '../logic/plan-preset.js';
 import { formatTokenAmount } from '../logic/token-amount.js';
 import { txUrl } from '../logic/explorers.js';
+import { lockFeeNote } from '../logic/lock-fee.js';
 import '../plan.css';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -33,7 +34,7 @@ function initialPlan(preset, account) {
  * confirmation per call). Once locked, the page of the plan opens (onLocked).
  */
 export default function PlanBuilder({ preset = null, initial = null, runScenario = null, onBack, onLocked }) {
-  const { account, chainOk, switchToSepolia, token, busy, error, progress, partialHash, pendingBatch, lockPlan, resumeLock } = usePlanWallet();
+  const { account, chainOk, switchToSepolia, token, busy, error, progress, partialHash, pendingBatch, lockPlan, resumeLock, lockFee } = usePlanWallet();
   // Runs of this preset already played in this browser (logic/wallet-history.js): listed instead of the form, so coming
   // back to P1 in 'Your wallet' locks nothing again by itself; 'Play again' opens the form.
   const scenarioId = runScenario ?? preset ?? 'PLAN';
@@ -41,11 +42,19 @@ export default function PlanBuilder({ preset = null, initial = null, runScenario
   const myRuns = useMemo(() => runsOf(history, scenarioId), [history, scenarioId]);
   const [again, setAgain] = useState(false);
   // A locked plan is kept with its tracking address, where its proofs are read (the page adds its events).
-  const locked = (hash) => {
+  const remember = (hash) => {
     const ids = (planFromHash(hash)?.steps ?? []).map((s) => String(s.escrowId));
     walletHistory.save(runRecord({ scenarioId, account, escrowIds: ids, track: hash, now: nowSeconds() }));
+  };
+  const locked = (hash) => {
+    remember(hash);
     onLocked?.(hash);
   };
+  // Audit 20/11 M18: a lock interrupted midway keeps the steps already locked in the history at once, without waiting
+  // for a click on the partial link (the tab may be closed before). Saving the same run again changes nothing.
+  useEffect(() => {
+    if (partialHash) remember(partialHash);
+  }, [partialHash]);
   // initial: a plan prepared by the tracking page ('Re-lock for another trade'), shown as is, sent only on click.
   const [plan, setPlan] = useState(() => initial ?? initialPlan(preset, account));
   const [touched, setTouched] = useState(false);
@@ -194,16 +203,20 @@ export default function PlanBuilder({ preset = null, initial = null, runScenario
         {capError && blurred.total !== undefined && !touched && <p className="builder-error" role="alert">{capError}</p>}
         {show(errorsOf('steps'))}
         <p className="story-note">{t('builder.signHint', { n: plan.steps.length + 1 })}</p>
+        {/* v3: each lock also sends the callback fee; said before the wallet asks for it (logic/lock-fee.js). */}
+        {lockFeeNote(lockFee, { locks: plan.steps.length }) && (
+          <p className="story-note builder-fee">{lockFeeNote(lockFee, { locks: plan.steps.length })}</p>
+        )}
         {!account && <p className="story-note">{t('builder.error.connect')}</p>}
         {progress && busy && <p className="story-note">{t('builder.progress', { sent: progress.sent, total: progress.total })}</p>}
         {error && <p className="wallet-alert" role="alert">{t('wallet.error', { message: error })}</p>}
         {pendingBatch && (
           <div className="builder-batch" role="status">
-            <p className="story-note">{t('builder.batch.id', { id: String(pendingBatch.batchId) })}</p>
+            <p className="story-note">{pendingBatch.batchId === null ? t('builder.sequence.note') : t('builder.batch.id', { id: String(pendingBatch.batchId) })}</p>
             {pendingBatch.txHashes.map((h, i) => (txUrl('sepolia', h)
               ? <p key={h} className="story-note"><a href={txUrl('sepolia', h)} target="_blank" rel="noreferrer">{t('builder.batch.tx', { n: i + 1 })}</a></p>
               : null))}
-            <button type="button" className="ghost builder-resume" disabled={Boolean(busy)} onClick={onResume}>{t('builder.batch.resume')}</button>
+            <button type="button" className="ghost builder-resume" disabled={Boolean(busy)} onClick={onResume}>{t(pendingBatch.batchId === null ? 'builder.sequence.resume' : 'builder.batch.resume')}</button>
           </div>
         )}
         {partialHash && (

@@ -1,0 +1,40 @@
+{
+  "_note": "Synthetic chain data for scripts/onchain-ledger.mjs (no real address), compact: tests/onchain-ledger.test.mjs expands topics, words and transaction hashes. Escrow 1 released by the callback proxy, 2 refunded by a wallet, 3 released but credited (token refused the push, v3), 4 verified and still held, 5 named by the registry but never locked.",
+  "addresses": {
+    "escrow": "0x00000000000000000000000000000000000e5c40",
+    "proxy": "0x00000000000000000000000000000000000c0ba1",
+    "usdc": "0x00000000000000000000000000000000000005dc",
+    "homeowner": "0x000000000000000000000000000000000000da01",
+    "trade": "0x0000000000000000000000000000000000007ade",
+    "relayer": "0x00000000000000000000000000000000000000aa"
+  },
+  "registry": {
+    "version": "v3",
+    "escrowStartBlock": "1000",
+    "proofs": { "success": { "escrowId": 1 } },
+    "liveScenarios": {
+      "S5": { "escrowId": 2 },
+      "M10": { "stages": [{ "escrowId": 3 }, { "escrowId": 4 }] },
+      "X1": { "escrowIds": [5, 1] }
+    }
+  },
+  "head": 1008,
+  "logs": [
+    { "event": "locked", "escrowId": 1, "who": "homeowner", "amount": 1000000, "tx": 1 },
+    { "event": "locked", "escrowId": 2, "who": "homeowner", "amount": 500000, "tx": 2 },
+    { "event": "locked", "escrowId": 3, "who": "homeowner", "amount": 300000, "tx": 3 },
+    { "event": "locked", "escrowId": 4, "who": "homeowner", "amount": 200000, "tx": 4 },
+    { "event": "released", "escrowId": 1, "who": "trade", "amount": 1000000, "tx": 11 },
+    { "event": "refunded", "escrowId": 2, "who": "homeowner", "amount": 500000, "tx": 12 },
+    { "event": "credited", "escrowId": 3, "who": "trade", "amount": 300000, "tx": 13 },
+    { "event": "released", "escrowId": 3, "who": "trade", "amount": 300000, "tx": 13 }
+  ],
+  "states": { "1": 2, "2": 3, "3": 2, "4": 4, "5": 0 },
+  "txs": {
+    "11": { "from": "relayer", "to": "proxy" },
+    "12": { "from": "homeowner", "to": "escrow" },
+    "13": { "from": "relayer", "to": "proxy" }
+  },
+  "totalOwed": "500000",
+  "balance": "500000"
+}

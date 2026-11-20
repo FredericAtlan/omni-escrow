@@ -41,7 +41,8 @@ import {
   annotateLiveEvent, liveStepAnimation, playingRow, stepAnimation, stepMarks, statusText, withPlaying,
 } from '../logic/scenario-run.js';
 import { dataModeOf, initialView, LEVELS, openingLevel, stepViewRows, viewReducer } from '../logic/scenario-view.js';
-import { createLiveSource, DEFAULT_INTERVAL_MS, liveObservations } from '../logic/sources/live-source.js';
+import { createLiveSource, liveObservations } from '../logic/sources/live-source.js';
+import { chainOnlyEvents, hasChainOnly, isActiveWait, rereadIntervalMs } from '../logic/subgraph-lag.js';
 import { simulateScenario } from '../logic/sources/sim-source.js';
 import { chapterTimeline, createLiveWatchdog, liveHoldMs, resumeSchedule } from '../logic/tour.js';
 import { walletRunPlan, walletScriptFor } from '../logic/wallet-scripts.js';
@@ -169,6 +170,14 @@ export default function ScenarioScreen({
   const heldRef = useRef([]);
   // Your wallet (S5): transition steps whose caller (the visitor) is settled from the visitor's receipt.
   const callerRef = useRef([]);
+  // Your wallet, run in play: what the direct chain read shows of the followed escrow (logic/subgraph-lag.js), and
+  // whether the run is in an active wait (the only time the subgraph is read faster).
+  const chainReadRef = useRef(null);
+  const activeWaitRef = useRef(false);
+  /** Events of the Actual column: the subgraph's, plus the steps the chain already shows and the index not yet. */
+  const withChain = (events) => (chainReadRef.current
+    ? [...events, ...chainOnlyEvents(events, { ...chainReadRef.current, nowS: Date.now() / 1000 })]
+    : events);
   const availability = useMemo(() => getLiveAvailability({ VITE_SUBGRAPH_URL: liveUrl }), [liveUrl]);
 
   const clearTimers = useCallback(() => {
@@ -240,11 +249,12 @@ export default function ScenarioScreen({
       liveAttempted.current = new Set();
       graphDispatch({ type: 'reset' });
       setFitKey((k) => k + 1);
-      setLive(liveObservations(scenario, [], { indexed: false, attempts: attemptsRef.current, held: heldRef.current, callerSteps: callerRef.current }));
+      setLive(liveObservations(scenario, withChain([]), { indexed: false, attempts: attemptsRef.current, held: heldRef.current, callerSteps: callerRef.current }));
     }
     setLiveStatus(RUN_STATUS.RUNNING);
     const source = createLiveSource({
-      url: liveUrl, fetch: (...args) => window.fetch(...args), intervalMs: DEFAULT_INTERVAL_MS, schedule, clock, escrowId: target.escrowId, escrowIds: target.escrowIds, until: target.until,
+      // Steady pace, faster only during an active wait of the visitor's run (quota of the Studio subgraph).
+      url: liveUrl, fetch: (...args) => window.fetch(...args), intervalMs: () => rereadIntervalMs({ activeWait: activeWaitRef.current }), schedule, clock, escrowId: target.escrowId, escrowIds: target.escrowIds, until: target.until,
       // Our own runs only: if the subgraph does not answer, Real run replays its recorded response.
       snapshot: target === plan ? RECORDED_SNAPSHOT : null,
     });
@@ -271,7 +281,7 @@ export default function ScenarioScreen({
       },
       (info) => {
         if (sourceRef.current === source) setLiveOrigin(info?.origin ?? null);
-        if (sourceRef.current === source) setLive(liveObservations(scenario, liveEvents.current, { indexed: true, attempts: attemptsRef.current, held: heldRef.current, callerSteps: callerRef.current }));
+        if (sourceRef.current === source) setLive(liveObservations(scenario, withChain(liveEvents.current), { indexed: true, attempts: attemptsRef.current, held: heldRef.current, callerSteps: callerRef.current }));
       },
     );
   }, [availability.available, liveUrl, plan, scenario, stopLive]);
@@ -344,8 +354,21 @@ export default function ScenarioScreen({
   const checkpointKey = walletAttempts.filter((a) => a.checkpoint || a.caller).map((a) => `${a.step}@${a.timestamp}@${a.txHash}`).join(',');
   useEffect(() => {
     if (!attemptKey && !checkpointKey) return;
-    setLive((l) => (l.ran ? liveObservations(scenario, liveEvents.current, { indexed: l.indexed, attempts: attemptsRef.current, held: heldRef.current, callerSteps: callerRef.current }) : l));
-  }, [attemptKey, checkpointKey, scenario]);
+    setLive((l) => (l.ran ? liveObservations(scenario, withChain(liveEvents.current), { indexed: l.indexed, attempts: attemptsRef.current, held: heldRef.current, callerSteps: callerRef.current }) : l));
+  }, [attemptKey, checkpointKey, scenario]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Direct chain read of the run in play (escrowState through the wallet, hooks/useWalletRun.js): a step the chain
+  // already shows is ticked at once, 'confirmed on-chain, details still indexing', before the subgraph has it. One
+  // escrow followed (the last locked); never for a run read again, nor for the refund whose caller only the visitor's
+  // receipt settles (S5), nor for E5's 25 escrows.
+  const followedIndexed = wallet.escrowIds.at(-1) ?? null;
+  const chainRead = inWallet && !reviewRun && walletScript && !walletScript.many && followedIndexed !== null && Number.isInteger(wallet.onchain)
+    ? { escrowId: followedIndexed, onchain: wallet.onchain, verified: Boolean(wallet.chainFacts.verified), skip: walletScript.callerSteps?.length ? ['FundsRefunded'] : [] }
+    : null;
+  const chainKey = chainRead ? `${chainRead.escrowId}:${chainRead.onchain}:${chainRead.verified}` : '';
+  chainReadRef.current = chainRead;
+  useEffect(() => {
+    setLive((l) => (l.ran ? liveObservations(scenario, withChain(liveEvents.current), { indexed: l.indexed, attempts: attemptsRef.current, held: heldRef.current, callerSteps: callerRef.current }) : l));
+  }, [chainKey, scenario]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!attemptKey) return;
     graphDispatch({ type: 'attempt', now: clock() });
@@ -439,11 +462,12 @@ export default function ScenarioScreen({
 
   // A Live run ends when every step is settled.
   useEffect(() => {
-    if (liveStatus === RUN_STATUS.RUNNING && live.ran && liveSettled(rows)) {
+    // A step seen on the chain only is not settled for the reads: the subgraph is read until it brings the event.
+    if (liveStatus === RUN_STATUS.RUNNING && live.ran && liveSettled(rows) && !hasChainOnly(live.observations)) {
       stopLive();
       setLiveStatus(RUN_STATUS.DONE);
     }
-  }, [liveStatus, live.ran, rows, stopLive]);
+  }, [liveStatus, live.ran, live.observations, rows, stopLive]);
 
   // The only automatic opening: a diverged row opens level 2 (never level 3).
   const diverged = firstDiverged(rows);
@@ -620,6 +644,16 @@ export default function ScenarioScreen({
   // wallet opens the Wallet pane; once only Reactive is left to act (or the run is over), back to the Graph.
   const walletNow = { step: inWallet ? wallet.step : null, closed: Boolean(wallet.closed), busy: wallet.busy };
   const needsYou = inWallet && !showHistory && walletNeedsYou(walletNow);
+  // Active wait of the run in play: the subgraph is read faster, for this run only, until it is settled.
+  const chainAhead = dataMode === 'live' && hasChainOnly(liveView.observations);
+  const activeWait = isActiveWait({
+    inWallet, reviewing: Boolean(reviewRun), locked: runInPlay, needsYou, closed: Boolean(wallet.closed), indexing: chainAhead,
+  });
+  useEffect(() => {
+    if (activeWaitRef.current === activeWait) return;
+    activeWaitRef.current = activeWait;
+    if (sourceRef.current && sourceRef.current.reschedule) sourceRef.current.reschedule();
+  }, [activeWait]);
   // Your wallet: while the next action is the visitor's, the turning halo sits on the node it lands on (the graph only
   // moves once the subgraph has indexed the transaction).
   const youHere = inWallet && !showHistory ? walletHereNode(walletNow) : null;
@@ -719,6 +753,9 @@ export default function ScenarioScreen({
         {inTour && <TourTimer timer={tour.timer} />}
         {!inTour && onNavigate && <ScenarioNav id={scenario.id} onGo={onNavigate} onHome={onBack} />}
       </TopBar>
+      {/* The run and replay bars and the live notes in a named region (axe 20/11: no content outside a landmark); display: contents keeps
+          the cockpit grid as it was. */}
+      <section className="run-bars" aria-label={t('run.region.aria')}>
       {inTour ? (
         <div className="command-bar hud-command" role="group" aria-label={t('run.controls.aria')}>
           <span className="tour-chapter">{t('caption.chapter', { n: tour.number, total: tour.total, title: t(tour.chapter.titleKey) })}</span>
@@ -765,6 +802,13 @@ export default function ScenarioScreen({
       )}
       {view.mode === 'live' && plan.status === 'mapped' && !tour && <div className="run-audit-bar live-cutoff"><RunAudit scenarioId={scenario.id} /></div>}
       {view.mode === 'live' && liveOrigin === 'recorded' && <RecordedNote date={recordedDate(RECORDED_SNAPSHOT)} />}
+      {chainAhead && (
+        <p className="story-note live-indexing" role="status" data-key="live.chainAhead">
+          <Icon name="dot" size={14} /> <strong>{t('live.chainAhead')}</strong>
+          <span className="live-recorded-detail"> · {t('live.chainAhead.detail')}</span>
+        </p>
+      )}
+      </section>
       <div className="pane-switch" role="tablist" aria-label={t('pane.aria')}>
         {panes.map((p) => (
           <button

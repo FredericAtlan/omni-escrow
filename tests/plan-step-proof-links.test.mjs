@@ -46,8 +46,10 @@ test('the card shows the two labelled links instead of the single Proof button',
   assert.match(card, /stageProofLinks\(step, \{ mode: live \? 'live' : 'sim' \}\)/);
   assert.match(card, /proofLinks\.length > 1 && \(/);
   assert.match(card, /<a href=\{l\.href\}[^>]*>\{l\.label\}/);
-  // The generic toggle is only rendered for a step with a single escrow.
-  assert.match(card, /\{proofLinks\.length <= 1 && \(\s*<button[^>]*plan-card-proof/);
+  // The generic toggle (and, in the real run's three columns, the pills) only for a step with a single escrow; the toggle
+  // only outside the three columns (20/11: there the transactions are pills) and once the step is locked.
+  assert.match(card, /\{!auditHref && proofLinks\.length <= 1 && status && \(\s*<button[^>]*plan-card-proof/);
+  assert.match(card, /\{auditHref && proofLinks\.length <= 1 && <TxPills /);
   const links = stageProofLinks((await realView()).steps[HEATING], { mode: 'live' });
   assert.equal(new Set(links.map((l) => l.href)).size, 2);
   assert.ok(links.every((l) => l.label !== t('plan.card.proof')));

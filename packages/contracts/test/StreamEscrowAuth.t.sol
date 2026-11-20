@@ -108,6 +108,7 @@ contract StreamEscrowAuthTest is StreamTestBase {
     function _reentrantSetup() internal returns (ReentrantStreamToken tok, StreamEscrow s2, uint256 id) {
         tok = new ReentrantStreamToken();
         s2 = new StreamEscrow(address(tok), address(proxy), reactiveContract);
+        s2.setCallbackFee(0); // callback fee (M4) tested in StreamAuditV3.t.sol
         tok.mint(payer, CAP);
         vm.startPrank(payer);
         tok.approve(address(s2), type(uint256).max);
@@ -148,6 +149,7 @@ contract StreamEscrowAuthTest is StreamTestBase {
     function test_Reentrancy_RelayDuringTransfer_Blocked() public {
         ReentrantStreamToken tok = new ReentrantStreamToken();
         StreamEscrow s2 = new StreamEscrow(address(tok), address(proxy), reactiveContract);
+        s2.setCallbackFee(0); // callback fee (M4) tested in StreamAuditV3.t.sol
         tok.mint(payer, 2 * CAP);
         vm.startPrank(payer);
         tok.approve(address(s2), type(uint256).max);
@@ -222,6 +224,7 @@ contract StreamEscrowAuthTest is StreamTestBase {
     function test_FeeOnTransferToken_Refused() public {
         MockFeeToken fee = new MockFeeToken(100);
         StreamEscrow s3 = new StreamEscrow(address(fee), address(proxy), reactiveContract);
+        s3.setCallbackFee(0); // callback fee (M4) tested in StreamAuditV3.t.sol
         fee.mint(payer, CAP);
         vm.startPrank(payer);
         fee.approve(address(s3), type(uint256).max);
@@ -232,6 +235,7 @@ contract StreamEscrowAuthTest is StreamTestBase {
 
     function test_TokenWithoutCode_Refused() public {
         StreamEscrow s4 = new StreamEscrow(makeAddr("noCode"), address(proxy), reactiveContract);
+        s4.setCallbackFee(0); // callback fee (M4) tested in StreamAuditV3.t.sol
         vm.prank(payer);
         vm.expectRevert(IStreamEscrow.TokenTransferFailed.selector);
         s4.open(artisan, 0, RATE, CAP, RET_BPS, WARRANTY, 0);

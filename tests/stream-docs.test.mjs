@@ -16,7 +16,7 @@ const SRC = join('packages', 'contracts', 'src');
 const STATES = ['Active', 'Paused', 'Stopped', 'Completed', 'Settled', 'CapReached'];
 // B10: RetentionClaimed and RetentionFallbackDelaySet added to the 9 events of B9;
 // B10 weak fixes (1C): PaymentCredited and CreditWithdrawn. B13 (M1): TacitlyAccepted and RetentionHeld.
-const EVENT_COUNT = 15;
+const EVENT_COUNT = 17; // audit M2 (B12): PayerPauseExpired; plan v2 1.2 (M9): GasToppedUp
 
 /** Allowed transitions read from StreamTypes.canTransition: [[from, to], ...]. */
 function transitionsFromCode() {
@@ -48,7 +48,8 @@ test('STREAM-SPEC: exact formulas with payer-side rounding', () => {
   assert.match(md, /`refunded = cap - earned`/);
   assert.match(md, /lastCheckInAt \+ checkInWindow/);
   assert.match(md, /paid to the artisan \+ refunded to the payer \+ held = locked/);
-  assert.match(md, /favour the payer/);
+  // Audit M3 (B12): the retention is a deferred payment to the artisan, no longer described as a payer guarantee.
+  assert.match(md, /deferred until the end of the warranty/);
   for (const c of ['MIN_CAP', 'MIN_CHECKIN_WINDOW', 'MAX_WARRANTY', 'TACIT_ACCEPTANCE_DELAY']) assert.ok(md.includes(`\`${c}\``), `bound ${c} not documented`);
   // Same formulas in the library.
   const lib = read(SRC, 'StreamTypes.sol');
@@ -116,7 +117,8 @@ test('STREAM-SPEC and IStreamEscrow: B10 weak fixes documented — 1C push-or-cr
   assert.match(src, /function _pushOrCredit\(uint256 streamId, address to, uint256 amount\) internal returns \(bool sent\)/);
   assert.match(src, /function withdrawCredit\(\) external nonReentrant/);
   // Every outgoing payment goes through _pushOrCredit: the strict _push is used by withdrawCredit only.
-  assert.equal([...src.matchAll(/\b_push\(/g)].length, 2, 'one definition of _push + its call in withdrawCredit');
+  // Audit M10 (B12): withdrawCreditTo also withdraws a credit through the strict _push.
+  assert.equal([...src.matchAll(/\b_push\(/g)].length, 3, 'one definition of _push + its calls in withdrawCredit and withdrawCreditTo');
   const t = read('packages', 'contracts', 'test', 'StreamWeakFixes.t.sol');
   for (const c of ['test_C1_', 'test_C2_', 'test_C4_', 'test_C5_', 'test_C6_']) assert.ok(t.includes(c), `forge test lacks ${c}`);
 });

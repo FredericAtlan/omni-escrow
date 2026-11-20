@@ -13,11 +13,19 @@
 #   - openCount() and cronActive() of EscrowReactiveRelay;
 #   - for each open escrow (openAt): entryOf → deadline, refund and release attempts;
 #   - the subgraph (queryUrl in deployments/testnet.json): _meta.hasIndexingErrors, indexed block,
-#     x-ratelimit-remaining header (Studio quota: 3,000 queries per day).
+#     x-ratelimit-remaining header (Studio quota: 3,000 queries per day);
+#   - the relay of the continuous payment module (streams.streamReactiveRelay): reserve, debt, openCount, cronActive;
+#   - the desired state of the dedicated stacks (plan 1.10, audit B11): E1 (deployments/testnet-outage.json) must stay
+#     UNFUNDED and E4 (deployments/testnet-dry.json) DRY, with the rule of the cockpit (dryStatus, wallet-dry.js): a
+#     debt, or reserve + the relay's own balance below one CRON tick (tickCostWei of config/reactive-lasna.json). E1
+#     then never reacts (the fallback is the only way out); E4 stays demonstrable (a visitor tops up the debt plus a
+#     margin smaller than a tick). Both keep the fallbackDelay of their record. A missing record is skipped.
 #
 # Alerts: reserve below 5 lREACT or below (days left × 9.6 lREACT); non-zero debt; open escrow that reached
 # MAX_ATTEMPTS without outcome ("stuck" escrow); CRON active with no open escrow, or the opposite; indexing error;
-# subgraph more than 300 blocks behind Sepolia; Studio quota below 300 queries.
+# subgraph more than 300 blocks behind Sepolia; Studio quota below 300 queries. Stream relay: missing from the record,
+# non-zero debt, reserve below the floor (--strict: below the need until WATCH_UNTIL while a stream is open), CRON
+# state inconsistent with openCount. E1 funded, E4 not dry, or a fallbackDelay differing from its record.
 # "Days left": the CRON only consumes while subscribed (at least one open escrow). By default, the horizon is
 # therefore the end of the last open escrow (deadline + 1 h for the 3 requests spaced 1,000 blocks apart), or
 # WATCH_UNTIL if an escrow is stuck (MAX_ATTEMPTS reached); with no open escrow, only the floor counts. --strict
@@ -26,7 +34,8 @@
 # Variables (all optional):
 #   SEPOLIA_RPC_URL   default https://ethereum-sepolia-rpc.publicnode.com
 #   LASNA_RPC_URL     default https://lasna-rpc.rnk.dev/
-#   WATCH_UNTIL       end of the period to cover (ISO 8601), default 2026-12-05T23:59:59Z (end of the buildathon)
+#   WATCH_UNTIL       end of the period to cover (ISO 8601), default 2026-12-31T23:59:59Z (results announced in December:
+#                     the loop stays funded until the end of the year, plan 1.10)
 #   BURN_PER_DAY      CRON consumption in lREACT per day, default 9.6 (Cron100, measured on 13/11)
 #   MIN_RESERVE       absolute floor in lREACT, default 5
 set -euo pipefail
@@ -50,7 +59,7 @@ done
 
 : "${SEPOLIA_RPC_URL:=https://ethereum-sepolia-rpc.publicnode.com}"
 : "${LASNA_RPC_URL:=https://lasna-rpc.rnk.dev/}"
-WATCH_UNTIL="${WATCH_UNTIL:-2026-12-05T23:59:59Z}"
+WATCH_UNTIL="${WATCH_UNTIL:-2026-12-31T23:59:59Z}"
 BURN_PER_DAY="${BURN_PER_DAY:-9.6}"
 MIN_RESERVE="${MIN_RESERVE:-5}"
 SYSTEM_CONTRACT="0x8888888888888888888888888888888888888888"
@@ -141,6 +150,63 @@ elif node -e 'process.exit(Number(process.argv[1]) < Number(process.argv[2]) ? 0
   alert "reserve $RESERVE lREACT below $NEEDED lREACT ($DAYS_LEFT d of CRON × $BURN_PER_DAY): top up (scripts/reactive-topup.sh)"
 fi
 
+# ——— Stream relay (continuous payment module) ———
+lr() { node -e 'console.log((Number(BigInt(process.argv[1]) / 10n ** 12n) / 1e6).toFixed(3))' "$1"; }
+lt() { node -e 'process.exit(BigInt(process.argv[1]) < BigInt(process.argv[2]) ? 0 : 1)' "$1" "$2"; }
+STREAM_RELAY=$(dep streams.streamReactiveRelay)
+S_RESERVE=""; S_DEBT=""; S_OPEN=""; S_CRON=""
+if [[ "$STREAM_RELAY" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+  S_RESERVE_WEI=$(cast call "$SYSTEM_CONTRACT" "reserves(address)(uint256)" "$STREAM_RELAY" --rpc-url "$LASNA_RPC_URL" | num)
+  S_DEBT_WEI=$(cast call "$SYSTEM_CONTRACT" "debts(address)(uint256)" "$STREAM_RELAY" --rpc-url "$LASNA_RPC_URL" | num)
+  S_OPEN=$(cast call "$STREAM_RELAY" "openCount()(uint256)" --rpc-url "$LASNA_RPC_URL" | num)
+  S_CRON=$(cast call "$STREAM_RELAY" "cronActive()(bool)" --rpc-url "$LASNA_RPC_URL" | num)
+  S_RESERVE=$(lr "$S_RESERVE_WEI"); S_DEBT=$(lr "$S_DEBT_WEI")
+  [[ "$S_DEBT_WEI" == "0" ]] || alert "stream relay debt: $S_DEBT lREACT (blocked until covered: TOPUP_TARGET=streams.streamReactiveRelay scripts/reactive-topup.sh)"
+  if [[ "$S_OPEN" -gt 0 && "$S_CRON" != "true" ]]; then
+    alert "stream relay: $S_OPEN open stream(s) but CRON inactive: call syncCron() on the stream relay"
+  elif [[ "$S_OPEN" -eq 0 && "$S_CRON" == "true" ]]; then
+    alert "stream relay: CRON active with no open stream: it will be switched off at the next tick, otherwise call syncCron()"
+  fi
+  if node -e 'process.exit(Number(process.argv[1]) < Number(process.argv[2]) ? 0 : 1)' "$S_RESERVE" "$MIN_RESERVE"; then
+    alert "stream relay reserve $S_RESERVE lREACT below the $MIN_RESERVE lREACT floor: TOPUP_TARGET=streams.streamReactiveRelay scripts/reactive-topup.sh"
+  elif [[ $STRICT -eq 1 && "$S_OPEN" -gt 0 ]] && node -e 'process.exit(Number(process.argv[1]) < Number(process.argv[2]) ? 0 : 1)' "$S_RESERVE" "$NEEDED_WORST"; then
+    alert "stream relay reserve $S_RESERVE lREACT below $NEEDED_WORST lREACT (CRON until $WATCH_UNTIL × $BURN_PER_DAY) [--strict]"
+  fi
+else
+  alert "streams.streamReactiveRelay missing from $OUT_FILE: the stream relay is not watched"
+fi
+
+# ——— Dedicated stacks E1 / E4: desired state (plan 1.10, audit B11) ———
+TICK_WEI=$(node -e 'console.log(require(require("path").resolve("config/reactive-lasna.json")).tickCostWei)')
+STACKS_JSON="{}"
+watch_stack() { # label record desired(unfunded|dry)
+  local label=$1 rec=$2 want=$3 relay escrow res debt bal delay want_delay state ok=true
+  [[ -f "$rec" ]] || return 0
+  relay=$(json_get reactiveContract < "$rec"); escrow=$(json_get daoEscrow < "$rec"); want_delay=$(json_get fallbackDelay < "$rec")
+  [[ "$relay" =~ ^0x[0-9a-fA-F]{40}$ && "$escrow" =~ ^0x[0-9a-fA-F]{40}$ ]] || { alert "$label: addresses missing in $rec"; return 0; }
+  res=$(cast call "$SYSTEM_CONTRACT" "reserves(address)(uint256)" "$relay" --rpc-url "$LASNA_RPC_URL" | num)
+  debt=$(cast call "$SYSTEM_CONTRACT" "debts(address)(uint256)" "$relay" --rpc-url "$LASNA_RPC_URL" | num)
+  bal=$(cast balance "$relay" --rpc-url "$LASNA_RPC_URL")
+  delay=$(cast call "$escrow" "fallbackDelay()(uint64)" --rpc-url "$SEPOLIA_RPC_URL" | num)
+  # Same rule as dryStatus (apps/web/src/logic/wallet-dry.js): dry = a debt, or reserve + own balance below one tick.
+  if [[ "$debt" != "0" ]] || lt "$(node -e 'console.log(String(BigInt(process.argv[1])+BigInt(process.argv[2])))' "$res" "$bal")" "$TICK_WEI"; then state=dry; else state=funded; fi
+  if [[ "$want" == unfunded && "$state" == funded ]]; then
+    ok=false; alert "$label stack funded (reserve $(lr "$res") lREACT ≥ one tick): its relay can react, the outage demo no longer holds; leave it unfunded"
+  elif [[ "$want" == dry && "$state" == funded ]]; then
+    ok=false; alert "$label stack not dry (reserve $(lr "$res") lREACT ≥ one tick, no debt): the out-of-gas demo waits until it runs dry again"
+  fi
+  if [[ -n "$want_delay" && "$delay" != "$want_delay" ]]; then
+    ok=false; alert "$label stack: fallbackDelay $delay s on-chain, $want_delay s in $rec"
+  fi
+  STACKS_JSON=$(node -e '
+    const [all, label, rec, want, state, res, debt, delay, ok] = process.argv.slice(1);
+    const o = JSON.parse(all); const lr = (w) => Number(BigInt(w) / 10n ** 12n) / 1e6;
+    o[label] = { record: rec, desired: want, state, reserveLreact: lr(res), debtLreact: lr(debt), fallbackDelay: Number(delay), ok: ok === "true" };
+    console.log(JSON.stringify(o));' "$STACKS_JSON" "$label" "$rec" "$want" "$state" "$res" "$debt" "$delay" "$ok")
+}
+watch_stack E1 deployments/testnet-outage.json unfunded
+watch_stack E4 deployments/testnet-dry.json dry
+
 # ——— Subgraph: _meta and Studio quota ———
 SG_ERRORS=""; SG_BLOCK=""; SG_QUOTA=""; SG_LAG=""
 SEPOLIA_HEAD=$(cast block-number --rpc-url "$SEPOLIA_RPC_URL" | num)
@@ -171,7 +237,8 @@ fi
 if [[ $JSON -eq 1 ]]; then
   ALERTS_JSON=$(node -e 'console.log(JSON.stringify(process.argv.slice(1)))' ${ALERTS[@]+"${ALERTS[@]}"})
   node -e '
-    const [t, rc, res, debt, days, need, worstDays, worstNeed, strict, burn, open, cron, maxA, view, esc, url, err, blk, head, lag, quota, alerts] = process.argv.slice(1);
+    const [t, rc, res, debt, days, need, worstDays, worstNeed, strict, burn, open, cron, maxA, view, esc, url, err, blk, head, lag, quota, alerts,
+      srelay, sres, sdebt, sopen, scron, stacks, until] = process.argv.slice(1);
     const n = (v) => (v === "" ? null : Number(v));
     console.log(JSON.stringify({
       checkedAt: new Date(Number(t) * 1000).toISOString(),
@@ -183,10 +250,14 @@ if [[ $JSON -eq 1 ]]; then
       entryOfView: view === "1", openEscrows: JSON.parse(esc),
       subgraph: { queryUrl: url, hasIndexingErrors: err === "" ? null : err === "true", block: n(blk),
         sepoliaHead: n(head), lagBlocks: n(lag), rateLimitRemaining: n(quota) },
+      watchUntil: until,
+      streamRelay: srelay ? { address: srelay, reserveLreact: n(sres), debtLreact: n(sdebt), openCount: n(sopen), cronActive: scron === "true" } : null,
+      stacks: JSON.parse(stacks),
       alerts: JSON.parse(alerts), ok: JSON.parse(alerts).length === 0,
     }));' \
     "$NOW" "$REACTIVE" "$RESERVE" "$DEBT" "$DAYS_LEFT" "$NEEDED" "$DAYS_WORST" "$NEEDED_WORST" "$STRICT" "$BURN_PER_DAY" "$OPEN" "$CRON" "$MAX_ATTEMPTS" \
-    "$ENTRY_VIEW" "$ESCROWS_JSON" "$QUERY_URL" "$SG_ERRORS" "$SG_BLOCK" "$SEPOLIA_HEAD" "$SG_LAG" "$SG_QUOTA" "$ALERTS_JSON"
+    "$ENTRY_VIEW" "$ESCROWS_JSON" "$QUERY_URL" "$SG_ERRORS" "$SG_BLOCK" "$SEPOLIA_HEAD" "$SG_LAG" "$SG_QUOTA" "$ALERTS_JSON" \
+    "$([[ "$STREAM_RELAY" =~ ^0x[0-9a-fA-F]{40}$ ]] && echo "$STREAM_RELAY")" "$S_RESERVE" "$S_DEBT" "$S_OPEN" "$S_CRON" "$STACKS_JSON" "$WATCH_UNTIL"
 else
   say "== Reactive watch — $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   say "Reactive contract (Lasna): $REACTIVE"
@@ -201,6 +272,13 @@ else
         console.log(`  escrow #${e.escrowId}: deadline ${d}${e.deadlinePassed ? " (passed)" : ""} · verified ${e.verified ? "yes" : "no"} · refund attempts ${e.refundAttempts}/${process.argv[2]} · release ${e.releaseAttempts}/${process.argv[2]}`);
       }' "$ESCROWS_JSON" "$MAX_ATTEMPTS"
   fi
+  if [[ -n "$S_OPEN" ]]; then
+    say "Stream relay (Lasna): $STREAM_RELAY · reserve $S_RESERVE lREACT · debt $S_DEBT lREACT · openCount = $S_OPEN · cronActive = $S_CRON"
+  fi
+  node -e '
+    for (const [k, v] of Object.entries(JSON.parse(process.argv[1]))) {
+      console.log(`Stack ${k} (${v.record}): wanted ${v.desired}, now ${v.state} · reserve ${v.reserveLreact} lREACT · debt ${v.debtLreact} lREACT · fallbackDelay ${v.fallbackDelay} s${v.ok ? "" : " · OUT OF THE DESIRED STATE"}`);
+    }' "$STACKS_JSON"
   say "Subgraph: hasIndexingErrors = ${SG_ERRORS:-?} · block ${SG_BLOCK:-?} (Sepolia head $SEPOLIA_HEAD, lag ${SG_LAG:-?}) · x-ratelimit-remaining = ${SG_QUOTA:-?}"
   if [[ ${#ALERTS[@]} -eq 0 ]]; then
     say "OK: no alert."

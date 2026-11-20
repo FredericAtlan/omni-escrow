@@ -82,8 +82,10 @@ Callback gas is paid in Sepolia ETH. The Callback Proxy calls `pay(uint256)` on 
 
 Fund it before the first callback, in one of these ways:
 - at deployment, with `GAS_FUNDING_WEI`;
+- **v3, preferred:** with `depositGas()` on the escrow (see "Callback gas in v3" below): it covers a proxy debt
+  first and tells the relay to watch again the escrows whose attempts ran out;
 - with a deposit to the proxy (see loop step 4);
-- with a plain ETH transfer:
+- with a plain ETH transfer (adds gas but emits nothing, so the relay revives nothing):
 
 ```bash
 cast send <DAOESCROW> --value 0.05ether --rpc-url "$ORIGIN_RPC_URL" --account <name>
@@ -120,6 +122,60 @@ cast send <DAOESCROW> "coverDebt()" --rpc-url "$ORIGIN_RPC_URL" --account <name>
 
 `withdrawGas(to, amount)`, restricted to the owner, only withdraws ETH. Escrowed tokens are never touched.
 
+## Callback gas in v3: callbackFee, depositGas and relay revival
+
+Three v3 mechanisms keep the loop running without anyone watching it ("Set It and Forget It").
+
+**`callbackFee`, paid at `lock` (DAOEscrow, audit M4).** `lock()` is payable: `msg.value` must equal `callbackFee()`,
+otherwise it reverts with `CallbackFeeMismatch(expected, sent)`. The fee is `DEFAULT_CALLBACK_FEE` = 0.0005 ETH by
+default; the owner can change it with `setCallbackFee(uint256)` between 0 and `MAX_CALLBACK_FEE` = 0.01 ETH
+(`CallbackFeeOutOfRange` above, event `CallbackFeeSet(old, new)`); a change only applies to later locks. The fee joins
+the escrow's gas reserve: whoever opens an escrow pays for the callbacks it may cost. Always read the fee just before a
+lock (the scripts do it with `callback_fee` in `scripts/common.sh`):
+
+```bash
+FEE=$(cast call <DAOESCROW> "callbackFee()(uint256)" --rpc-url "$ORIGIN_RPC_URL" | awk '{print $1}')
+cast send <DAOESCROW> "lock(address,uint256,address,uint64)" <TRADE> <AMOUNT> <WHO_APPROVES> <DEADLINE> \
+  --value "$FEE" --rpc-url "$ORIGIN_RPC_URL" --account <name>
+```
+
+`withdrawGas` cannot take the balance below `openEscrows × GAS_RESERVE_PER_OPEN_ESCROW` (0.001 ETH per open escrow).
+StreamEscrow has no callback fee: its gas comes from `depositGas` only.
+
+**`depositGas()` (DAOEscrow and StreamEscrow, audit M9).** Anyone can call it with a non-zero `msg.value`
+(`InvalidAmount` otherwise). If the proxy reports a debt and the new balance covers it, the debt is settled first
+(`coverDebt`), then the event fires:
+
+| Contract | Event | Relay that follows it |
+|---|---|---|
+| DAOEscrow | `EscrowGasToppedUp(address indexed from, uint256 amount, uint256 balance)` | EscrowReactiveRelay |
+| StreamEscrow | `GasToppedUp(address indexed from, uint256 amount, uint256 balance)` | StreamReactiveRelay |
+
+```bash
+cast send <DAOESCROW> "depositGas()" --value 0.02ether --rpc-url "$ORIGIN_RPC_URL" --account <name>
+cast send <STREAMESCROW> "depositGas()" --value 0.05ether --rpc-url "$ORIGIN_RPC_URL" --account <name>
+```
+
+`scripts/deploy-testnet.sh` (step 6), `scripts/stream-deploy-testnet.sh` (step 6) and `scripts/reactive-topup.sh`
+(targets `daoEscrow` and `streams.streamEscrow`) all go through `depositGas`. A plain transfer or a `depositTo` on the
+Callback Proxy adds gas too, but emits neither event: the relays then revive nothing.
+
+**Relay revival (both relays, audit M9).** An entry whose requests ran out (`MAX_ATTEMPTS` = 3 without effect, usually
+because the escrow was in debt) leaves the watch list (`EntryUnlisted`) and waits in a separate list; when no entry is
+listed, the relay switches its CRON off. On `EscrowGasToppedUp` / `GasToppedUp`, the relay gives those entries fresh
+attempts and lists them again, emitting `EntryRevived(id)` for each, at most `maxPerTick` per event; the rest are
+revived on the next CRON ticks while `revivePending()` is true. Listing an entry switches the CRON back on.
+
+```bash
+cast call <RELAY> "exhaustedCount()(uint256)" --rpc-url "$LASNA_RPC_URL"   # entries waiting for a top-up
+cast call <RELAY> "revivePending()(bool)" --rpc-url "$LASNA_RPC_URL"       # revival still in progress
+cast call <RELAY> "listedCount()(uint256)" --rpc-url "$LASNA_RPC_URL"      # entries watched again
+```
+
+After a top-up, check on Reactscan that `EntryRevived` appeared for each id and that `exhaustedCount()` went back to 0.
+The relay itself must still hold lREACT on Lasna (`scripts/reactive-topup.sh`, `depositTo` on the system contract):
+reviving entries on a relay in debt achieves nothing.
+
 ## Live demo
 
 Run by the maintainer only (script and shot list: `docs/DEMO.md`). The cockpit stays read-only; every transaction
@@ -153,14 +209,19 @@ when a PR is merged into main **and** the repository variable `PAID_ON_MERGE_ENA
 It computes `proofHash = keccak256(merge commit SHA)`, signs the ProofVerifier EIP-712 digest and calls
 `submitProof` (`scripts/paid-on-merge/submit-proof.mjs --live`).
 
-Security design (audit fix M11, checked by `tests/paid-on-merge-workflow.test.mjs`):
+Security design (audit fixes M11 and M14, checked by `tests/paid-on-merge-workflow.test.mjs`):
 
 - Trigger `pull_request_target` (types `closed`) and job condition `github.event.pull_request.merged == true`.
-  Per the GitHub documentation, secrets are not passed to `pull_request` runs from a fork, while
-  `pull_request_target` runs with secrets in the base repository context: the workflow therefore never checks out
-  or runs PR code. The checkout is the default branch (`github.event.repository.default_branch`), never the PR head,
-  the merge commit or `refs/pull/*`; the merge commit SHA is only hashed, passed through `env`, never interpolated
-  into a `run:` line.
+  The job runs in the base repository context and holds the signer key, so it never runs code the PR could have
+  changed. It checks out the **base commit** of the PR (`github.event.pull_request.base.sha`, the state before the
+  merge), never the merged commit, the PR head or `refs/pull/*`: `scripts/paid-on-merge/` runs exactly as it was
+  before the PR. The merge commit SHA is only hashed, passed through `env`, never interpolated into a `run:` line.
+- Guard (M14): the first step lists the files of the PR through the API and refuses the run (the job fails before the
+  checkout and before any key is released) if the PR touches `scripts/paid-on-merge/` (its lockfile included) or
+  `.github/`. Such a change must be reviewed and merged on its own, then takes effect for the next PR.
+- Forks: GitHub does not pass secrets to `pull_request` runs from a fork, but it does pass them under
+  `pull_request_target`; a merged fork PR therefore gets the secrets only after the maintainer's merge and the
+  environment approval, and only ever with the base commit scripts, thanks to the two points above.
 - Protected environment `paid-on-merge`: the job only gets the signer key after a human approval.
 - Least privilege: `permissions: {}` at workflow level, `contents: read` and `pull-requests: read` for the job,
   `persist-credentials: false` on the checkout.
@@ -173,9 +234,18 @@ actions' repositories (`git ls-remote`) on 2026-11-17, when the `v4` tag pointed
 |---|---|---|
 | actions/checkout | v4.4.0 | `11d5960a326750d5838078e36cf38b85af677262` |
 | actions/setup-node | v4.4.0 | `49933ea5288caeca8642d1e84afbd3f7d6820020` |
+| actions/upload-pages-artifact | v3.0.1 | `56afc609e74202658d3ffba0e8f6dda462b719fa` (`cockpit-pages.yml` only, read on 2026-11-19) |
+| actions/configure-pages | v5.0.0 | `983d7736d9b0ae728b81ab479565c72886d7745b` (`cockpit-pages.yml` only, read on 2026-11-19) |
+| actions/deploy-pages | v4.0.5 | `d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e` (`cockpit-pages.yml` only, read on 2026-11-19) |
 
 To upgrade, read the new tag's commit (`git ls-remote https://github.com/actions/checkout refs/tags/<tag>`) and
 update both workflows together.
+
+Cockpit Pages build (`cockpit-pages.yml`): dependencies locked by `scripts/cockpit-pages/package-lock.json` (exact
+versions of `apps/web/package.json`, plus `ethers` for the tests) and installed with `npm ci --ignore-scripts`, then
+exposed at the root through a `node_modules` symlink; the build job only has `contents: read`, and only the deploy
+job gets `pages: write` and `id-token: write`. Regenerate that lockfile the same way after any cockpit dependency
+change.
 
 Lockfile: `scripts/paid-on-merge/package-lock.json` is committed (generated with
 `npm install --package-lock-only --ignore-scripts`); regenerate it the same way after any dependency change.
@@ -587,7 +657,7 @@ cast call "$USDC_ADDRESS" "decimals()(uint8)" --rpc-url "$SEPOLIA_RPC_URL"
 cast call "$USDC_ADDRESS" "symbol()(string)" --rpc-url "$SEPOLIA_RPC_URL"
 ```
 
-- [ ] `decimals()` returns the `decimals` of `config/token.json` and `symbol()` its `symbol`; then set `onChainCheck.status` to `"confirmed"` with the date in `config/token.json`. If it differs, correct `config/token.json` (the test then fails until the scripts' declarations are corrected too).
+- [x] (confirmed 19/11/2026: `decimals()` = 6, `symbol()` = "USDC") `decimals()` returns the `decimals` of `config/token.json` and `symbol()` its `symbol`; then set `onChainCheck.status` to `"confirmed"` with the date in `config/token.json`. If it differs, correct `config/token.json` (the test then fails until the scripts' declarations are corrected too).
 
 ## Push notifications (live)
 
@@ -642,7 +712,7 @@ Run by the maintainer only: nothing in the repository deploys, signs or sends a 
 ### Stream 1. Prerequisites
 
 - The milestone escrow is deployed and recorded in `deployments/testnet.json` (`usdc`, `daoEscrow`, `proofVerifier`, `callbackProxy`).
-- A key file outside the repository, named by `OMNI_ESCROW_ENV_FILE`, holds `DEPLOYER_PRIVATE_KEY` (homeowner: payer and signer), `TRADE_PRIVATE_KEY` (trades paid by the day, who check in) and optionally `TRADE2_PRIVATE_KEY` (second Landscaper; defaults to `TRADE_PRIVATE_KEY`). Their values are never printed.
+- A key file outside the repository, named by `OMNI_ESCROW_ENV_FILE`, holds `DEPLOYER_PRIVATE_KEY` (homeowner: payer), `TRADE_PRIVATE_KEY` (trades paid by the day, who check in) and optionally `TRADE2_PRIVATE_KEY` (second Landscaper; defaults to `TRADE_PRIVATE_KEY`). "Who approves" always signs with `ROLE_APPROVER_KEY` from the role key file of `scripts/role-wallets.sh` (`ROLES_ENV_FILE`), never with the homeowner's key: `DAOEscrow.lock` refuses a signer equal to the payer (`SignerIsPayer`), and `live-p4.sh`, `live-scenarios.sh`, `proof-run.sh` and `live-extended.sh` stop before any send if both keys give the same address. Their values are never printed.
 - `SEPOLIA_RPC_URL` and `LASNA_RPC_URL` point to Ethereum Sepolia and Reactive Lasna.
 - The homeowner account holds about 1.00 test USDC plus Sepolia ETH for gas; the trade accounts hold a little Sepolia ETH for their check-ins.
 

@@ -1,5 +1,13 @@
 import { memo } from 'react';
 import { t } from '../copy/en.js';
+import { modeBadge } from '../logic/mode-badge.js';
+
+/** LIVE / REPLAY / SIMULATED badge of the current mode (logic/mode-badge.js), outside the radio group. */
+export function ModeBadge({ mode }) {
+  const b = modeBadge(mode);
+  if (!b) return null;
+  return <span className={`mode-badge is-${b.kind}`} title={t(b.hintKey)}>{t(b.labelKey)}</span>;
+}
 
 /**
  * Mode control of the scenario screen: 'Simulate' (local typed data), 'Real run' (our own run on testnet, read-only)
@@ -26,11 +34,14 @@ function ModeSwitch({ mode, onChange, disabled = false, simulateDisabled = null,
     );
   };
   return (
+    <>
     <div className="mode-switch" role="radiogroup" aria-label={t('mode.aria')}>
       {option('simulate', 'mode.simulate', 'mode.simulate.hint', simulateDisabled)}
       {option('live', 'mode.realRun', 'mode.realRun.hint', liveDisabled)}
       {showWallet && option('wallet', 'mode.wallet', 'mode.wallet.hint', null)}
     </div>
+    <ModeBadge mode={mode} />
+    </>
   );
 }
 

@@ -513,5 +513,6 @@ export async function waitReceipt(provider, hash, {
     }
     await sleep(intervalMs);
   }
-  throw new Error('transaction not mined in time');
+  // Code and hash kept (M16): the transaction may still be mined later, the caller can check it again.
+  throw Object.assign(new Error('transaction not mined in time'), { code: 'TX_TIMEOUT', hash });
 }

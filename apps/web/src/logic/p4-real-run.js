@@ -3,6 +3,7 @@
 // Without a recorded P4R, P4 stays in Simulate (null here). Proof links come from logic/explorers.js only (a value that
 // is not a transaction hash gives no link, never a made-up one). No address is ever returned for display.
 import { txUrl } from './explorers.js';
+import { reactiveTxOf } from './reactive-tx.js';
 import { formatTokenAmount, readToken } from './token-amount.js';
 import { t } from '../copy/en.js';
 
@@ -62,7 +63,10 @@ export function p4RealRunView(record, token = readToken()) {
     const own = streams.filter((s) => Number(s?.step) === n);
     const proofs = [];
     if (st?.mode === 'task') {
-      for (const [k, v] of [['lock', st.lockTx], ['approval', st.submitProofTx], ['release', st.reactiveTx]]) {
+      // The release: the Reactive callback, on the chain logic/reactive-tx.js gives for P4R (Sepolia).
+      const reactive = reactiveTxOf(P4_RUN_KEY, st);
+      const release = reactive ? { tx: reactive.hash, chain: reactive.chain } : null;
+      for (const [k, v] of [['lock', st.lockTx], ['approval', st.submitProofTx], ['release', release]]) {
         const p = proof(k, v);
         if (p) proofs.push(p);
       }

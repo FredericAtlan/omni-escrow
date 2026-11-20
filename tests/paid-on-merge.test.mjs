@@ -177,7 +177,7 @@ const CODE_LINES = WORKFLOW.split('\n').filter((l) => l.trim() !== '' && !l.trim
 
 test('workflow: triggered only by a PR merged into main (pull_request_target closed + merged, trusted checkout)', () => {
   const code = CODE_LINES.join('\n');
-  // Audit fix M11: pull_request_target (secrets available) with a checkout of the default branch only.
+  // Audit fix M11: pull_request_target (secrets available) with a checkout of the base commit of the PR only (M14).
   assert.match(code, /^on:\n {2}pull_request_target:\n {4}types: \[closed\]\n {4}branches: \[main\]\n/m);
   for (const trigger of ['push:', 'workflow_dispatch', 'schedule:', '  pull_request:', 'workflow_run', 'release:']) {
     assert.ok(!code.includes(trigger), `trigger ${trigger} forbidden`);
@@ -186,7 +186,8 @@ test('workflow: triggered only by a PR merged into main (pull_request_target clo
   assert.equal(conditions.length, 1);
   assert.match(conditions[0], /github\.event\.pull_request\.merged == true/);
   assert.match(code, /MERGE_COMMIT_SHA: \$\{\{ github\.event\.pull_request\.merge_commit_sha \}\}/);
-  assert.match(code, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/);
+  assert.match(code, /ref: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
+  assert.doesNotMatch(code, /ref: .*(merge_commit_sha|head\.sha)/);
   assert.match(code, /node scripts\/paid-on-merge\/submit-proof\.mjs --live/);
   assert.match(code, /^permissions: \{\}$/m);
   assert.match(code, /permissions:\n {6}contents: read\n {6}pull-requests: read/);

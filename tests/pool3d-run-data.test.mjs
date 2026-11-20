@@ -57,11 +57,11 @@ test('217 refunded by the cron; 219 replaces 217 for the new heating installer',
   for (const s of steps.filter((x) => x.outcome === 'RELEASED')) assert.equal(s.refundedBy, null);
 });
 
-test('without a recorded refundedBy, a REFUNDED escrow with no manual refund transaction is credited to the cron', () => {
+test('without a recorded refundedBy, a REFUNDED escrow with no manual refund transaction is credited to no one (unknown)', () => {
   const copy = structuredClone(DEPLOYMENTS);
   delete copy.liveScenarios.P1R.stages.find((s) => s.escrowId === 217).refundedBy;
   const s217 = buildPoolRun({ deployments: copy, scenarios: SCENARIOS }).find((s) => s.id === 217);
-  assert.equal(s217.refundedBy, 'cron');
+  assert.equal(s217.refundedBy, null);
 });
 
 test('every proof link is txUrl(...) on sepolia.etherscan.io (lock, approval) or lasna.reactscan.net (callback)', () => {

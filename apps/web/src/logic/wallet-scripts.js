@@ -18,6 +18,7 @@
 // Durations are honest estimates shown on the home page; 'advanced' scripts (timing matters) are marked on the card.
 import { t } from '../copy/en.js';
 import { tryNormalizeEscrowId } from './live-scenarios.js';
+import { runMinutes } from './wallet-timing.js';
 import {
   E3_EXTEND_BY_S, EXTEND_FIRST_DEADLINE_S, FORGED_REFUND_DEADLINE_S, HOLD_AFTER_OLD_S, LATE_DEADLINE_S, MANUAL_REFUND_DEADLINE_S,
   RACE_DEADLINE_S, REFUND_DEADLINE_S, RELEASE_DEADLINE_S, S4_EXTEND_BY_S,
@@ -119,6 +120,9 @@ function script({
 /** Scenarios whose wallet panel promises the refund by the CRON after the deadline. */
 const CRON_NOTE_SCENARIOS = new Set(['S2', 'S5']);
 
+/** Steps of E4 (dry stack): its duration is computed from their typical times (logic/wallet-timing.js). */
+const E4_ACTIONS = Object.freeze(['approve', 'lock', 'stall', 'faucet', 'topup', 'resync', 'watch']);
+
 /**
  * Scripts by scenario id. S1: release on proof (deadline 1 hour, the proof is submitted at once, the Reactive callback
  * releases within a couple of minutes). S2: refund by CRON (deadline REFUND_DEADLINE_S, no proof; the Reactive CRON,
@@ -190,13 +194,14 @@ export const WALLET_SCRIPTS = Object.freeze({
     many: 25, waitKey: 'wallet.wait.many', watchKey: 'wallet.step.watch.many',
   }),
   // E4, on the dedicated dry stack (logic/stacks.js, logic/wallet-dry.js), only while its Reactive contract is still dry.
-  // Approve + lock ~1 min, 60-second deadline, check one CRON period after it (2.5 min: still LOCKED), faucet (Sepolia
-  // ETH → lREACT on Lasna, about a minute), top-up on Lasna, re-announcement of the escrow (resyncTerms, on Sepolia),
-  // then the CRON catches up within a tick or two (0 to 4 min): about 6 to 10 minutes.
+  // Approve + lock ~1 min, 60-second deadline, then the stall: the escrow still LOCKED STALL_AFTER_S (6 min) after the
+  // deadline (logic/wallet.js), faucet (Sepolia ETH → lREACT on Lasna, 1 to 3 min), top-up on Lasna, re-announcement
+  // of the escrow (resyncTerms, on Sepolia), then the CRON catches up within a tick or two (1 to 4 min). The range
+  // shown is the sum of the steps' typical times (logic/wallet-timing.js runMinutes): about 8 to 15 minutes.
   E4: script({
     scenarioId: 'E4', path: 'refund', deadlineS: REFUND_DEADLINE_S,
-    actions: ['approve', 'lock', 'stall', 'faucet', 'topup', 'resync', 'watch'],
-    minutes: [6, 10], dryStack: true, waitKey: 'wallet.wait.catchup', watchKey: 'wallet.step.watch.catchup',
+    actions: E4_ACTIONS,
+    minutes: runMinutes('E4', E4_ACTIONS), dryStack: true, waitKey: 'wallet.wait.catchup', watchKey: 'wallet.step.watch.catchup',
   }),
   E2: script({
     scenarioId: 'E2', path: 'release', deadlineS: RACE_DEADLINE_S,

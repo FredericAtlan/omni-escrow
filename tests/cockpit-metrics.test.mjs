@@ -81,7 +81,7 @@ test('durations: seconds under a minute, minutes with one decimal above', () => 
 test('measured line: the text of the hero and of the help', () => {
   assert.equal(
     measuredLine(EXAMPLE),
-    'Measured on 21 on-chain runs: release in 1.6 min (median) · 6/6 refunds by CRON · 4/4 forged proofs rejected',
+    'Measured on 21 on-chain runs: release in 1.6 min (median of 12 releases) · 6/6 refunds by CRON · 4/4 forged proofs rejected',
   );
   const m = measuredParts(EXAMPLE);
   assert.equal(m.p90, '2.9 min');

@@ -45,6 +45,9 @@ import { useWalletConnection } from './wallet-connection.jsx';
 import LASNA from '../../../../config/reactive-lasna.json';
 // Public addresses of each stack: read from the deployment records, never written in the code.
 import { contractsFor, DEPLOYMENTS } from './stack-contracts.js';
+// v3 (phase 2): lock pays the callback fee; a refused push is credited, withdrawn with withdrawCredit.
+import { V3_CALLS } from '../logic/abi.js';
+import { useLockFee } from './useLockFee.js';
 
 const STATE_POLL_MS = 5000;
 const EMPTY = Object.freeze({
@@ -80,7 +83,8 @@ export function useWalletRun({ script, active }) {
   const conn = useWalletConnection();
   const { provider, account, chainOk, balances, readCall, refresh, setSpender } = conn;
   // Contracts of the scenario's stack: the main one, or the dedicated stack of E1 (outage) or E4 (out of gas).
-  const { escrow: ESCROW, verifier: VERIFIER, usdc: USDC, reactive: REACTIVE, stack } = useMemo(() => contractsFor(script?.scenarioId), [script?.scenarioId]);
+  // deployment: 'v2' | 'v3' (live registry, E1/E4 stay v2); indexStack: subgraph stack name of the escrow id offset.
+  const { escrow: ESCROW, verifier: VERIFIER, usdc: USDC, reactive: REACTIVE, deployment, indexStack } = useMemo(() => contractsFor(script?.scenarioId), [script?.scenarioId]);
   useEffect(() => {
     setSpender(ESCROW);
     return () => setSpender(DEPLOYMENTS.main.daoEscrow);
@@ -164,13 +168,15 @@ export function useWalletRun({ script, active }) {
     const note = closingNotification({
       state: onchain === STATE.RELEASED ? 'RELEASED' : 'REFUNDED',
       escrowId: followedId,
-      amount: formatUnits(TRY_AMOUNT, 6, 'USDC'),
+      // E5: the amount of one escrow and how many closed, never TRY_AMOUNT for the whole batch.
+      amount: formatUnits(script?.many ? E5_AMOUNT : TRY_AMOUNT, 6, 'USDC'),
+      count: script?.many ?? 1,
       to: onchain === STATE.RELEASED ? run.beneficiary : run.dao,
     });
     if (!note || notified.current.has(note.tag)) return;
     notified.current.add(note.tag);
     announce(note);
-  }, [chainClosed, followedId, onchain, run.beneficiary, run.dao]);
+  }, [chainClosed, followedId, onchain, run.beneficiary, run.dao, script?.many]);
 
   /** Runs one wallet action: busy state, error message, never throws to React. */
   const act = useCallback(async (fn) => {
@@ -198,6 +204,12 @@ export function useWalletRun({ script, active }) {
     return waitReceipt(provider, hash, { allowRevert });
   }, [account, provider]);
 
+  // ---- v3 (phase 2) begin: callback fee of lock(), credited payments --------------------------------------------
+  /** Value of one lock: callbackFee() read on the escrow in v3, 0 in v2 (lock not payable). */
+  // feeWei: read once connected, for the sentence shown before the lock (logic/lock-fee.js); lockFee() reads it again.
+  const { fee: feeWei, readFee: lockFee } = useLockFee({ deployment, escrow: ESCROW, readCall, provider });
+  // ---- v3 (phase 2) end --------------------------------------------------------------------------------------------
+
   // E5: one approval for the 25 escrows (25 × 0.04 USDC = 1 USDC, as the other scenarios).
   const perEscrow = script?.many ? E5_AMOUNT : TRY_AMOUNT;
   const approve = useCallback(() => act(async () => {
@@ -206,14 +218,14 @@ export function useWalletRun({ script, active }) {
   }), [act, ESCROW, refresh, script, send, USDC]);
   const lock = useCallback(() => act(async () => {
     const deadline = nowSeconds() + script.deadlineS;
-    const receipt = await send(ESCROW, calls.lock(account, TRY_AMOUNT, account, deadline), 'lock');
+    const receipt = await send(ESCROW, calls.lock(account, TRY_AMOUNT, account, deadline), 'lock', { value: await lockFee() });
     const id = escrowIdFromReceipt(receipt, ESCROW, account);
     if (id === null) throw new Error('FundsLocked not found in the receipt');
     setOnchain(STATE.LOCKED);
     setChainFacts(EMPTY_CHAIN);
     setRun((r) => ({ ...r, escrowId: id, dao: account, beneficiary: account, deadline }));
     await refresh();
-  }), [account, act, ESCROW, refresh, script, send]);
+  }), [account, act, ESCROW, lockFee, refresh, script, send]);
   // E5: the 25 locks, same deadline. One signature when the wallet supports atomic batches (EIP-5792), otherwise one
   // confirmation each; a run interrupted midway resumes with the escrows still to lock.
   const lockMany = useCallback(() => act(async () => {
@@ -229,12 +241,15 @@ export function useWalletRun({ script, active }) {
     if (deadline <= nowSeconds() + 30) throw new Error(t('wallet.batch.late'));
     setRun((r) => ({ ...r, batched, deadline, dao: account, beneficiary: account }));
     const lockData = calls.lock(account, E5_AMOUNT, account, deadline);
+    const fee = await lockFee();
     let ids = [...run.many];
     if (batched && ids.length === 0) {
       setBusy('wallet');
       const sent = await provider.request({
         method: 'wallet_sendCalls',
-        params: sendCallsParams({ from: account, calls: Array.from({ length: script.many }, () => ({ to: ESCROW, data: lockData })) }),
+        // v3: every call of the batch carries the callback fee (sendCallsParams writes value 0).
+        params: sendCallsParams({ from: account, calls: Array.from({ length: script.many }, () => ({ to: ESCROW, data: lockData })) })
+          .map((p) => ({ ...p, calls: p.calls.map((c) => ({ ...c, value: toHex(fee) })) })),
       });
       const callsId = typeof sent === 'string' ? sent : sent?.id;
       setBusy('mining');
@@ -247,7 +262,7 @@ export function useWalletRun({ script, active }) {
       setRun((r) => ({ ...r, many: Object.freeze(ids), escrowId: ids[0] }));
     } else {
       while (ids.length < script.many) {
-        const receipt = await send(ESCROW, lockData, 'lock');
+        const receipt = await send(ESCROW, lockData, 'lock', { value: fee });
         const id = escrowIdsFromReceipts([receipt], ESCROW, account)[0];
         if (!id) throw new Error('FundsLocked not found in the receipt');
         ids = [...ids, id];
@@ -258,7 +273,7 @@ export function useWalletRun({ script, active }) {
     setOnchain(STATE.LOCKED);
     setChainFacts(EMPTY_CHAIN);
     await refresh();
-  }), [account, act, ESCROW, provider, refresh, run.batched, run.deadline, run.many, script, send]);
+  }), [account, act, ESCROW, lockFee, provider, refresh, run.batched, run.deadline, run.many, script, send]);
   // E4: funding of the dry stack's Reactive contract on Lasna (read through the public RPC, the wallet stays on
   // Sepolia), and the visitor's lREACT on Lasna, read every few seconds until the top-up is sent.
   const [dry, setDry] = useState(null);
@@ -373,14 +388,14 @@ export function useWalletRun({ script, active }) {
   // E2 chapter 2 (E2b): a second escrow, locked once the first one is RELEASED, with its own short deadline.
   const relock = useCallback(() => act(async () => {
     const deadline = nowSeconds() + script.secondDeadlineS;
-    const receipt = await send(ESCROW, calls.lock(account, TRY_AMOUNT, account, deadline), 'lock');
+    const receipt = await send(ESCROW, calls.lock(account, TRY_AMOUNT, account, deadline), 'lock', { value: await lockFee() });
     const id = escrowIdFromReceipt(receipt, ESCROW, account);
     if (id === null) throw new Error('FundsLocked not found in the receipt');
     setOnchain(STATE.LOCKED);
     setChainFacts(EMPTY_CHAIN);
     setRun((r) => ({ ...r, second: { escrowId: id, deadline } }));
     await refresh();
-  }), [account, act, ESCROW, refresh, script, send]);
+  }), [account, act, ESCROW, lockFee, refresh, script, send]);
   // E2b: the visitor (the designated signer) signs a valid proof for the second escrow, after its deadline and its
   // CRON refund, and sends it with an explicit gas limit: ProofVerifier must reject it (ProofAfterDeadline).
   const late = useCallback(() => act(async () => {
@@ -530,15 +545,35 @@ export function useWalletRun({ script, active }) {
   // a dedicated stack (E1, E4) carry its offset there (logic/stacks.js).
   const escrowIds = useMemo(
     () => (run.many.length > 0 ? run.many : [run.escrowId, run.second?.escrowId ?? null])
-      .filter((id) => id !== null).map((id) => indexedEscrowId(id, stack)),
-    [run.escrowId, run.many, run.second?.escrowId, stack],
+      .filter((id) => id !== null).map((id) => indexedEscrowId(id, indexStack)),
+    [run.escrowId, run.many, run.second?.escrowId, indexStack],
   );
   // The scenario's own end before the escrow closes (S3: forged proof rejected; S4: the check after the old deadline),
   // and whether it was reached with the funds still in DAOEscrow (the expected LOCKED end).
   const ended = Boolean(script?.endsBeforeClose) && (forgedStep ? run.forged?.status === 'rejected' : held);
   const reached = ended && fundsAfterScenario(onchain) === 'held';
 
+  // ---- v3 (phase 2) begin: credited payment -------------------------------------------------------------------------
+  // Once the run is closed on a v3 stack, the visitor's credit (a release or refund the token refused to push) is read;
+  // withdrawCredit sends it to the visitor. Always null on v2 (no credit there).
+  const [credit, setCredit] = useState(null);
+  useEffect(() => {
+    if (deployment !== 'v3' || !closed || !account || !chainOk) { setCredit(null); return undefined; }
+    let alive = true;
+    readCall(ESCROW, V3_CALLS.credits(account))
+      .then((r) => { if (alive) setCredit(decodeUint(r)); })
+      .catch(() => { if (alive) setCredit(null); });
+    return () => { alive = false; };
+  }, [account, chainOk, closed, deployment, ESCROW, readCall]);
+  const withdrawCredit = useCallback(() => act(async () => {
+    await send(ESCROW, V3_CALLS.withdrawCredit(), 'withdrawCredit');
+    setCredit(decodeUint(await readCall(ESCROW, V3_CALLS.credits(account))));
+    await refresh();
+  }), [account, act, ESCROW, readCall, refresh, send]);
+  // ---- v3 (phase 2) end --------------------------------------------------------------------------------------------
+
   return {
+    deployment, credit, withdrawCredit, feeWei,
     conn, run, onchain, chainFacts, busy: busy ?? (conn.busy ? 'wallet' : null), error: error ?? conn.error,
     step, checklist, closed, stalled, fallback, attempts, checkAt, ended, reached, nowS,
     followedId, followedDeadline, escrowIds, refundBy, raceLost,

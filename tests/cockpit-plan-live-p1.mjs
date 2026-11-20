@@ -3,10 +3,16 @@
 // timestamps over a few minutes ending at the 'until' of config/live-scenarios.json history. Transaction hashes are
 // built at run time (no 64-hex literal in the repository); no address is invented (dao / beneficiary left null).
 import { readFileSync } from 'node:fs';
+import { reactiveDecisionsFor } from '../apps/web/src/logic/reactive-decisions.js';
 
 const DEPLOYMENT = JSON.parse(readFileSync(new URL('../deployments/testnet.json', import.meta.url), 'utf8'));
 export const P1_RUN = DEPLOYMENT.liveScenarios.P1;
 export const P1_IDS = P1_RUN.escrowIds.map(String);
+/**
+ * Lasna decisions of this same run (liveScenarios.P1), for planProofRows: the cockpit reads the recorded run P1R by
+ * default (logic/reactive-decisions.js RUN_KEYS), whose escrow ids are not the ones replayed here.
+ */
+export const P1_REACTIVE = reactiveDecisionsFor('P1', { liveScenarios: { P1: P1_RUN } });
 
 const hashOf = (n) => `0x${n.toString(16).padStart(64, '0')}`;
 

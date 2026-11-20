@@ -3,10 +3,13 @@
 // - E1, Reactive outage: deployments/testnet-outage.json, a Reactive contract never funded, so it never reacts;
 // - E4, Reactive out of gas: deployments/testnet-dry.json, a Reactive contract left without lREACT.
 // The subgraph indexes the three stacks together; a dedicated stack's escrows get an id offset (packages/subgraph,
-// escrow-entity.ts): escrow 1 of the E1 stack is escrow 1000001 in the subgraph. Pure module (node --test): the
-// deployment records are passed in by the caller (hooks/stack-contracts.js).
+// escrow-entity.ts): escrow 1 of the E1 stack is escrow 1000001 in the subgraph. The v3 main stack (phase 2) is indexed
+// the same way under the name 'v3' (logic/deployment-registry.js). Pure module (node --test): the deployment records
+// are passed in by the caller (hooks/stack-contracts.js).
+// Offsets: single table of packages/subgraph/shared/stacks.mjs (the subgraph's own).
+import { ESCROW_ID_OFFSETS } from '../../../../packages/subgraph/shared/stacks.mjs';
 
-export const STACK_OFFSETS = Object.freeze({ e1: 1_000_000, e4: 2_000_000 });
+export const STACK_OFFSETS = ESCROW_ID_OFFSETS;
 export const SCENARIO_STACKS = Object.freeze({ E1: 'e1', E4: 'e4' });
 
 /** Stack of a scenario: 'e1', 'e4', or null for the main stack. */

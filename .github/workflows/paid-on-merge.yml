@@ -3,16 +3,22 @@
 # ProofVerifier EIP-712 digest, then submitProof is called (scripts/paid-on-merge/submit-proof.mjs --live).
 # Reactive Network then observes MilestoneVerified and triggers the release of funds.
 #
-# Security design (audit fix M11):
+# Security design (audit fixes M11 and M14):
 #   - Trigger: pull_request_target [closed], job conditioned on merged == true. pull_request_target runs in the context
-#     of the base repository (secrets available, also for PRs from forks), so it NEVER checks out or runs PR code:
-#     the checkout is the default branch (trusted ref), never the PR head, the merge commit or refs/pull/*.
+#     of the base repository, so the job holds the signer key and must NEVER run code the PR could have changed.
+#   - Trusted reference (M14): the job checks out the base commit of the PR (github.event.pull_request.base.sha),
+#     the state of the repository BEFORE the merge. scripts/paid-on-merge/ is therefore run exactly as it was before
+#     the PR, never from the merged commit, the PR head or refs/pull/*.
+#   - Guard (M14): the first step lists the files of the PR through the API and refuses the run (job fails, no key
+#     released) if the PR touches scripts/paid-on-merge/ (its lockfile included) or .github/.
+#   - Forks: GitHub does not give secrets to workflows triggered by a fork PR under pull_request; under
+#     pull_request_target they are given, which is why the code of the PR is never checked out or run.
 #   - The merge commit SHA is only data (hashed into proofHash), passed through env, never interpolated into run:.
 #   - Protected environment "paid-on-merge" (required reviewers, created by the maintainer): the signer key is only
 #     released after a human approval.
 #   - Least privilege: permissions: {} at workflow level, contents/pull-requests read for the job;
 #     persist-credentials: false.
-#   - Dependencies installed with npm ci from scripts/paid-on-merge/package-lock.json (lockfile).
+#   - Dependencies installed with npm ci from scripts/paid-on-merge/package-lock.json (lockfile, base commit).
 #   - Actions pinned by commit SHA (same SHAs as cockpit-pages.yml, listed in docs/RUNBOOK.md).
 #
 # Enabling it (repository maintainer only, see docs/RUNBOOK.md, "Enabling paid-on-merge"):
@@ -41,10 +47,22 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - name: Check out the default branch (trusted ref, never the PR code)
+      - name: Refuse a PR that touches the proof scripts, their lockfile or .github
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          files="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[] | .filename, (.previous_filename // empty)')"
+          if printf '%s\n' "$files" | grep -E '^(scripts/paid-on-merge/|\.github/)'; then
+            echo "::error::This PR touches scripts/paid-on-merge/ or .github/: run refused (audit M14)."
+            exit 1
+          fi
+
+      - name: Check out the base commit of the PR (trusted ref, before the merge, never the PR code)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
 
       - name: Set up Node

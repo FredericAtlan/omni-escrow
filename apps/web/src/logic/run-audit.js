@@ -4,11 +4,13 @@
 // it yourself, and the same public data as a JSON file. Everything is read from the deployment record passed in by the
 // caller (deployments/testnet.json): no hash and no address is written here. Pure module (node --test).
 import { isTxHash, txUrl } from './explorers.js';
+import { reactiveTxOf } from './reactive-tx.js';
 import { runAddresses } from './run-addresses.js';
 import { testAmount } from './token-amount.js';
+import { RUN_KEYS } from './reactive-decisions.js';
+import { indexedEscrows } from './run-balance.js';
 import { t } from '../copy/en.js';
 
-const RUN_KEYS = Object.freeze({ P1: 'P1R', P4: 'P4R' });
 const EXPLORER = Object.freeze({ sepolia: 'Etherscan', lasna: 'Reactscan' });
 
 /** A link of the audit: who did what, on which chain; null when the hash is missing or malformed. */
@@ -23,12 +25,51 @@ const micro = (v) => (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : Num
 const placesOf = (m) => (m % 10000 === 0 ? 2 : 3);
 const amountOf = (v) => (micro(v) === null ? '' : testAmount(micro(v), placesOf(micro(v))));
 
+/**
+ * Link of a stage's reactiveTx on the chain it lives on (logic/reactive-tx.js): the Reactive decision on Lasna (P1R)
+ * or the Reactive callback on Sepolia (P4R), worded after what it is.
+ */
+function reactiveLink(runKey, stage, refunded) {
+  const r = reactiveTxOf(runKey, stage);
+  if (!r) return null;
+  const role = r.kind === 'decision'
+    ? (refunded ? 'Refund decided' : 'Release decided')
+    : (refunded ? 'Refunded (Reactive callback)' : 'Released (Reactive callback)');
+  return link(role, 'Reactive', r.chain, r.hash);
+}
+
 /** Who signs the approvals: 'Who approves' when the run has its own wallet (one wallet per role), else the homeowner. */
 const approverOf = (run) => (run?.wallets?.approver ? 'Who approves' : 'Homeowner');
 const paidOnApproval = (approver) => `Paid to the trade once ${approver === 'Homeowner' ? 'the homeowner' : 'Who approves'} approved the step.`;
 
-/** P1: six task escrows; the Reactive decision is a transaction on Lasna (reactiveTx). */
-function p1Steps(run) {
+/**
+ * Who sent the transaction that closed a P1 escrow on Sepolia, and its hash, from the indexed events of the snapshot:
+ * a FundsReleased (release path REACTIVE) can only come from the Reactive callback (releaseFunds is restricted to the
+ * callback proxy, onlyCallbackSender); a refund comes from the callback when the record says the CRON refunded it
+ * (refundedBy 'cron', checked on chain when recorded), from the homeowner's wallet otherwise. null when unknown.
+ */
+export function closingOf(stage, indexed) {
+  const row = indexed?.get(Number(stage?.escrowId));
+  if (!row) return null;
+  if (stage.outcome === 'RELEASED' && row.status === 'RELEASED') {
+    if (row.releasePath === 'REACTIVE') return Object.freeze({ by: 'Reactive', kind: 'paid', hash: row.releaseTxHash });
+    if (row.releasePath === 'FALLBACK') return Object.freeze({ by: 'Trade', kind: 'paid', hash: row.releaseTxHash });
+  }
+  if (stage.outcome === 'REFUNDED' && row.status === 'REFUNDED') {
+    return Object.freeze({ by: stage.refundedBy === 'cron' ? 'Reactive' : 'Homeowner', kind: 'refunded', hash: row.refundTxHash });
+  }
+  return null;
+}
+
+function closingLink(closing) {
+  if (!closing) return null;
+  const what = closing.kind === 'refunded' ? 'Refunded' : 'Paid';
+  if (closing.by === 'Reactive') return link(`${what} (Reactive callback)`, 'Reactive', 'sepolia', closing.hash);
+  return link(closing.by === 'Trade' ? 'Claimed (manual fallback)' : `${what} (by hand)`, closing.by, 'sepolia', closing.hash);
+}
+
+/** P1: six task escrows; the Reactive decision is a transaction on Lasna (reactiveTx, logic/reactive-tx.js). */
+function p1Steps(run, runKey, indexed = null) {
   const approver = approverOf(run);
   const replaced = new Set((run.stages ?? []).map((s) => s.replaces).filter((x) => x !== undefined && x !== null).map(Number));
   return (run.stages ?? []).map((s, i) => {
@@ -47,14 +88,16 @@ function p1Steps(run) {
       links: links(
         link('Locked', 'Homeowner', 'sepolia', s.lockTx),
         link('Approved (proof)', approver, 'sepolia', s.submitProofTx),
-        link(refunded ? 'Refund decided' : 'Release decided', 'Reactive', 'lasna', s.reactiveTx),
+        reactiveLink(runKey, s, refunded),
+        closingLink(closingOf(s, indexed)),
       ),
+      closedBy: closingOf(s, indexed)?.by ?? null,
     });
   });
 }
 
-/** P4: task escrows (the release is the Reactive callback on Sepolia) and streams paid by the second. */
-function p4Steps(run) {
+/** P4: task escrows (the release is the Reactive callback on Sepolia, logic/reactive-tx.js) and streams paid by the second. */
+function p4Steps(run, runKey) {
   const approver = approverOf(run);
   const streams = run.streams ?? [];
   const out = [];
@@ -68,8 +111,9 @@ function p4Steps(run) {
         links: links(
           link('Locked', 'Homeowner', 'sepolia', s.lockTx),
           link('Approved (proof)', approver, 'sepolia', s.submitProofTx),
-          link('Released (Reactive callback)', 'Reactive', 'sepolia', s.reactiveTx),
+          reactiveLink(runKey, s, s.outcome === 'REFUNDED'),
         ),
+        closedBy: reactiveTxOf(runKey, s)?.kind === 'callback' ? 'Reactive' : null,
       }));
       continue;
     }
@@ -109,12 +153,12 @@ function p4Steps(run) {
  * @returns {null | { scenarioId, date, chains: string[], who: object[], steps: object[], purchases: object[],
  *   checks: { title: string, text: string, url: string|null }[], file: { name: string, data: object } }}
  */
-export function runAudit(deployment, scenarioId) {
+export function runAudit(deployment, scenarioId, snapshot = null) {
   const key = RUN_KEYS[scenarioId];
   const run = key ? deployment?.liveScenarios?.[key] : null;
   if (!run) return null;
   const who = runAddresses(deployment, scenarioId);
-  const steps = scenarioId === 'P4' ? p4Steps(run) : p1Steps(run);
+  const steps = scenarioId === 'P4' ? p4Steps(run, key) : p1Steps(run, key, indexedEscrows(snapshot));
   const purchases = (run.purchases ?? []).map((p) => Object.freeze({
     label: p.label, amount: amountOf(p.amount), link: link('Bought', 'Homeowner', 'sepolia', p.tx),
   }));
@@ -149,6 +193,7 @@ export function runAudit(deployment, scenarioId) {
     steps: Object.freeze(steps),
     purchases: Object.freeze(purchases),
     checks: Object.freeze(checks),
+    origin: originOf(deployment, run, steps, who),
     file: Object.freeze({ name: `omni-escrow-${scenarioId.toLowerCase()}-run-${run.date ?? 'testnet'}.json`, data }),
   });
 }
@@ -163,4 +208,29 @@ export function whoGroupsOf(who) {
     { key: 'contracts', title: t('audit.contracts'), items: contracts, note: null },
     { key: 'wallets', title: `${t('audit.wallets')} (${wallets.length})`, items: wallets, note: perRole ? t('audit.walletsNote') : null },
   ];
+}
+
+/**
+ * Who moved the money in a run: the callback proxy (the only sender allowed to call the payment and refund functions),
+ * the Reactive contract it acts for, the wallet that approves, and how many task escrows of the run were closed by the
+ * Reactive callback, by a wallet, or are not known (no indexed event for them). Addresses from the who's who (record).
+ */
+function originOf(deployment, run, steps, who) {
+  const find = (address) => who.find((w) => typeof address === 'string' && w.address === address) ?? null;
+  const tasks = steps.filter((s) => s.mode === 'task');
+  const count = (by) => tasks.filter((s) => s.closedBy === by).length;
+  const byReactive = count('Reactive');
+  const known = tasks.filter((s) => s.closedBy).length;
+  const approver = run?.wallets?.approver;
+  return Object.freeze({
+    proxy: find(deployment?.callbackProxy),
+    reactive: find(deployment?.reactiveContract),
+    approver: approverOf(run) === 'Who approves' && approver
+      ? Object.freeze({ label: 'Who approves', address: approver, item: who.find((w) => w.label === 'Who approves') ?? null })
+      : null,
+    tasks: tasks.length,
+    byReactive,
+    byWallet: known - byReactive,
+    unknown: tasks.length - known,
+  });
 }

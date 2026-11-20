@@ -4,6 +4,7 @@ import StateBadge from './StateBadge.jsx';
 import { t } from '../copy/en.js';
 import { STATE } from '../logic/escrow-states.js';
 import { shortHex } from '../logic/explorers.js';
+import { REACTIVE_DECISIONS } from '../logic/reactive-decisions.js';
 
 /** Class of a transaction row for the replay cursor: the transaction of the moment, or another one of the same step. */
 export const focusClass = (f) => (f === 'now' ? ' is-now' : f === 'step' ? ' is-now-step' : '');
@@ -79,7 +80,10 @@ export const PlanProofLevel = memo(function PlanProofLevel({ rows, live, focus =
           {rows.map((r, i) => (
             <li key={`${r.escrowId}-${r.kind}`} className={`plan-level-row is-proof${focusClass(focus[i])}`} aria-current={focus[i] === 'now' ? 'step' : undefined}>
               <span className="plan-level-step">{r.step}. {r.stepLabel} <code>#{r.escrowId}</code></span>
-              <span>{r.label}</span>
+              <span>
+                {r.label}
+                {r.decision && <> <span className={`reactive-decision is-${r.decision}`}>{t(`reactive.decision.${r.decision}`)}</span></>}
+              </span>
               <span className="cell-note">{t(CHAIN_KEY[r.chain])}{r.event ? ` · ${t(`plan.proof.event.${r.event}`)}` : ''}</span>
               <span>
                 {r.url
@@ -89,8 +93,29 @@ export const PlanProofLevel = memo(function PlanProofLevel({ rows, live, focus =
             </li>
           ))}
         </ol>
+        <ReactiveDecisionsLegend />
         </>
       )}
     </section>
+  );
+});
+
+/**
+ * The five decisions the reactive contract can take on its own (no wallet signs them), shown under the transactions so
+ * the 'Reactive decision on Lasna' rows read as what they are.
+ */
+export const ReactiveDecisionsLegend = memo(function ReactiveDecisionsLegend() {
+  return (
+    <div className="reactive-decisions" aria-labelledby="reactive-decisions-title">
+      <p id="reactive-decisions-title" className="reactive-decisions-title">{t('reactive.decisions.title')}</p>
+      <ul className="reactive-decisions-list">
+        {REACTIVE_DECISIONS.map((d) => (
+          <li key={d}>
+            <span className={`reactive-decision is-${d}`}>{t(`reactive.decision.${d}`)}</span>
+            <span className="cell-note">{t(`reactive.decision.${d}.what`)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 });

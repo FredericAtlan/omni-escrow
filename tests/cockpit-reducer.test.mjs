@@ -7,7 +7,7 @@ import { ROOT } from './abi-utils.mjs';
 import { initialState, reducer } from '../apps/web/src/logic/cockpit-reducer.js';
 import { DEFAULT_DURATION } from '../apps/web/src/logic/animation.js';
 import { STATE, stateLabel, toState } from '../apps/web/src/logic/escrow-states.js';
-import { EVENT_TO_EDGES } from '../apps/web/src/logic/graph-model.js';
+import { EVENT_HERE, EVENT_TO_EDGES } from '../apps/web/src/logic/graph-model.js';
 import { fixtureToEvents } from '../apps/web/src/logic/sources/sim-source.js';
 import { makeEvent } from '../apps/web/src/logic/sources/event.js';
 
@@ -106,6 +106,13 @@ test('each applied event animates the planned edges; a tick past the duration re
     const s = reducer(reducer(base, { type: 'tick', now: t0 }), { type: 'event', event, now: t0 });
     const expected = EVENT_TO_EDGES[event.name];
     const added = s.activeAnimations.filter((a) => a.startedAt >= t0);
+    if (expected.length === 0) {
+      // No edge (EscrowVerified, a call to DAOEscrow): only the halo moves, to DAOEscrow; nothing lit.
+      assert.deepEqual(added.map((a) => a.here), [EVENT_HERE[event.name]], event.name);
+      assert.equal(s.here, EVENT_HERE[event.name], event.name);
+      assert.ok(s.edges.every((e) => !e.data.active), `${event.name}: no edge active`);
+      continue;
+    }
     assert.deepEqual(added.map((a) => a.edgeId), [...expected], `${event.name}`);
     assert.ok(s.edges.find((e) => e.id === expected[0]).data.active, `${event.name}: edge ${expected[0]} inactive`);
     const end = t0 + expected.length * DEFAULT_DURATION + 1;

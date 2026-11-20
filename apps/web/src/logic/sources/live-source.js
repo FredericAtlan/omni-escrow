@@ -18,6 +18,8 @@ export function toObservedEvents(typedEvents) {
     timestamp: e.blockTimestamp,
     args: { ...e.args },
     chain: e.chain,
+    // Read on the chain only (logic/subgraph-lag.js): no hash yet, 'details still indexing'.
+    ...(e.chainOnly ? { chainOnly: true } : {}),
   }));
 }
 
@@ -191,10 +193,14 @@ export const NOT_RUN_RESULT = Object.freeze({ status: 'not-run', events: Object.
  * visibility (default: the page's document, null outside a browser): while `visibility.hidden`, polling is suspended
  * (no fetch, no timer); it resumes on 'visibilitychange'. The listener is added by start() and removed by stop().
  * HTTP 429 (daily quota of the subgraph spent): LiveSourceError 'HTTP_ERROR', status 429, message live.error.quota.
+ * intervalMs: a number, or a function read before each scheduling (logic/subgraph-lag.js rereadIntervalMs: faster
+ * only during an active wait); reschedule() applies a new pace at once instead of after the pending timer.
+ * snapshotWithoutUrl (a recorded run, closed): with no URL configured, the recorded snapshot is served (origin
+ * 'recorded') instead of the MISSING_SUBGRAPH_URL error, when the snapshot holds the followed escrows.
  */
 export function createLiveSource({
   url, fetch: fetchFn, intervalMs = DEFAULT_INTERVAL_MS, schedule, clock = () => Date.now(), follow = 'latest', first, escrowId, escrowIds, until = null,
-  visibility = defaultVisibility(), snapshot = null,
+  visibility = defaultVisibility(), snapshot = null, snapshotWithoutUrl = false,
 }) {
   const seen = new Set();
   let running = false;
@@ -211,6 +217,12 @@ export function createLiveSource({
   const targets = target === null ? null
     : Array.isArray(escrowIds) && escrowIds.length > 0 ? escrowIds.map(normalizeEscrowId) : [target];
   const query = cockpitQuery(first, { escrowId: target, escrowIds: targets });
+  // No URL, a recorded run: every read fails at once and is served from the snapshot (fetchWithSnapshot).
+  const offline = !present(url) && snapshotWithoutUrl && target !== null && isSnapshotAvailable(snapshot)
+    && Boolean(snapshotResponse(snapshot, SNAPSHOT_QUERY_KEY, { escrowIds: targets }));
+  const readFetch = offline
+    ? async () => { throw new LiveSourceError(MISSING_SUBGRAPH_URL, t('live.unavailable.missingUrl')); }
+    : fetchFn;
 
   if (notRun) {
     return {
@@ -239,7 +251,7 @@ export function createLiveSource({
     }
     inFlight = true;
     try {
-      const read = await fetchWithSnapshot({ url, fetchImpl: fetchFn, query, snapshot: target === null ? null : snapshot, escrowIds: targets });
+      const read = await fetchWithSnapshot({ url, fetchImpl: readFetch, query, snapshot: target === null ? null : snapshot, escrowIds: targets });
       origin = read.origin;
       const payload = { data: read.data };
       const events = target === null
@@ -257,7 +269,17 @@ export function createLiveSource({
     } finally {
       inFlight = false;
     }
-    if (running && !paused && typeof schedule === 'function') cancel = schedule(() => poll(onEvent, onError, onPoll), intervalMs);
+    scheduleNext();
+  }
+
+  function currentInterval() {
+    return typeof intervalMs === 'function' ? intervalMs() : intervalMs;
+  }
+
+  function scheduleNext() {
+    if (!running || paused || !handlers || typeof schedule !== 'function') return;
+    if (cancel) cancel();
+    cancel = schedule(() => poll(...handlers), currentInterval());
   }
 
   function listenVisibility() {
@@ -289,12 +311,12 @@ export function createLiveSource({
     status: 'mapped',
     escrowId: target,
     async start(onEvent, onError, onPoll) {
-      if (!present(url)) {
+      if (!present(url) && !offline) {
         const err = new LiveSourceError(MISSING_SUBGRAPH_URL, t('live.unavailable.missingUrl'));
         if (onError) onError(err);
         return err;
       }
-      if (typeof fetchFn !== 'function') {
+      if (typeof readFetch !== 'function') {
         const err = new LiveSourceError('MISSING_FETCH', t('live.error.noFetch'));
         if (onError) onError(err);
         return err;
@@ -306,6 +328,10 @@ export function createLiveSource({
       listenVisibility();
       await poll(onEvent, onError, onPoll);
       return null;
+    },
+    /** Applies the current pace now: the pending timer is replaced (a read in flight schedules the next one itself). */
+    reschedule() {
+      if (!inFlight) scheduleNext();
     },
     stop() {
       running = false;

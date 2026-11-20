@@ -47,6 +47,7 @@ abstract contract StreamTestBase is Test {
         usdc = new MockUSDC();
         proxy = new MockCallbackProxy();
         stream = new StreamEscrow(address(usdc), address(proxy), reactiveContract);
+        stream.setCallbackFee(0); // callback fee (M4) tested in StreamAuditV3.t.sol
         usdc.mint(payer, FUNDS);
         vm.prank(payer);
         usdc.approve(address(stream), type(uint256).max);

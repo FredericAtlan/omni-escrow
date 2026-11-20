@@ -212,9 +212,11 @@ export function validateField(name, value, context = {}) {
 /**
  * Calls of the lock of a valid plan: approve(escrow, total) on the token, then one lock per step (beneficiary = the
  * trade, signer = the approver, deadline = nowSec + minutes). Throws on an invalid plan (never a partial list).
+ * lockValue: value of each lock, the v3 callback fee (logic/abi-v3.js lockValue); 0 on v2, where lock is not payable.
  * @returns {Array<{ to: string, data: string, value: bigint }>} N + 1 calls
  */
-export function buildLockCalls(plan, { escrowAddress, tokenAddress, decimals, nowSec, capBaseUnits = PLAN_CAP_BASE_UNITS }) {
+export function buildLockCalls(plan, { escrowAddress, tokenAddress, decimals, nowSec, capBaseUnits = PLAN_CAP_BASE_UNITS, lockValue = 0n }) {
+  if (typeof lockValue !== 'bigint' || lockValue < 0n) throw new Error('lock value must be a non-negative bigint');
   if (functionSignature(DAO_ESCROW_ABI, 'lock') !== LOCK_SIGNATURE) throw new Error('lock is not in the frozen DAOEscrow ABI');
   if (!ADDRESS.test(String(escrowAddress)) || !ADDRESS.test(String(tokenAddress))) throw new Error('escrow and token addresses required');
   const check = validatePlan(plan, { decimals, capBaseUnits, nowSec });
@@ -227,7 +229,7 @@ export function buildLockCalls(plan, { escrowAddress, tokenAddress, decimals, no
   for (const s of plan.steps) {
     const amount = parseAmount(s.amount, decimals).value;
     out.push(Object.freeze({
-      to: escrowAddress, data: calls.lock(s.trade, amount, plan.approver, absoluteDeadline(s.deadlineMinutes, nowSec)), value: 0n,
+      to: escrowAddress, data: calls.lock(s.trade, amount, plan.approver, absoluteDeadline(s.deadlineMinutes, nowSec)), value: lockValue,
     }));
   }
   return Object.freeze(out);

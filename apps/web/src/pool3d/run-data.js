@@ -13,6 +13,7 @@ import { p4StateAt } from '../logic/p4-replay.js';
 import { SIMULATED_LABEL } from '../logic/stream-scenarios.js';
 import { runAddresses } from '../logic/run-addresses.js';
 import { runAudit } from '../logic/run-audit.js';
+import { reactiveTxOf } from '../logic/reactive-tx.js';
 
 /** Plan of the 3D page and the recorded run that holds its escrows. */
 export const POOL_PLAN_ID = 'P1';
@@ -46,12 +47,12 @@ export function fixedAmount(raw, token = readToken(), places = 2) {
   return `${s.slice(0, -places)}.${s.slice(-places)}`;
 }
 
-/** Who refunded a REFUNDED escrow: as recorded, else 'cron' when no manual refund transaction was recorded. */
+/** Who refunded a REFUNDED escrow: as recorded, 'owner' with a manual refund transaction, else null (unknown: plain 'Refunded'). */
 function refundedByOf(stage, outcome) {
   if (outcome !== 'REFUNDED') return null;
   const recorded = text(stage.refundedBy);
   if (recorded) return recorded;
-  return hashOf(stage.refundTx) ? 'owner' : 'cron';
+  return hashOf(stage.refundTx) ? 'owner' : null;
 }
 
 /**
@@ -89,7 +90,9 @@ export function buildPoolRun({ deployments = TESTNET_DEPLOYMENT, scenarios = LIV
     };
     add('lock', 'sepolia', stage.lockTx);
     add('approval', 'sepolia', stage.submitProofTx);
-    add('callback', 'lasna', stage.reactiveTx);
+    // The Reactive decision of the stage, on the chain logic/reactive-tx.js gives for this run (Lasna for P1R).
+    const reactive = reactiveTxOf(POOL_RUN_KEY, stage);
+    if (reactive) add('callback', reactive.chain, reactive.hash);
     steps.push(Object.freeze({
       id: Number(id),
       title: text(stage.stage),
@@ -166,3 +169,20 @@ export const addressesOf = (scenarioId) => runAddresses(TESTNET_DEPLOYMENT, scen
 
 /** Audit of the real run of a scenario (who's who, step by step links, how to check, JSON), or null. */
 export const auditOf = (scenarioId) => runAudit(TESTNET_DEPLOYMENT, scenarioId);
+
+const RUN_KEY_OF = Object.freeze({ P1: POOL_RUN_KEY, P4: 'P4R' });
+
+/**
+ * Who signs the approvals of a recorded run, read from its wallets (the rule of plan-view.js p1Lead and
+ * logic/run-audit.js): Who approves when the run has its own approver wallet, apart from the homeowner's; else the
+ * homeowner. name: subject of a sentence; phone: the role on the approval phone; note: one line for the trade's phone.
+ * @param {'P1'|'P4'} scenarioId
+ */
+export function approverOfRun(scenarioId, deployments = TESTNET_DEPLOYMENT) {
+  const w = deployments?.liveScenarios?.[RUN_KEY_OF[scenarioId]]?.wallets;
+  const home = String(w?.homeowner ?? '').toLowerCase();
+  const apart = typeof w?.approver === 'string' && w.approver.toLowerCase() !== home;
+  return Object.freeze(apart
+    ? { apart: true, name: 'Who approves', phone: 'Who approves', note: 'Who approves: the site inspector, a wallet apart from the homeowner.' }
+    : { apart: false, name: 'The homeowner', phone: 'homeowner', note: 'Who approves: the homeowner.' });
+}

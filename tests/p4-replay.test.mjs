@@ -55,6 +55,18 @@ test('state at the cursor: before anything, at the pause, and at the end (whole 
   assert.equal(end.labour + end.bought, end.budget);
   const lines = p4VaultLines(end, { symbol: 'USDC', decimals: 6 });
   assert.equal(lines.length, 3, 'still locked, back to you, re-locked');
+  // at the stop, the 0.034 back to the homeowner is no longer 'still locked'; the re-lock puts it back.
+  const stopAt = events.findIndex((e) => e.kind === 'stopped');
+  const stop = p4StateAt(RECORD, stopAt);
+  assert.equal(stop.back, 34000n);
+  assert.equal(stop.remaining, stop.budget - stop.paidOut - stop.back);
+  const relockAt = events.findIndex((e, i) => i > stopAt && e.kind === 'opened' && e.relocked);
+  assert.ok(relockAt > stopAt, 'the refund is re-locked after the stop');
+  assert.equal(p4StateAt(RECORD, relockAt).remaining, p4StateAt(RECORD, relockAt).budget - p4StateAt(RECORD, relockAt).paidOut);
+  for (let i = -1; i < events.length; i += 1) {
+    const st = p4StateAt(RECORD, i);
+    assert.ok(st.remaining + st.paidOut <= st.budget, `step ${i}: never more than the budget accounted for`);
+  }
   assert.equal(p4Rows(RECORD).length, 9);
 });
 

@@ -42,7 +42,7 @@ test('two cards, side by side, with the labels of the 3D entry card', () => {
 
 test('P1 card: fact line of the real run, Real run and Replay in 3D as card buttons', () => {
   const links = homeHeroLinks(CONFIG);
-  assert.equal(t(links.proof.textKey), 'Tested for real on Ethereum Sepolia: 6 escrows, 5 trades paid by Reactive Network, 1 refund by the Reactive cron, re-assigned to a new trade.');
+  assert.equal(t(links.proof.textKey), 'Tested for real on Ethereum Sepolia: 6 escrows, 5 steps paid by Reactive Network, 1 refund by the Reactive cron, re-assigned to a new trade.');
   assert.equal(t(links.proof.linkKey), 'Real run, with proofs');
   const p1 = heroCards(CONFIG)[0];
   assert.deepEqual([...p1.facts], [t(links.proof.textKey)]);

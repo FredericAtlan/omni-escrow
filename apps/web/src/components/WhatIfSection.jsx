@@ -23,7 +23,7 @@ function useMobile() {
 /** Detail panel of the selected scenario: title and story, then the actions, each once (label and one-line hint). */
 function WhatIfPanel({ panel, accordion }) {
   return (
-    <aside className={`what-if-panel${accordion ? ' is-accordion' : ''}`} aria-label={t('whatIf.panel.aria')} data-panel={panel.id}>
+    <section className={`what-if-panel${accordion ? ' is-accordion' : ''}`} aria-label={t('whatIf.panel.aria')} data-panel={panel.id}>
       <h3 className="what-if-panel-title"><span className="what-if-row-id">{panel.id}</span> {panel.title}</h3>
       <p className="what-if-panel-story">{panel.story}</p>
       <div className="what-if-actions">
@@ -37,7 +37,7 @@ function WhatIfPanel({ panel, accordion }) {
           </a>
         ))}
       </div>
-    </aside>
+    </section>
   );
 }
 
@@ -83,7 +83,10 @@ function WhatIfSection({ liveScenarios, onOpen, onSelect, selectedId = null, foc
         </div>
       )}
       <div className="what-if-layout">
-        <div className="what-if-list" role="listbox" aria-label={t('whatIf.list.aria')} aria-activedescendant={selected ? `what-if-row-${selected}` : undefined} onKeyDown={onKey}>
+        {/* A group of toggle buttons (aria-pressed), not a listbox: the groups carry headings and, on a phone, the selected
+            row opens its panel and its links in place, which a listbox may not contain (axe, 20/11). The keys stay:
+            ↑ ↓ move the selection (roving tabindex), Enter opens the scenario. */}
+        <div className="what-if-list" role="group" aria-label={t('whatIf.list.aria')} onKeyDown={onKey}>
           {model.groups.map((g) => (
             <section key={g.key} className={`lp-group is-${g.key}`} aria-labelledby={`what-if-${g.key}`}>
               <h3 id={`what-if-${g.key}`} className="lp-group-title">
@@ -98,8 +101,7 @@ function WhatIfSection({ liveScenarios, onOpen, onSelect, selectedId = null, foc
                       <button
                         type="button"
                         id={`what-if-row-${row.id}`}
-                        role="option"
-                        aria-selected={on}
+                        aria-pressed={on}
                         tabIndex={on ? 0 : -1}
                         data-scenario={row.id}
                         className={`what-if-row${on ? ' is-selected' : ''}`}
@@ -108,6 +110,7 @@ function WhatIfSection({ liveScenarios, onOpen, onSelect, selectedId = null, foc
                         <span className="what-if-row-id">{row.id}</span>
                         <span className="what-if-row-title">{row.title}</span>
                         <span className="what-if-row-outcome">{row.outcome}</span>
+                        {row.negative && <span className="what-if-negative">{t('whatIf.negative')}</span>}
                         {row.simulated && <span className="what-if-sim">{t('whatIf.simulated')}</span>}
                       </button>
                       {mobile && on && panel && <WhatIfPanel panel={panel} accordion />}

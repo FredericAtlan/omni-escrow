@@ -6,9 +6,11 @@ import { hasLiveRun } from './live-scenarios.js';
 import { routeHash, scenarioRoute } from './routes.js';
 import { cardCopy, scenarioById, whatIfGroups } from './scenarios.js';
 import { walletScriptFor } from './wallet-scripts.js';
+import { isNegativeProof } from './jury-path.js';
 
 /**
- * List model: groups of compact rows { id, title, outcome, simulated }. A row has no action of its own; `simulated`
+ * List model: groups of compact rows { id, title, outcome, simulated, negative }. `negative`: a negative proof
+ * (logic/jury-path.js isNegativeProof), badged as such. A row has no action of its own; `simulated`
  * is true only for a scenario without testnet association (the 'Simulated' badge).
  */
 export function whatIfModel(scenarios, liveScenarios, groups = whatIfGroups) {
@@ -20,7 +22,7 @@ export function whatIfModel(scenarios, liveScenarios, groups = whatIfGroups) {
       note: t(`whatIf.group.${g.key}.note`),
       rows: Object.freeze(g.ids.map((id) => byId.get(id)).filter(Boolean).map((s) => {
         const copy = cardCopy(s);
-        return Object.freeze({ id: s.id, title: copy.name, outcome: copy.outcome, simulated: !hasLiveRun(s.id, liveScenarios) });
+        return Object.freeze({ id: s.id, title: copy.name, outcome: copy.outcome, simulated: !hasLiveRun(s.id, liveScenarios), negative: isNegativeProof(s) });
       })),
     }))),
   });

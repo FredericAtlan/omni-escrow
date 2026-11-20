@@ -1,5 +1,6 @@
 import { memo, useMemo } from 'react';
 import Icon from './Icon.jsx';
+import JuryPath from './JuryPath.jsx';
 import { t } from '../copy/en.js';
 import { HERO_CARD_LINK_CLASS, HERO_STEPS, heroCards, heroTitleParts } from '../logic/hero-routes.js';
 import '../launchpad.css';
@@ -41,10 +42,12 @@ function HomeHero({ liveScenarios }) {
           ))}
         </ol>
         </div>
+        {/* The path without a wallet first; the visitor's wallet and the negative proofs come as a bonus. */}
+        <JuryPath liveScenarios={liveScenarios} />
         <div className="home-hero-row">
-        <div className="home-hero-cards" role="list" aria-label={t('home.hero.cards.aria')}>
+        <div className="home-hero-cards" role="group" aria-label={t('home.hero.cards.aria')}>
           {cards.map((card) => (
-            <article key={card.id} className={`home-hero-card is-${card.id.toLowerCase()}`} role="listitem" data-scenario={card.id}>
+            <article key={card.id} className={`home-hero-card is-${card.id.toLowerCase()}`} data-scenario={card.id}>
               <p className={`home-hero-card-pay is-${card.id === 'P1' ? 'task' : 'stream'}`}>{card.pay}</p>
               <h2 className="home-hero-card-title">
                 {card.title}

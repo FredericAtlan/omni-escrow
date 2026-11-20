@@ -66,7 +66,10 @@ test('styles.css carries the DEMO_LAYOUT values at 1280 px; the graph fills the 
     assert.ok(!px || Number(px[1]) >= 11, `${sel}: font ${px?.[1]} px`);
   }
   const label = /^\.edge-label \{([^}]*)\}/m.exec(css)?.[1] ?? '';
-  assert.ok(Number(/font-size:\s*(\d+)px/.exec(label)?.[1]) >= 11, 'edge labels ≥ 11 px');
+  // A literal size or a type token of the desktop :root scale (M23: tokens, 12 px floor).
+  const token = /font-size:\s*var\(--oe-(fs-\w+)\)/.exec(label)?.[1];
+  const labelPx = token ? Number(new RegExp(`--oe-${token}:\\s*(\\d+)px`).exec(css)?.[1]) : Number(/font-size:\s*(\d+)px/.exec(label)?.[1]);
+  assert.ok(labelPx >= 11, 'edge labels ≥ 11 px');
   const nodeJsx = read(...WEB_SRC, 'components', 'EscrowNode.jsx');
   assert.match(nodeJsx, /from '\.\.\/logic\/graph-fit\.js'/);
   assert.match(nodeJsx, /width: NODE_WIDTH, height: NODE_HEIGHT, fontSize: NODE_FONT_PX/);

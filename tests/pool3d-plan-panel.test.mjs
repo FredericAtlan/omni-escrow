@@ -97,7 +97,7 @@ test('highlight:describeSelection says what, who and how it is paid, in English;
     assert.deepEqual(b.map((x) => x.id), ['replay', 'cockpit']);
     assert.equal(b[0].label, real ? 'Replay the real run in 3D' : 'Start the 3D simulation');
     // Lot 2 (18/11): the trio Story · Proof · Try, as on the cockpit's project screens.
-    assert.equal(b[1].label, real ? '🔍 Audit · real run in the cockpit' : 'Open in the cockpit');
+    assert.equal(b[1].label, real ? '🔍 Open the real run in the cockpit' : 'Open in the cockpit');
     assert.match(b[1].href, real ? /index\.html#\/scenario\/P4\/real-run$/ : /index\.html#\/scenario\/P4\/simulate$/);
     const p1 = ctaButtons('P1', real);
     assert.deepEqual(p1.map((x) => x.id), ['replay', 'cockpit', 'wallet']);
@@ -118,7 +118,7 @@ test('highlight:describeSelection says what, who and how it is paid, in English;
   assert.equal(WALLET_HASH, routeHash(planNewRoute('P1')));
   assert.equal(ctaButtons('P1', true)[1].href, `./index.html${COCKPIT_HASH.P1}`);
   const html = renderPlanPanel('P1');
-  for (const l of ['Replay the real run in 3D', '🔍 Audit · real run in the cockpit', '👛 Try it yourself']) assert.ok(html.includes(l), l);
+  for (const l of ['Replay the real run in 3D', '🔍 Open the real run in the cockpit', '👛 Try it yourself']) assert.ok(html.includes(l), l);
   assert.ok(!renderPlanPanel('P4').includes('Try it yourself'), 'no wallet button in the 3D of P4');
 });
 
@@ -136,18 +136,23 @@ test('read-only:during the animation the list is read-only and follows the step;
   const html = renderPlanPanel('P4', { mode });
   assert.match(html, /aria-current="step"/);
   assert.doesNotMatch(html, /data-cta=/, 'no call to action while it plays');
-  assert.match(html, /aria-disabled="true"/);
+  // Accessibility pass (20/11): read-only rows carry no button at all (they were list items marked aria-disabled).
+  assert.doesNotMatch(html, /<button[^>]*class="pp-pick"/, 'nothing to press while it plays');
+  assert.match(html, /<span class="pp-pick">/);
   const lit = litIn(html);
   assert.deepEqual([...lit].sort(), [...P4.steps[1].groups].sort(), 'the plan lights the step in progress');
 });
 
 // Lot 2 (18/11, decision 11): the 3D audit button opens the cockpit's audit window of the same run, on the step in
 // progress while the 3D plays (the cockpit's window shows the same model, logic/run-audit.js).
-test("right panel: 'Audit the real run' for each recorded run, in planning and while the 3D plays, opens the cockpit's audit", () => {
+// 20/11: label renamed (decision of 20/11): 'Check this step in the cockpit →' on the step in progress, 'Check the real
+// run in the cockpit →' in planning, where no step is in progress; same destination as before.
+test("right panel: 'Check … in the cockpit →' for each recorded run, in planning and while the 3D plays, opens the cockpit's audit", () => {
   for (const id of ['P1', 'P4']) {
     for (const mode of [{ open: true, readOnly: false, activeIndex: null }, { open: true, readOnly: true, activeIndex: 2 }]) {
       const html = renderPlanPanel(id, { mode });
-      const m = new RegExp(`<a class="audit-open pp-cta-link" href="\\./index\\.html(#[^"]+)">🔍 Audit the real run</a>`).exec(html);
+      const label = mode.activeIndex === null ? 'Check the real run in the cockpit →' : 'Check this step in the cockpit →';
+      const m = new RegExp(`<a class="audit-open pp-cta-link" href="\\./index\\.html(#[^"]+)">${label}</a>`).exec(html);
       assert.ok(m, `${id} readOnly=${mode.readOnly}`);
       const route = parseRoute(m[1].replace(/&amp;/g, '&'));
       assert.equal(route.id, id);

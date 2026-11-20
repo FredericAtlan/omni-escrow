@@ -57,7 +57,7 @@ function snapshotStep(e, n, rec, id) {
   return Object.freeze({
     n, title: `Escrow #${e.escrowId}`, trade: 'Trade', mode: 'task', amount: amountOf(e.amount), outcome: status,
     to: status === 'refunded' ? 'homeowner' : 'trade',
-    result: status === 'paid' ? `Paid to the trade by the ${releasedBy.toLowerCase()}.`
+    result: status === 'paid' ? `Paid to the trade by the ${e.releasePath === 'FALLBACK' ? 'fallback claim' : 'Reactive callback'}.`
       : status === 'refunded' ? (manual ? 'Refunded to the homeowner, who asked for it after the deadline.'
         // Extended escrow: the old deadline passed without a refund; the refund came only after the new one (S4).
         : extendedThenRefunded ? 'No refund at the old deadline: the extension counted. No proof came by the new deadline, so the Reactive cron refunded the homeowner afterwards.'

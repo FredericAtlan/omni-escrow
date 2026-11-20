@@ -5,7 +5,9 @@
 // 3) Private terms from an untracked local denylist (config/lexical-denylist.local.json or OPSEC_PRIVATE_TERMS_FILE),
 //    applied to the whole tree; they are never written in clear in the output ("private term #i").
 //
-// CLI: node scripts/opsec/lexical-audit.mjs [--repo <dir>] [--config config/lexical-audit.json]
+// CLI: node scripts/opsec/lexical-audit.mjs [--repo <dir>] [--config config/lexical-audit.json] [--source <repo>] [--require-private]
+// On an export tree, --source resolves the private denylist from the source repository; a missing list is reported
+// (warning, or exit 2 with --require-private or when the variable points to a missing file), never skipped silently.
 // Exit codes: 0 = no blocking term; 1 = at least one BLOCKING term; 2 = configuration error.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -52,12 +54,37 @@ export function loadConfig(path) {
   return raw;
 }
 
-/** Private terms: file from OPSEC_PRIVATE_TERMS_FILE, otherwise the config's local file (missing = empty list). */
-export function loadPrivateTerms({ rootDir, config, env = process.env }) {
+/**
+ * Private terms: file from OPSEC_PRIVATE_TERMS_FILE, otherwise the config's local file in rootDir, otherwise (audit of
+ * an export tree, which never carries the untracked list) the same file in sourceDir, the source repository.
+ * Audit M12: a list that is expected but cannot be found is never skipped silently:
+ *  - the variable is set but its file is missing, or requirePrivate is set and no list is found: LexicalConfigError;
+ *  - an export tree (not a git repository) audited without any list: no error (compatible), but `warning` is returned.
+ */
+export function loadPrivateTerms({ rootDir, config, env = process.env, sourceDir, requirePrivate = false }) {
   const spec = config?.privateTerms ?? {};
   const fromEnv = spec.env ? env[spec.env] : undefined;
-  const path = fromEnv ? resolve(fromEnv) : spec.file ? join(rootDir, spec.file) : null;
-  if (!path || !existsSync(path)) return { terms: [], source: fromEnv ? 'variable (file not found)' : 'no local list' };
+  if (fromEnv && !existsSync(resolve(fromEnv))) {
+    throw new LexicalConfigError(`private denylist: ${spec.env} is set but its file does not exist`);
+  }
+  let path = fromEnv ? resolve(fromEnv) : spec.file ? join(rootDir, spec.file) : null;
+  let fromSource = false;
+  if ((!path || !existsSync(path)) && sourceDir && spec.file) {
+    const alt = join(resolve(sourceDir), spec.file);
+    if (existsSync(alt)) {
+      path = alt;
+      fromSource = true;
+    }
+  }
+  if (!path || !existsSync(path)) {
+    if (requirePrivate) throw new LexicalConfigError('private denylist required but not found (variable, tree, or --source repository)');
+    const exportTree = !isRepoRoot(rootDir);
+    return {
+      terms: [],
+      source: 'no local list',
+      warning: exportTree ? 'WARNING: export tree audited WITHOUT the private denylist (not found; pass --source <repository> or set the variable)' : undefined,
+    };
+  }
   let raw;
   try {
     raw = JSON.parse(readFileSync(path, 'utf8'));
@@ -66,7 +93,7 @@ export function loadPrivateTerms({ rootDir, config, env = process.env }) {
   }
   const terms = Array.isArray(raw) ? raw : raw?.terms;
   if (!Array.isArray(terms)) throw new LexicalConfigError('private denylist: { "terms": [...] } expected');
-  return { terms: terms.map(String).filter((t) => t.trim().length > 0), source: fromEnv ? `variable ${spec.env}` : spec.file, path };
+  return { terms: terms.map(String).filter((t) => t.trim().length > 0), source: fromEnv ? `variable ${spec.env}` : fromSource ? `${spec.file} (source repository)` : spec.file, path };
 }
 
 function walk(dir, base = dir) {
@@ -96,12 +123,12 @@ function scanFile(text, file, terms, push) {
  * Lexical audit of a folder. config: object from config/lexical-audit.json; privateTerms: array (otherwise loaded).
  * Returns { findings: [{ term, file, line, scope, severity, rule, private }], verdict: 'CLEAN' | 'BLOCKED', ... }.
  */
-export function auditLexicon({ rootDir, config, privateTerms, env = process.env } = {}) {
+export function auditLexicon({ rootDir, config, privateTerms, env = process.env, sourceDir, requirePrivate = false } = {}) {
   const root = resolve(rootDir ?? process.cwd());
   const cfg = config ?? loadConfig(existsSync(join(root, CONFIG_PATH)) ? join(root, CONFIG_PATH) : join(ROOT, CONFIG_PATH));
   const rules = checkRules(cfg.rules, 'rules');
   const warnings = checkRules(cfg.pathWarnings, 'pathWarnings');
-  const priv = privateTerms !== undefined ? { terms: privateTerms.map(String).filter((t) => t.trim()), source: 'parameter' } : loadPrivateTerms({ rootDir: root, config: cfg, env });
+  const priv = privateTerms !== undefined ? { terms: privateTerms.map(String).filter((t) => t.trim()), source: 'parameter' } : loadPrivateTerms({ rootDir: root, config: cfg, env, sourceDir, requirePrivate });
   const privateSeverity = cfg.privateTerms?.severity === 'WARNING' ? 'WARNING' : 'BLOCKING';
   const privateFile = cfg.privateTerms?.file;
   const findings = [];
@@ -135,6 +162,7 @@ export function auditLexicon({ rootDir, config, privateTerms, env = process.env 
     scannedFiles: files.length,
     privateTermsSource: priv.source,
     privateTermsCount: priv.terms.length,
+    warnings: priv.warning ? [priv.warning] : [],
     findings,
     verdict: blocking.length > 0 ? 'BLOCKED' : 'CLEAN',
   };
@@ -155,6 +183,7 @@ export function finalViolations(result) {
 
 export function renderMarkdown(result) {
   const lines = ['# Lexical audit', '', `- Verdict: **${result.verdict}**`, `- Audited files: ${result.scannedFiles}`, `- Private denylist: ${result.privateTermsSource} (${result.privateTermsCount} term(s))`, ''];
+  for (const w of result.warnings ?? []) lines.push(`- ${w}`);
   if (result.findings.length === 0) lines.push('No finding.');
   for (const f of result.findings) lines.push(`- ${describeFinding(f)}`);
   lines.push('', 'The audit reports only: no file is modified.', '');
@@ -166,19 +195,23 @@ export function main(argv) {
     let repo = process.cwd();
     let configPath;
     let final = false;
+    let sourceDir;
+    let requirePrivate = false;
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
       const v = argv[i + 1];
       if (a === '--final') final = true;
-      else if (a === '--repo' || a === '--tree' || a === '--config') {
+      else if (a === '--require-private') requirePrivate = true;
+      else if (a === '--repo' || a === '--tree' || a === '--config' || a === '--source') {
         if (!v || v.startsWith('--')) throw new Error(`${a} requires a value`);
         if (a === '--config') configPath = resolve(v);
+        else if (a === '--source') sourceDir = resolve(v);
         else repo = resolve(v);
         i++;
       } else throw new Error(`unknown argument: ${a}`);
     }
     const config = configPath ? loadConfig(configPath) : undefined;
-    const result = auditLexicon({ rootDir: repo, config });
+    const result = auditLexicon({ rootDir: repo, config, sourceDir, requirePrivate });
     process.stdout.write(renderMarkdown(result));
     // Final lot: machine-readable list of violations { file, line, term } (private terms masked).
     if (final) {

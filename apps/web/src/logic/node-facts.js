@@ -10,7 +10,8 @@ import { t } from '../copy/en.js';
 const NODE_TX_EVENTS = Object.freeze({
   dao: Object.freeze(['FundsLocked', 'FundsRefunded']),
   verifier: Object.freeze(['MilestoneVerified']),
-  reactive: Object.freeze(['EscrowVerified']),
+  // EscrowVerified is a call to DAOEscrow (recordVerification), never a Reactive transaction: shown on DAOEscrow only.
+  reactive: Object.freeze([]),
   escrow: Object.freeze(['FundsLocked', 'EscrowVerified', 'FundsReleased', 'FallbackClaimed', 'FundsRefunded']),
   beneficiary: Object.freeze(['FundsReleased', 'FallbackClaimed']),
 });
@@ -167,7 +168,7 @@ export function edgeValue(edgeId, facts) {
     case 'verifier-reactive':
       return has('MilestoneVerified') ? `proof ✓\n${facts.proofHash ? shortHex(facts.proofHash) : 'verified'}` : null;
     case 'reactive-escrow':
-      return has('EscrowVerified') || has('FundsReleased') ? 'callback\nreleaseFunds()' : null;
+      return has('FundsReleased') ? 'callback\nreleaseFunds()' : null;
     case 'escrow-beneficiary':
       return has('FundsReleased') || has('FallbackClaimed') ? `release\n${amount}` : null;
     case 'escrow-dao':

@@ -138,7 +138,8 @@ test('M16: the form keeps the batch reference, its transaction links and a "Chec
   assert.match(src, /pendingBatch && \(/);
   assert.match(src, /t\('builder\.batch\.id', \{ id: String\(pendingBatch\.batchId\) \}\)/);
   assert.match(src, /txUrl\('sepolia', h\)/);
-  assert.match(src, /onClick=\{onResume\}>\{t\('builder\.batch\.resume'\)\}/);
+  // A batch keeps its label; a sequence one call at a time says 'Check again' (audit, M16, plan-sequential-timeout).
+  assert.match(src, /onClick=\{onResume\}>\{t\(pendingBatch\.batchId === null \? 'builder\.sequence\.resume' : 'builder\.batch\.resume'\)\}/);
   const hook = read('apps', 'web', 'src', 'hooks', 'usePlanWallet.js');
   assert.match(hook, /e\?\.code === 'BATCH_TIMEOUT' \? \{ batchId: e\.batchId, txHashes: e\.txHashes \?\? \[\], plan \}/);
   assert.match(hook, /resumePlanLock\(\{ request, batchId: pendingBatch\.batchId, plan: pendingBatch\.plan, escrowAddress: ESCROW \}\)/);

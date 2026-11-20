@@ -3,7 +3,7 @@
 // 3D scene (replay.js) with the plan in a medallion. entry --choose--> plan --start--> scene --planView--> plan;
 // "Change scenario" brings back the entry. three.js is loaded only when the scene starts and WebGL is available
 // (dynamic import of replay.js); without WebGL, or if the scene fails to start, the page stays on the plan view.
-import { auditOf, fixedAmount, idRange, p4Run, poolBudgetRaw, poolRun } from './run-data.js';
+import { approverOfRun, auditOf, fixedAmount, idRange, p4Run, poolBudgetRaw, poolRun } from './run-data.js';
 import { entryCardHtml, initialRoute, nextScreen, startEnabled } from './opening.js';
 import { clampSplit, PLAN_SPLIT, planOpenTime, renderAudit, renderPlanView, splitColumns, splitForKey, splitFromPointer } from './plan-view.js';
 import { renderPlanSvg } from './blueprint.js';
@@ -43,16 +43,18 @@ const showProof = (s) => {
 };
 const chips = RUN.map((s) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = `#${s.id} ${titleOf(s)}`; b.onclick = () => showProof(s); document.getElementById('chips').append(b); return b; });
 // ---------- contracts of P4 (recorded run): one per escrow or stream, its proofs on click ----------
+// Who signs P4's task approvals, read from the recorded run (run-data.js approverOfRun).
+const P4_APPROVER = approverOfRun('P4');
 const P4_TX = Object.freeze({
-  purchase: 'Purchase', lock: 'Lock', approval: 'Your approval', release: 'Reactive release', opened: 'Stream opened',
+  purchase: 'Purchase', lock: 'Lock', approval: P4_APPROVER.apart ? 'Approval by Who approves' : 'Your approval', release: 'Reactive release', opened: 'Stream opened',
   'checked-in': 'Check-in', accepted: 'Accepted by you', paused: 'Reactive pause', stopped: 'Stopped by you', settled: 'Reactive settlement',
 });
 const sharedStep = (c) => p4Run.contracts.filter((x) => x.step === c.step).length > 1;
 const contractName = (c) => `${c.mode === 'task' ? c.ref : `Stream ${c.ref.replace(/^stream /, '')}`} ${c.stage}${sharedStep(c) ? ` · ${c.trade.toLowerCase()}` : ''}`;
 const showContract = (c) => {
   panel.style.display = 'block';
-  const links = c.txs.map((x) => (x.url ? `${esc(P4_TX[x.kind] ?? x.kind)}: <a href="${esc(x.url)}" target="_blank" rel="noreferrer">${esc(x.tx.slice(0, 10))}…</a> (Etherscan)` : '')).filter(Boolean).join('<br>');
-  const how = c.mode === 'task' ? 'paid per task, on your approval' : 'paid continuously, as a stream';
+  const links = c.txs.map((x) => (x.url ? `${esc(P4_TX[x.kind] ?? x.kind)}: <a href="${esc(x.url)}" target="_blank" rel="noreferrer">${esc(x.tx.slice(0, 10))}…</a> (${/reactscan/.test(x.url) ? 'Reactscan' : 'Etherscan'})` : '')).filter(Boolean).join('<br>');
+  const how = c.mode === 'task' ? `paid per task, on ${P4_APPROVER.apart ? 'approval by Who approves' : 'your approval'}` : 'paid continuously, as a stream';
   panel.innerHTML = `<b>${esc(contractName(c))}</b><br>${esc(c.trade)} · ${how}<p>${links}</p><button type="button" id="close">Close</button>`;
   panel.querySelector('#close').onclick = () => { panel.style.display = 'none'; };
 };
@@ -83,6 +85,8 @@ function hasWebGL() {
   }
 }
 let webgl = hasWebGL();
+// The browser has WebGL but the 3D did not load (a chunk of three.js lost, memory): the plan view says so and offers to retry.
+let loadFailed = false;
 // Under prefers-reduced-motion: reduce the flat plan view replaces the 3D (journey.js 'flat-fallback').
 const reducedMotion = Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 const flat = () => !webgl || reducedMotion;
@@ -153,7 +157,7 @@ let resumeId = null;
 function renderPlan() {
   const t = scenarioId === 'P4' && scene3d ? scene3d.p4Time() : planOpenTime(scenarioId);
   const resume = resumeId === scenarioId && scene3d;
-  planView.innerHTML = renderPlanView(scenarioId, { t, webgl: startEnabled({ webgl }), resume: Boolean(resume) });
+  planView.innerHTML = renderPlanView(scenarioId, { t, webgl: startEnabled({ webgl }), resume: Boolean(resume), reducedMotion, loadFailed });
   // The step the 3D scene was on: its row highlighted, its parts lit on the plan.
   const at = resume ? scene3d.currentStep() : null;
   const row = at ? planView.querySelector(`tr.step-row[data-step="${CSS.escape(at)}"]`) : null;
@@ -170,6 +174,9 @@ function renderPlan() {
     row.addEventListener('mouseleave', () => light(planView.querySelector('tr.is-current')?.dataset.groups.split(' ').filter(Boolean) ?? []));
   }
   for (const b of planView.querySelectorAll('button[data-action]')) b.onclick = () => go(b.dataset.action);
+  // Retry: the page address keeps the scenario and the screen (syncAddress), so a reload loads the 3D again from there.
+  const retry = planView.querySelector('button[data-retry-3d]');
+  if (retry) retry.onclick = () => location.reload();
   for (const b of planView.querySelectorAll('button[data-audit]')) b.onclick = () => openAudit(b.dataset.audit, b);
   wireSplit();
 }
@@ -245,18 +252,21 @@ function renderPanel() {
   const rows = panelRows(scenarioId, { t });
   for (const li of planPanelBody.querySelectorAll('.pp-row')) {
     const row = rows.find((r) => r.kind === li.dataset.kind && String(r.index) === li.dataset.index);
-    const pick = (keep) => {
-      selection = selectRow(panelMode(journey, activeIndex), selection, row);
-      scene3d?.highlight(highlight(selection, [...PLAN_GROUPS]).lit);
-      if (keep) renderPanel();
-      else {
-        const svg = planPanelBody.querySelector('[data-plan-svg]');
-        if (svg) svg.innerHTML = renderPlanSvg({ variant: 'full', lit: highlight(selection, [...PLAN_GROUPS]).lit });
-      }
+    // Hovering a row only previews it on the plans; the selection (click, Enter, Space) stays until another click, and
+    // leaving the row lights the selection again (a hover never replaces what was chosen).
+    const light = (sel) => {
+      const lit = highlight(sel, [...PLAN_GROUPS]).lit;
+      scene3d?.highlight(lit);
+      const svg = planPanelBody.querySelector('[data-plan-svg]');
+      if (svg) svg.innerHTML = renderPlanSvg({ variant: 'full', lit });
     };
-    li.addEventListener('click', () => pick(true));
-    li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(true); } });
-    li.addEventListener('mouseenter', () => pick(false));
+    li.querySelector('button.pp-pick')?.addEventListener('click', () => {
+      selection = selectRow(panelMode(journey, activeIndex), selection, row);
+      light(selection);
+      renderPanel();
+    });
+    li.addEventListener('mouseenter', () => light(selectRow(panelMode(journey, activeIndex), null, row)));
+    li.addEventListener('mouseleave', () => light(selection));
   }
   // Replay / Start: the click is the user gesture that lets the party music start later (sound.js).
   planPanelBody.querySelector('[data-cta="replay"]')?.addEventListener('click', () => { scene3d?.gesture(); go('start'); });
@@ -344,7 +354,7 @@ async function enterPlanning() {
     scene3d.plan(scenarioId, { resume: resumeId === scenarioId });
     scene3d.highlight(highlight(selection, [...PLAN_GROUPS]).lit);
   } catch (e) {
-    console.error(e); webgl = false; loading.hidden = true; show('plan');
+    console.error(e); webgl = false; loadFailed = true; loading.hidden = true; show('plan');
   }
 }
 
@@ -359,9 +369,10 @@ async function enterScene() {
     if (!scene3d) scene3d = await sceneOnce();
     scene3d.enter(scenarioId, { resume: resumeId === scenarioId });
     resumeId = null;
+    syncPause();
   } catch (e) {
     // The scene failed: back to the plan view, with the 3D button disabled.
-    console.error(e); webgl = false; loading.hidden = true; show('plan');
+    console.error(e); webgl = false; loadFailed = true; loading.hidden = true; show('plan');
   }
 }
 
@@ -378,6 +389,7 @@ function go(action) {
   if (to === 'entry') resumeId = null;
   show(to);
   syncAddress();
+  syncPause();
   if (to === 'scene') enterScene();
 }
 
@@ -394,15 +406,25 @@ const choose = (id) => {
 for (const b of card.querySelectorAll('button.choice')) b.onclick = () => choose(b.dataset.id);
 document.getElementById('change').onclick = () => go('changeScenario');
 document.getElementById('plan-view').onclick = () => go('planView');
-// Pause / resume of the animation (journey.js pause ⇄ resume).
+// Pause / resume of the animation (journey.js pause ⇄ resume). One setter for the label, aria-pressed and the journey,
+// read from the scene itself: the P4 Play button of the HUD, leaving for the planning and coming back all change the
+// state of the scene, and the Pause button follows instead of keeping its old label.
 const pauseBtn = document.getElementById('pause');
+function syncPause() {
+  // A function declaration: go() may call it before this line has run (an address that opens the animation).
+  const btn = document.getElementById('pause');
+  if (!btn) return;
+  const paused = journey.screen === 'animation' && Boolean(scene3d?.isHeld());
+  if (journey.screen === 'animation' && paused !== journey.paused) act(paused ? 'pause' : 'resume');
+  btn.textContent = paused ? '▶ Resume' : '❚❚ Pause';
+  btn.setAttribute('aria-pressed', String(paused));
+}
 pauseBtn.onclick = () => {
   if (journey.screen !== 'animation' || !scene3d) return;
-  const paused = scene3d.togglePause();
-  act(paused ? 'pause' : 'resume');
-  pauseBtn.textContent = paused ? '▶ Resume' : '❚❚ Pause';
-  pauseBtn.setAttribute('aria-pressed', String(paused));
+  scene3d.togglePause();
+  syncPause();
 };
+document.getElementById('play')?.addEventListener('click', () => queueMicrotask(syncPause));
 // 'Audit the real run' (right panel, plan view): the cockpit's audit opens in its own tab, named so that the audit
 // offers 'Back to the 3D' (it closes that tab). The 3D pauses first and stays where it was, step and camera included.
 document.addEventListener('click', (e) => {
@@ -431,15 +453,13 @@ for (const box of document.querySelectorAll('.foldable')) {
   btn.onclick = () => set(!box.classList.contains('folded'), true);
 }
 
-// ---------- the list on the left (stages, or streams and contracts) folds in one go (remembered in this browser) ----------
+// ---------- the list on the left (stages, or streams and contracts) folds in one go (for this visit) ----------
 {
   const btn = document.getElementById('chips-fold');
-  const key = 'oe.pool3d.fold.chips';
   const set = (folded, save) => {
     document.body.classList.toggle('chips-folded', folded);
     btn.setAttribute('aria-expanded', String(!folded));
     btn.querySelector('.fold-mark').textContent = folded ? '▸' : '▾';
-    if (save) { try { localStorage.setItem(key, folded ? '1' : '0'); } catch { /* storage blocked */ } }
   };
   // A click of the viewer wins over the default of contracts-panel.js (folded while the 3D plays, open in the
   // planning) for the rest of the visit; a new visit starts from the default again.

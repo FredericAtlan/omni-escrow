@@ -37,7 +37,7 @@ contract StreamRetentionTest is StreamTestBase {
     function testFuzz_C1_WithdrawableFormula(uint256 cap, uint16 r, uint256 rate, uint32 secs) public {
         cap = bound(cap, stream.MIN_CAP(), 1_000_000e6);
         r = uint16(bound(r, 0, StreamTypes.MAX_RETENTION_BPS));
-        rate = bound(rate, 0, 1e9);
+        rate = bound(rate, 1, 1e9); // ZeroRate: open refuses rate 0 when deposit < cap
         uint256 id = _open(0, rate, cap, r, WARRANTY, 0);
         _warp(bound(secs, 0, 30 days));
         uint256 e = stream.earnedNow(id);
@@ -105,7 +105,7 @@ contract StreamRetentionTest is StreamTestBase {
 
     function test_C2_Open_CapBound() public {
         uint256 minCap = stream.MIN_CAP();
-        assertEq(minCap, 1_000);
+        assertEq(minCap, 10_000);
         vm.prank(payer);
         vm.expectRevert(abi.encodeWithSelector(IStreamEscrow.CapTooSmall.selector, minCap - 1, minCap));
         stream.open(artisan, 0, RATE, minCap - 1, RET_BPS, WARRANTY, 0);

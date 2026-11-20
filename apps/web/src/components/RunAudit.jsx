@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { t } from '../copy/en.js';
 import { runAudit, whoGroupsOf } from '../logic/run-audit.js';
+import { balanceView, runBalance } from '../logic/run-balance.js';
+import { testAmount } from '../logic/token-amount.js';
 import { auditFocus, isReactiveLink } from '../logic/step-cursor.js';
 import { scenarioAudit } from '../logic/scenario-audit.js';
 import { FROM_3D_TAB } from '../pool3d/cockpit-links.js';
@@ -13,7 +15,7 @@ import LIVE_SCENARIOS from '../../../../config/live-scenarios.json' with { type:
 
 /** Audit of a run: the pool project's recorded runs (P1, P4), or a 'What if…?' scenario's run (S1–S5, E1–E6). */
 export function auditFor(scenarioId) {
-  if (scenarioId === 'P1' || scenarioId === 'P4') return runAudit(TESTNET_DEPLOYMENT, scenarioId);
+  if (scenarioId === 'P1' || scenarioId === 'P4') return runAudit(TESTNET_DEPLOYMENT, scenarioId, RECORDED_SNAPSHOT);
   return scenarioAudit({
     deployments: { main: TESTNET_DEPLOYMENT, e1: OUTAGE_DEPLOYMENT, e4: DRY_DEPLOYMENT },
     snapshot: RECORDED_SNAPSHOT, mapping: LIVE_SCENARIOS, scenarioId,
@@ -21,6 +23,19 @@ export function auditFor(scenarioId) {
 }
 
 const short = (h) => `${String(h).slice(0, 10)}…`;
+
+/** An address of the who's who as a link to its explorer (full address in the title). */
+const addr = (w) => (
+  <a className="proof-link" href={w.url} target="_blank" rel="noreferrer noopener" title={w.address}><code>{short(w.address)}</code></a>
+);
+
+/** A copy text with React nodes in its {placeholders}. */
+function fill(text, nodes) {
+  return text.split(/(\{\w+\})/).map((part, i) => {
+    const m = /^\{(\w+)\}$/.exec(part);
+    return m && nodes[m[1]] !== undefined ? <span key={i}>{nodes[m[1]]}</span> : part;
+  });
+}
 
 /** Saves the JSON of an audit (audit.file: { name, data }) as a file of the visitor's. */
 export function downloadAuditFile(file) {
@@ -44,6 +59,9 @@ export function downloadAuditFile(file) {
  */
 export default function RunAudit({ scenarioId, audit: given = null, title = null, autoOpen = false, focusStep = null, label = null, className = 'run-audit-open' }) {
   const audit = useMemo(() => given ?? auditFor(scenarioId), [given, scenarioId]);
+  // Where every cent went (P1, P4 recorded runs only): record, cross-checked against the indexed events of the snapshot.
+  const balance = useMemo(() => (given || (scenarioId !== 'P1' && scenarioId !== 'P4') ? null
+    : balanceView(runBalance(TESTNET_DEPLOYMENT, scenarioId, RECORDED_SNAPSHOT), { amount: testAmount, t })), [given, scenarioId]);
   const focus = useMemo(() => (scenarioId === 'P1' || scenarioId === 'P4' ? auditFocus(audit, scenarioId, focusStep) : []), [audit, scenarioId, focusStep]);
   const [open, setOpen] = useState(Boolean(autoOpen));
   const [copied, setCopied] = useState(null);
@@ -132,6 +150,24 @@ export default function RunAudit({ scenarioId, audit: given = null, title = null
                 {g.note && <p className="cell-note run-audit-who-note">{g.note}</p>}
               </div>
             ))}
+            {audit.origin?.proxy && audit.origin.reactive && (
+              <section className="run-audit-origin" aria-labelledby="run-audit-origin-title">
+                <h3 id="run-audit-origin-title">{t('audit.origin')}</h3>
+                <p className="run-audit-result">
+                  {fill(t('audit.originProxy'), { proxy: addr(audit.origin.proxy), reactive: addr(audit.origin.reactive) })}
+                </p>
+                <p className="run-audit-result">{t('audit.originManual')}</p>
+                {audit.origin.approver?.item && (
+                  <p className="run-audit-result">{fill(t('audit.originApprover'), { approver: addr(audit.origin.approver.item) })}</p>
+                )}
+                <p className={`run-audit-balance-verdict ${audit.origin.byReactive === audit.origin.tasks ? 'is-ok' : ''}`}>
+                  <Icon name="check" size={14} /> {t('audit.originCount', audit.origin)}
+                  {audit.origin.byWallet > 0 && ` ${t('audit.originWallet', { n: audit.origin.byWallet })}`}
+                  {audit.origin.unknown > 0 && ` ${t('audit.originUnknown', { n: audit.origin.unknown })}`}
+                </p>
+                <p className="run-audit-result">{t('audit.originCheck')}</p>
+              </section>
+            )}
             <h3>{t('audit.steps')}</h3>
             <ol className="run-audit-steps">
               {audit.steps.map((s, i) => (
@@ -156,6 +192,32 @@ export default function RunAudit({ scenarioId, audit: given = null, title = null
                   {audit.purchases.map((p) => <li key={p.label}>{p.label} · {p.amount} {p.link && tx(p.link)}</li>)}
                 </ul>
               </>
+            )}
+            {balance && (
+              <section className="run-audit-balance" aria-labelledby="run-audit-balance-title">
+                <h3 id="run-audit-balance-title">{t('audit.balance')}</h3>
+                <table className="run-audit-balance-table">
+                  <tbody>
+                    {balance.rows.map((r) => (
+                      <tr key={r.key} className={`is-${r.key}`}><th scope="row">{r.label}</th><td>{r.value}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className={`run-audit-balance-verdict ${balance.ok ? 'is-ok' : 'is-ko'}`} role={balance.ok ? undefined : 'alert'}>
+                  <Icon name={balance.ok ? 'check' : 'cross'} size={14} /> {balance.verdict}
+                </p>
+                {balance.mismatches.length > 0 && (
+                  <ul className="run-audit-balance-mismatches">{balance.mismatches.map((m) => <li key={m}>{m}</li>)}</ul>
+                )}
+                {balance.notes.map((n) => <p key={n} className="run-audit-result">{n}</p>)}
+                <p className="run-audit-result">{balance.recount}</p>
+                <p className="run-audit-balance-command">
+                  <code>{balance.command}</code>
+                  <button type="button" className="ghost run-audit-copy" onClick={() => copy(balance.command)}>
+                    {copied === balance.command ? t('audit.copied') : t('audit.copy')}
+                  </button>
+                </p>
+              </section>
             )}
             <h3>{t('audit.checks')}</h3>
             <ol className="run-audit-checks">

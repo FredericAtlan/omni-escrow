@@ -17,7 +17,7 @@ contract StreamEscrowFuzzTest is StreamTestBase {
     }
 
     /// @dev Smallest cap accepted by open (StreamEscrow.MIN_CAP, anti-spam M7).
-    uint256 internal constant MIN_CAP_ = 1_000;
+    uint256 internal constant MIN_CAP_ = 10_000;
 
     function _params(uint256 deposit, uint256 rate, uint256 cap, uint16 bps) internal pure returns (P memory p) {
         // Up to 1,000,000 test USDC per stream (payer funds: FUNDS = 10,000,000).
@@ -26,7 +26,7 @@ contract StreamEscrowFuzzTest is StreamTestBase {
         p.ret = StreamTypes.retentionOf(p.cap, p.bps);
         p.limit = p.cap - p.ret;
         p.deposit = bound(deposit, 0, p.cap);
-        p.rate = bound(rate, 0, 1e9);
+        p.rate = bound(rate, 1, 1e9); // ZeroRate: open refuses rate 0 when deposit < cap
     }
 
     /// @dev Earned after `secs` active seconds: min(deposit + rate * secs, cap) (M1: the whole cap can be earned).
@@ -48,7 +48,7 @@ contract StreamEscrowFuzzTest is StreamTestBase {
         p.ret = StreamTypes.retentionOf(p.cap, p.bps);
         p.limit = p.cap - p.ret;
         p.deposit = bound(deposit, 0, p.cap - 1);
-        p.rate = bound(rate, 0, 1e9);
+        p.rate = bound(rate, 1, 1e9); // ZeroRate: open refuses rate 0 when deposit < cap
     }
 
     /// @dev Last active second strictly before the cap is reached (bounded at `maxSecs`).
@@ -113,7 +113,7 @@ contract StreamEscrowFuzzTest is StreamTestBase {
             _asPayer();
             stream.accept(id);
             _warp(WARRANTY);
-            _relaySettle(id);
+            _settleOrAlreadySettled(id, p.ret);
             assertEq(usdc.balanceOf(artisan), p.cap);
             assertEq(usdc.balanceOf(payer), FUNDS - p.cap);
         } else {
@@ -177,6 +177,18 @@ contract StreamEscrowFuzzTest is StreamTestBase {
 
     /// @notice Early acceptance at any time, then settlement: artisan ends with exactly the cap.
     /// forge-config: default.fuzz.runs = 1000
+    /// @dev L8: a zero retention is settled by accept() itself (nothing held, no settleRetention callback needed).
+    function _settleOrAlreadySettled(uint256 id, uint256 ret) internal {
+        if (ret != 0) {
+            _relaySettle(id);
+        } else {
+            assertEq(stream.streamOf(id).state, uint8(StreamState.Settled), "zero retention settled at acceptance");
+            vm.prank(address(proxy));
+            vm.expectRevert(abi.encodeWithSelector(IStreamEscrow.InvalidStreamState.selector, id, uint8(StreamState.Settled)));
+            stream.settleRetention(reactiveContract, id);
+        }
+    }
+
     function testFuzz_AcceptThenSettle_Exact(
         uint256 deposit,
         uint256 rate,
@@ -200,7 +212,7 @@ contract StreamEscrowFuzzTest is StreamTestBase {
         assertEq(usdc.balanceOf(address(stream)), p.ret);
         assertEq(stream.warrantyEndsAt(id), _now() + wr);
         _warp(wr);
-        _relaySettle(id);
+        _settleOrAlreadySettled(id, p.ret);
         assertEq(usdc.balanceOf(artisan), p.cap);
         assertEq(usdc.balanceOf(address(stream)), 0);
     }

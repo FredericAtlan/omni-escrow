@@ -7,6 +7,11 @@
 // without WebGL (and by node --test).
 
 import { PARTY_MUSIC, PARTY_STYLE } from './party-music.js';
+import { approverOfRun } from './run-data.js';
+
+// Who signs the approvals of each recorded run (run-data.js approverOfRun): the narration and the approval phones say it.
+const P1_APPROVER = approverOfRun('P1');
+const P4_APPROVER = approverOfRun('P4');
 
 /** Reduced-motion speed: the replay runs through without visible motion. */
 export const REDUCED_SPEED = 40;
@@ -45,10 +50,11 @@ export async function startReplay(ui) {
     setLamp, walk, face, dance, stopDance, setBeat, pose, pop, dust, drive, rippleTex, PW, PD, DEPTH, person, setDusk,
   } = world;
   const { Vector3 } = THREE;
-  const { phone, drawPhone } = createPhone(world, usdc);
-  // Lot 4b (duos.js): the trade's phone beside the homeowner's at the key moments, the same event seen from both sides.
-  const { phone: phone2, drawPhone: drawPhone2 } = createPhone(world, usdc);
   const duos = await import('./duos.js');
+  // Phones: three decimals when the third one counts (duos.js duoAmount: 34 000 → '0.034', never '0.03').
+  const { phone, drawPhone } = createPhone(world, duos.duoAmount);
+  // Lot 4b (duos.js): the trade's phone beside the homeowner's at the key moments, the same event seen from both sides.
+  const { phone: phone2, drawPhone: drawPhone2 } = createPhone(world, duos.duoAmount);
   const p4Duo = duos.p4DuoData();
   // P1: a small bubble above the trade while the work waits for its approval (lot 4b).
   const waitBubble = world.label('⏳ Waiting for approval · money locked', '#1e3a5f');
@@ -236,9 +242,10 @@ export async function startReplay(ui) {
   }
   async function approveAndPay(s, who) {
     bubble(null);
-    narr.textContent = `The homeowner approves “${s.stage}” on their phone: one tap.`;
-    await phoneMoment(site.owner, 'approve', s, 1000, 'approved');
-    narr.textContent = `Reactive sees the approval on Lasna and pays ${usdc(s.amount)} to the ${s.trade.toLowerCase()} on Sepolia.`;
+    // Who signs: read from the recorded run (Who approves, a wallet apart from the homeowner, or the homeowner).
+    narr.textContent = `${P1_APPROVER.name} signs off “${s.stage}” on their phone: one tap.`;
+    await phoneMoment(site.owner, 'approve', { ...s, role: P1_APPROVER.phone }, 1000, 'approved');
+    narr.textContent = `Reactive sees the approval on Sepolia and pays ${usdc(s.amount)} to the ${s.trade.toLowerCase()} on Sepolia.`;
     await pay(site, s.amount, who.g.position.clone().setY(1.2));
     wallets[s.trade] = (wallets[s.trade] || 0) + s.amount;
     narr.textContent = `The ${s.trade.toLowerCase()}'s wallet is credited: +${usdc(s.amount)} test USDC. The homeowner did nothing else.`;
@@ -423,7 +430,7 @@ export async function startReplay(ui) {
     }));
   }
 
-  // P4 phone moments, zoomed like P1's: a task step done → the homeowner approves, then the trade sees the payment; the
+  // P4 phone moments, zoomed like P1's: a task step done → Who approves (from the record) signs off, then the trade sees the payment; the
   // stream Reactive paused → the homeowner is alerted and stops it; a stream settled → the trade sees what flowed. The
   // simulation waits during each moment (one at a time, in order).
   const p4Phones = { prev: null, queue: [], busy: false, wallets: {}, opened: new Set(), bought: false };
@@ -467,7 +474,7 @@ export async function startReplay(ui) {
     const who = replaced ? step.replacedBy : step.artisan;
     const p = streams.person(who);
     const amount = Number(c.paid ?? c.amount);
-    if (c.mode === 'task') await phoneMoment(site.owner, 'approve', { ref: c.ref, stage: step.title, trade: who, amount }, 900, 'approved');
+    if (c.mode === 'task') await phoneMoment(site.owner, 'approve', { ref: c.ref, stage: step.title, trade: who, amount, role: P4_APPROVER.phone }, 900, 'approved');
     if (!p) return;
     p4Phones.wallets[who] = (p4Phones.wallets[who] ?? 0) + amount;
     await phoneMoment(p, 'received', { ref: c.ref, stage: step.title, who, amount, balance: p4Phones.wallets[who],
@@ -571,7 +578,7 @@ export async function startReplay(ui) {
 
   // ---------- replay of the real run ----------
   window.__progress = 'ready';
-  async function replay() {
+  async function replayRun() {
     if (busy) return; busy = true; play.disabled = true; ui.change.disabled = true; panel.style.display = 'none';
     for (const k in wallets) delete wallets[k]; phone.visible = false; phone2.visible = false; endCard(null);
     buildSite(); remaining = budget; left.textContent = usdc(budget); posts.forEach(p => setLamp(p, 0x9aa3a8)); posts.forEach(p => p.lamp.material.emissiveIntensity = 0);
@@ -601,11 +608,16 @@ export async function startReplay(ui) {
       await wait(700);
     }
     chips.forEach(c => c.classList.remove('active')); p1Index = -1;
-    narr.textContent = `Our real testnet run: five trades paid on approval, the missed heating refunded by the cron and handed to a new installer. Six escrows, ${allRange}.`;
+    narr.textContent = `Our real testnet run: five steps paid on approval, the missed heating refunded by the cron and handed to a new installer. Six escrows, ${allRange}.`;
     await shot(V(12, 10, 14), V(-1, 0, -2), 1600);
     blueprint.setLit([], RUN.flatMap((s) => groupsForStep('P1', s.replaces ? 'Heating · new installer' : s.stage)));
     bubble(null); endCard('P1');
     window.__progress = 'done'; busy = false; play.disabled = false; ui.change.disabled = false;
+  }
+  // An exception during the replay never leaves Play and 'Change scenario' disabled.
+  async function replay() {
+    if (busy) return;
+    try { await replayRun(); } finally { busy = false; play.disabled = false; ui.change.disabled = false; }
   }
   play.onclick = () => {
     if (scenarioId !== 'P4') { replay(); return; }

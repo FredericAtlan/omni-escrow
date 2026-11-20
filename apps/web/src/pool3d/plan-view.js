@@ -19,6 +19,8 @@ export const PLAN_VIEW_LABEL = 'Plan view';
 export const START_3D = 'Start the 3D simulation';
 export const REPLAY_3D = 'Replay the real run in 3D';
 export const CHANGE_SCENARIO_LABEL = 'Change scenario';
+/** Why the 3D button is disabled under prefers-reduced-motion (the replay animates the camera and the site). */
+export const REDUCED_MOTION_NOTE = 'Your system asks for reduced motion, so the 3D replay stays off: the plan view and the audit show the whole run.';
 export const NO_PROOF = 'Simulated · no proof yet';
 export const BY_THE_TASK = 'Per task';
 
@@ -156,8 +158,16 @@ export function vaultLabel(leftMicro, budgetMicro) {
 /** Label of the main button: replay the real run in 3D (P1, P4 once recorded) or start the 3D simulation (P4). */
 /** Button of the plan view when a scene was left for it: back to the 3D where it was. */
 export const RESUME_3D = 'Back to the 3D';
+/** The 3D did not load although the browser has WebGL (network cut, memory of the device): not the same as no WebGL. */
+export const LOAD_FAILED_NOTE = 'The 3D did not load (network or memory of this device): the plan view shows the whole project.';
+export const RETRY_3D = 'Try the 3D again';
 export const ADDRESSES_TITLE = 'Addresses';
 export const AUDIT_LABEL = 'Audit the real run';
+// Links of the 3D page to the cockpit's audit (decision of 20/11): they say where they lead. On the step in progress
+// while the 3D plays; on the whole run in planning, where no step is in progress.
+export const AUDIT_STEP_LABEL = 'Check this step in the cockpit →';
+export const AUDIT_RUN_LABEL = 'Check the real run in the cockpit →';
+export const auditLinkLabel = (step) => (step === null || step === undefined ? AUDIT_RUN_LABEL : AUDIT_STEP_LABEL);
 export const ONE_WALLET_NOTE = 'Testnet run: one wallet plays the homeowner and every trade, so each payment is a transfer between the contracts and that wallet.';
 export const TEST_WALLETS_NOTE = 'Testnet run: test wallets, one for the homeowner and one for every trade and the supplier.';
 export const ROLE_WALLETS_NOTE = 'Testnet run: one test wallet per role, all controlled by us. Each payment, refund and approval can be checked on Etherscan from its own address.';
@@ -174,7 +184,10 @@ const proofsHtml = (r) => (Array.isArray(r.proofs)
  * HTML of the plan view of a scenario (plan at the left, list at the right). The rows carry data-groups (lit on hover
  * or touch by main.js), the buttons data-action ('start' or 'changeScenario').
  * @param {string} scenarioId 'P1' | 'P4'
- * @param {{ t?: number, webgl?: boolean, lit?: string[], resume?: boolean }} o
+ * @param {{ t?: number, webgl?: boolean, lit?: string[], resume?: boolean, reducedMotion?: boolean, loadFailed?: boolean }} o
+ *   loadFailed: the browser has WebGL but the 3D did not load (network, memory): said as such, with a retry button.
+ * reducedMotion: the visitor asked for reduced motion; the 3D does not start (main.js), so its button is disabled
+ * and the reason is shown.
  */
 /** Lead of the pool project: its recorded run, dated from the record; the approvals by Who approves when it has its own wallet. */
 function p1Lead() {
@@ -184,7 +197,7 @@ function p1Lead() {
   return `<p class="lead">Our real testnet run${date ? ` of ${esc(date)}` : ''}: five escrows locked at once; the heating installer never came, so the Reactive cron refunded that stage; the homeowner locked it again for a new heating installer; every other stage was paid when ${approver} approved it.</p>`;
 }
 
-export function renderPlanView(scenarioId, { t = 0, webgl = true, lit = [], resume = false } = {}) {
+export function renderPlanView(scenarioId, { t = 0, webgl = true, lit = [], resume = false, reducedMotion = false, loadFailed = false } = {}) {
   const sc = SCENARIOS_3D[scenarioId];
   if (!sc) throw new Error(`unknown scenario ${scenarioId}`);
   const rows = planRows(scenarioId, t);
@@ -216,18 +229,21 @@ export function renderPlanView(scenarioId, { t = 0, webgl = true, lit = [], resu
       + addresses.map((a) => `<tr data-address-group="${esc(a.group)}"><td>${esc(a.label)}</td>`
         + `<td><a href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.address)}"><code>${esc(shortAddress(a.address))}</code></a> (${a.chain === 'lasna' ? 'Reactscan' : 'Etherscan'})</td></tr>`).join('')
       + `</tbody></table><p class="note">${perRole ? ROLE_WALLETS_NOTE : one ? ONE_WALLET_NOTE : TEST_WALLETS_NOTE}</p>`
-      + `<p><a class="audit-open" href="${esc(auditHref(scenarioId))}">🔍 ${AUDIT_LABEL}</a></p>`;
+      + `<p><a class="audit-open" href="${esc(auditHref(scenarioId))}">${AUDIT_RUN_LABEL}</a></p>`;
   }
   const real = !p4 || Boolean(p4Run.view);
-  const disabled = webgl ? '' : ' disabled aria-describedby="no-webgl"';
+  const why = loadFailed ? 'load-failed' : !webgl ? 'no-webgl' : reducedMotion ? 'reduced-motion' : null;
+  const disabled = why ? ` disabled aria-describedby="${why}"` : '';
   return `<div class="plan-left"><div class="plan-drawing" id="plan-drawing" data-plan-svg>${renderPlanSvg({ variant: 'full', lit })}</div></div>`
     + `<div class="plan-split" data-plan-split role="separator" tabindex="0" aria-orientation="vertical" aria-label="${SPLIT_LABEL}"`
     + ` aria-valuemin="${PLAN_SPLIT.min}" aria-valuemax="${PLAN_SPLIT.max}" aria-valuenow="${PLAN_SPLIT.initial}" title="${SPLIT_LABEL} (drag, or arrow keys; double-click to reset)"></div>`
     + `<div class="plan-right" data-plan-list><h2>${esc(sc.choiceLabel)}</h2>${lead}`
     + `<div class="plan-actions"><button type="button" class="primary" data-action="start" id="plan-start"${disabled}>${esc(resume ? RESUME_3D : primaryLabel(scenarioId))}</button>`
     + `<button type="button" data-action="changeScenario">${esc(CHANGE_SCENARIO_LABEL)}</button>`
-    + (real ? `<a class="audit-open" href="${esc(auditHref(scenarioId))}">🔍 ${AUDIT_LABEL}</a>` : '') + '</div>'
-    + (webgl ? '' : '<p class="note" id="no-webgl">3D needs WebGL, which this browser does not offer: the plan view shows the whole project.</p>')
+    + (real ? `<a class="audit-open" href="${esc(auditHref(scenarioId))}">${AUDIT_RUN_LABEL}</a>` : '') + '</div>'
+    + (loadFailed ? `<p class="note" id="load-failed">${LOAD_FAILED_NOTE} <button type="button" data-retry-3d>${RETRY_3D}</button></p>`
+      : webgl ? '' : '<p class="note" id="no-webgl">3D needs WebGL, which this browser does not offer: the plan view shows the whole project.</p>')
+    + (webgl && reducedMotion ? `<p class="note" id="reduced-motion">${REDUCED_MOTION_NOTE}</p>` : '')
     + `<table class="steps"><thead><tr><th scope="col">#</th><th scope="col">Stage</th><th scope="col">Pay</th><th scope="col">Amount</th><th scope="col">State</th><th scope="col">Proofs</th></tr></thead>`
     + `<tbody id="rows">${list}</tbody></table>${extra}</div>`;
 }

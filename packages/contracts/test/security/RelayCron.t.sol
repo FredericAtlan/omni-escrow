@@ -42,6 +42,7 @@ abstract contract RelayCronBase is Test {
         relay = new EscrowReactiveRelay(block.chainid, predVerifier, block.chainid, predEscrow, GAS, CRON100, 5);
         verifier = new ProofVerifier(predEscrow);
         escrow = new DAOEscrow(address(verifier), address(usdc), address(proxy), address(relay));
+        escrow.setCallbackFee(0); // callback fee (M4) tested in CallbackFee.t.sol
         assertEq(address(escrow), predEscrow);
         assertEq(relay.cronTopic(), relay.CRON100_TOPIC0());
         usdc.mint(dao, 100 * AMOUNT);
@@ -56,7 +57,8 @@ abstract contract RelayCronBase is Test {
             uint256 t0 = uint256(l.topics[0]);
             bool tracked = t0 == relay.TERMS_SET_TOPIC0() || t0 == relay.DEADLINE_EXTENDED_TOPIC0()
                 || t0 == relay.ESCROW_VERIFIED_TOPIC0() || t0 == relay.FUNDS_RELEASED_TOPIC0()
-                || t0 == relay.FUNDS_REFUNDED_TOPIC0() || t0 == relay.CALLBACK_SKIPPED_TOPIC0();
+                || t0 == relay.FUNDS_REFUNDED_TOPIC0() || t0 == relay.CALLBACK_SKIPPED_TOPIC0()
+                || t0 == relay.GAS_TOPPED_UP_TOPIC0();
             if (!tracked) continue;
             IReactive.LogRecord memory rec;
             rec.chainId = block.chainid;
@@ -203,7 +205,7 @@ contract RelayCronTest is RelayCronBase {
         uint256 a = _lock(deadline);
         uint256 b = _lock(deadline);
         assertEq(sys.subscriptionsTo(cronTopic), 1, "one subscription for two escrows");
-        _extendAndForward(b, deadline + 1 days);
+        _extendAndForward(b, deadline + 12 hours); // within PARK_HORIZON: listed, not parked
         assertEq(sys.subscriptionsTo(cronTopic), 1, "extension: no re-subscription");
 
         vm.warp(uint256(deadline) + 1);
@@ -211,7 +213,7 @@ contract RelayCronTest is RelayCronBase {
         assertTrue(relay.cronActive(), "b still open");
         assertEq(sys.unsubscriptionsTo(cronTopic), 0);
 
-        vm.warp(uint256(deadline) + 1 days + 1);
+        vm.warp(uint256(deadline) + 12 hours + 1);
         _refundAndForward(b);
         assertFalse(relay.cronActive());
         assertEq(sys.unsubscriptionsTo(cronTopic), 1);

@@ -14,7 +14,7 @@ import {
 import { createReplay, replayReducer } from '../logic/replay.js';
 import { formatTokenAmount, readToken, TEST_UNIT } from '../logic/token-amount.js';
 import { t } from '../copy/en.js';
-import { p4RealRunView, p4RecordOf, streamPlanDuration, streamPlanView } from '../logic/stream-plan.js';
+import { streamPlanDuration, streamPlanShown, streamPlanView } from '../logic/stream-plan.js';
 import TESTNET_DEPLOYMENT from '../../../../deployments/testnet.json';
 import LIVE_SCENARIOS from '../../../../config/live-scenarios.json';
 import ProjectTrio from './ProjectTrio.jsx';
@@ -22,7 +22,7 @@ import { p4CursorForStep } from '../logic/step-cursor.js';
 import { p4RuleOf, p4TradeAtCursor, p4TradeLedger, walletLinks } from '../logic/trust-view.js';
 import '../plan.css';
 import { cockpitRunHash } from '../pool3d/cockpit-links.js';
-import { AuditLink } from './PlanStepCard.jsx';
+import { AuditLink, TxPills } from './PlanStepCard.jsx';
 
 const LEVELS = Object.freeze([
   Object.freeze({ n: 1, key: 'plan.level.story' }),
@@ -30,6 +30,8 @@ const LEVELS = Object.freeze([
   Object.freeze({ n: 3, key: 'plan.level.proof' }),
 ]);
 const STEP_MS = 1200;
+// Transactions sent by Reactive itself (its callbacks): highlighted among the pills of a card.
+const REACTIVE_KINDS = new Set(['release', 'paused', 'settled']);
 const CHAIN_KEY = Object.freeze({ sepolia: 'chain.sepolia', lasna: 'chain.lasna' });
 const OPEN_KEY = Object.freeze({ sepolia: 'proof.openSepolia', lasna: 'proof.openLasna' });
 
@@ -54,23 +56,31 @@ function P4Card({ row, token, rule = null, focus = null, auditHref = null }) {
       </dl>
       <p className="plan-card-badge" role="status">{statusText(row.status)}</p>
       {/* Three-column screen: what the rule (the contracts + Reactive) did, or waits for, on this escrow or stream. */}
-      {rule && <p className={`plan-card-rule is-${rule}`}>{t(`trust.rule.${rule}`)}</p>}
+      {rule && rule !== 'none' && <p className={`plan-card-rule is-${rule}`}>{t(`trust.rule.${rule}`)}</p>}
       {row.paid > 0n && row.mode === 'stream' && <p className="plan-card-note">{t('plan.P4.card.paid', { amount: formatTokenAmount(row.paid, token) })}</p>}
       {row.back > 0n && <p className="plan-card-note">{t('plan.P4.card.back', { amount: formatTokenAmount(row.back, token) })}</p>}
       {auditHref && <AuditLink href={auditHref} n={row.step} />}
-      <button type="button" className="ghost plan-card-proof" aria-expanded={open} onClick={() => setOpen((v) => !v)} disabled={row.txs.length === 0}>
-        <Icon name="external" size={12} /> {t('plan.card.proof')}
-      </button>
-      {open && (
-        <ul className="plan-card-txs" aria-label={t('plan.card.proof.aria', { step: row.stage })}>
-          {row.txs.map((x) => (
-            <li key={x.tx}>
-              <span className="plan-tx-name">{t(`plan.P4.tx.${x.kind}`)}</span>{' '}
-              {x.url ? <a href={x.url} target="_blank" rel="noreferrer noopener"><code>{shortHex(x.tx)}</code> <Icon name="external" size={12} /></a> : null}
-            </li>
-          ))}
-        </ul>
-      )}
+      {auditHref
+        ? <TxPills items={row.txs.map((x) => ({
+          key: x.tx, label: t(`plan.P4.tx.${x.kind}`), url: x.url, txHash: x.tx, net: x.chain ?? 'sepolia', reactive: REACTIVE_KINDS.has(x.kind),
+        }))} step={row.stage} />
+        : (
+          <>
+            <button type="button" className="ghost plan-card-proof" aria-expanded={open} onClick={() => setOpen((v) => !v)} disabled={row.txs.length === 0}>
+              <Icon name="external" size={12} /> {t('plan.card.proof')}
+            </button>
+            {open && (
+              <ul className="plan-card-txs" aria-label={t('plan.card.proof.aria', { step: row.stage })}>
+                {row.txs.map((x) => (
+                  <li key={x.tx}>
+                    <span className="plan-tx-name">{t(`plan.P4.tx.${x.kind}`)}</span>{' '}
+                    {x.url ? <a href={x.url} target="_blank" rel="noreferrer noopener"><code>{shortHex(x.tx)}</code> <Icon name="external" size={12} /></a> : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
     </li>
   );
 }
@@ -265,9 +275,9 @@ export function StreamPlanRecorded({ record, view, onBack, title, initialStep = 
  * liveScenarios.P4R is recorded and declared, otherwise the simulation below.
  */
 export default function StreamPlanScreen({ plan, onBack, initialStep = null, initialAudit = false, deployment = TESTNET_DEPLOYMENT, config = LIVE_SCENARIOS }) {
-  const record = useMemo(() => p4RecordOf(deployment, config), [deployment, config]);
-  const recorded = useMemo(() => p4RealRunView(record), [record]);
-  if (recorded) return <StreamPlanRecorded record={record} view={recorded} onBack={onBack} title={t('plan.P4.name')} initialStep={initialStep} initialAudit={initialAudit} />;
+  // One decision for the mode, the badge and the simulated flag (logic/stream-plan.js streamPlanShown).
+  const shown = useMemo(() => streamPlanShown({ deployment, config }), [deployment, config]);
+  if (!shown.simulated) return <StreamPlanRecorded record={shown.record} view={shown.view} onBack={onBack} title={t('plan.P4.name')} initialStep={initialStep} initialAudit={initialAudit} />;
   return <StreamPlanSimulate plan={plan} onBack={onBack} />;
 }
 

@@ -24,6 +24,9 @@ set +x
 
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.foundry/bin:$PATH"
+# Keys scoped to the signing call (keystore, never --private-key nor exported): scripts/common.sh.
+# shellcheck source=scripts/common.sh
+source scripts/common.sh
 
 MODE=list
 case "${1:-}" in
@@ -89,12 +92,13 @@ if [[ $MODE == create ]]; then
 fi
 
 [[ -f "$ROLES_FILE" ]] || fail "no key file ($ROLES_FILE): run with --create first."
-set -a
-# shellcheck disable=SC1090
-source "$ROLES_FILE"
-set +a
 
-addr_of() { local v="ROLE_${1}_KEY"; [[ -n "${!v:-}" ]] || fail "$v missing in the key file (run --create)."; cast wallet address --private-key "${!v}"; }
+# Each role key is read alone into a throwaway keystore (scripts/common.sh): nothing exported, no key in `ps`.
+for r in "${ROLES[@]}"; do IFS='|' read -r n _ _ <<<"$r"
+  key_defined "$ROLES_FILE" "ROLE_${n}_KEY" || fail "ROLE_${n}_KEY missing in the key file (run --create)."
+  key_load "$ROLES_FILE" "ROLE_${n}_KEY" "role_$(printf '%s' "$n" | tr '[:upper:]' '[:lower:]')"
+done
+addr_of() { key_addr "role_$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"; }
 
 SEEN=" "
 echo "Role wallets (public addresses):"
@@ -108,12 +112,9 @@ done
 [[ $MODE == fund ]] || exit 0
 
 [[ -f "$SECRETS_FILE" ]] || fail "deployer key file missing (OMNI_ESCROW_ENV_FILE)."
-set -a
-# shellcheck disable=SC1090
-source "$SECRETS_FILE"
-set +a
-[[ -n "${DEPLOYER_PRIVATE_KEY:-}" ]] || fail "DEPLOYER_PRIVATE_KEY empty (its value is never printed)."
-DEPLOYER=$(cast wallet address --private-key "$DEPLOYER_PRIVATE_KEY")
+key_load "$SECRETS_FILE" DEPLOYER_PRIVATE_KEY deployer
+DEPLOYER=$(key_addr deployer)
+key_use deployer; SIGN=("${KEY_ARGS[@]}")
 USDC=$(node -e 'console.log(require("./deployments/testnet.json").usdc)')
 [[ "$(cast chain-id --rpc-url "$SEPOLIA_RPC_URL")" == 11155111 ]] || fail "SEPOLIA_RPC_URL is not Sepolia."
 
@@ -153,11 +154,11 @@ for p in "${plan[@]}"; do IFS='|' read -r kind label a v n <<<"$p"
     have=$(cast balance "$a" --rpc-url "$SEPOLIA_RPC_URL")
     need=$(node -e 'const n=BigInt(process.argv[1])-BigInt(process.argv[2]);console.log(String(n>0n?n:0n))' "$(gas_target "$n")" "$have")
     [[ "$need" == 0 ]] && continue
-    tx=$(cast send "$a" --value "$need" --rpc-url "$SEPOLIA_RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY" --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);if(r.status!=="0x1")process.exit(1);console.log(r.transactionHash)})')
+    tx=$(cast send "$a" --value "$need" --rpc-url "$SEPOLIA_RPC_URL" "${SIGN[@]}" --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);if(r.status!=="0x1")process.exit(1);console.log(r.transactionHash)})')
   else
     haveU=$(cast call "$USDC" "balanceOf(address)(uint256)" "$a" --rpc-url "$SEPOLIA_RPC_URL" | awk '{print $1}')
     (( haveU >= FUND_USDC )) && continue
-    tx=$(cast send "$USDC" "transfer(address,uint256)" "$a" "$(( FUND_USDC - haveU ))" --rpc-url "$SEPOLIA_RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY" --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);if(r.status!=="0x1")process.exit(1);console.log(r.transactionHash)})')
+    tx=$(cast send "$USDC" "transfer(address,uint256)" "$a" "$(( FUND_USDC - haveU ))" --rpc-url "$SEPOLIA_RPC_URL" "${SIGN[@]}" --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);if(r.status!=="0x1")process.exit(1);console.log(r.transactionHash)})')
   fi
   echo "  sent $kind → $label · $tx"
   sleep 5

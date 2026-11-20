@@ -2,7 +2,11 @@
 // The expressions are assembled from fragments: this file contains no string that it would detect itself
 // (safeguard: the airlock's own files never trigger a finding).
 // No rule excludes a file or a folder: the only exemption is the exact-value allowlist
-// (config/opsec-allowlist.json), applied by secret-scan.mjs.
+// (config/opsec-allowlist.json), applied by secret-scan.mjs and by the public export.
+
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const HEX = '[0-9a-fA-F]';
 const WORD = '[0-9A-Za-z_]';
@@ -26,6 +30,29 @@ export function isReservedEmail(value) {
   if (RESERVED_EMAIL_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`))) return true;
   const tld = domain.split('.').pop();
   return RESERVED_EMAIL_TLDS.includes(tld);
+}
+
+/**
+ * BIP-39 English word list (2048 words), stored base64-encoded so that no file of the repository contains it in
+ * clear (some of its words would trip the export's vocabulary rules). The test compares it with the list of the
+ * ethers library.
+ */
+const BIP39 = new Set(
+  Buffer.from(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'bip39-english.b64'), 'utf8'), 'base64')
+    .toString('utf8')
+    .split('\n'),
+);
+export const BIP39_WORD_COUNT = BIP39.size;
+
+/** Longest run of consecutive BIP-39 words in a space-separated candidate. */
+function longestBip39Run(candidate) {
+  let best = 0;
+  let run = 0;
+  for (const w of candidate.split(' ')) {
+    run = BIP39.has(w) ? run + 1 : 0;
+    if (run > best) best = run;
+  }
+  return best;
 }
 
 const USERS_DIR = ['', 'Users', ''].join('/');
@@ -59,6 +86,22 @@ export const CONTENT_RULES = [
     id: 'GITHUB_GHP',
     description: 'GitHub personal access token',
     regex: new RegExp(`(?<![0-9A-Za-z])${'gh'}${'p_'}[0-9A-Za-z]{36}(?![0-9A-Za-z])`, 'g'),
+  },
+  {
+    id: 'ETHERSCAN_API_KEY',
+    description: 'Etherscan API key (34 upper-case letters and digits, at least one of each)',
+    regex: new RegExp(`(?<![0-9A-Za-z_-])(?=[0-9A-Z]*[0-9])(?=[0-9A-Z]*[A-Z])[0-9A-Z]{34}(?![0-9A-Za-z_-])`, 'g'),
+  },
+  {
+    id: 'RPC_URL_WITH_KEY',
+    description: 'RPC URL carrying an API key in its path (/v2/<key>, /v3/<key>)',
+    regex: new RegExp(`https?:\\/\\/[^\\s"'<>/]+\\/v[23]\\/[0-9A-Za-z_-]{16,}`, 'g'),
+  },
+  {
+    id: 'BIP39_MNEMONIC',
+    description: 'recovery phrase: 12 or more consecutive BIP-39 words',
+    regex: new RegExp(`(?<![A-Za-z])[a-z]{3,8}(?: [a-z]{3,8}){11,}(?![A-Za-z])`, 'g'),
+    accept: (value) => longestBip39Run(value) >= 12,
   },
   {
     id: 'LOCAL_PATH_USERS',

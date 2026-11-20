@@ -21,6 +21,9 @@ contract StreamP4SimTest is StreamRelayBase {
 
     uint256 internal homeownerPk = 0xA11CE;
     address internal homeowner;
+    /// @dev Who approves: a key distinct from the homeowner's (control audit, SignerIsPayer).
+    uint256 internal approverPk = 0xA99A0E;
+    address internal approver;
     address internal escrowRelay = makeAddr("escrowRelay");
     ProofVerifier internal verifier;
     DAOEscrow internal escrow;
@@ -37,7 +40,9 @@ contract StreamP4SimTest is StreamRelayBase {
         address predicted = vm.computeCreateAddress(address(this), uint256(vm.getNonce(address(this))) + 1);
         verifier = new ProofVerifier(predicted);
         escrow = new DAOEscrow(address(verifier), address(usdc), address(proxy), escrowRelay);
+        escrow.setCallbackFee(0); // callback fee (M4) tested in CallbackFee.t.sol
         homeowner = vm.addr(homeownerPk);
+        approver = vm.addr(approverPk);
         usdc.mint(homeowner, BUDGET);
         vm.startPrank(homeowner);
         usdc.approve(address(stream), type(uint256).max);
@@ -54,14 +59,14 @@ contract StreamP4SimTest is StreamRelayBase {
         ++purchasesCount;
     }
 
-    /// @dev One task step: lock, the homeowner approves (signature), the relay's release is delivered.
+    /// @dev One task step: the homeowner locks, Who approves signs, the relay's release is delivered.
     function _task(string memory trade, uint256 amount) internal {
         address artisan = makeAddr(trade);
         uint256 before = usdc.balanceOf(artisan);
         vm.prank(homeowner);
-        uint256 id = escrow.lock(artisan, amount, homeowner, uint64(block.timestamp + 1 days));
+        uint256 id = escrow.lock(artisan, amount, approver, uint64(block.timestamp + 1 days));
         bytes32 proofHash = keccak256(abi.encode("P4", trade, id));
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(homeownerPk, verifier.digest(id, proofHash));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(approverPk, verifier.digest(id, proofHash));
         verifier.submitProof(id, proofHash, abi.encodePacked(r, s, v));
         vm.prank(address(proxy));
         escrow.releaseFunds(escrowRelay, id, proofHash);
@@ -107,7 +112,7 @@ contract StreamP4SimTest is StreamRelayBase {
         paidToTrades += 100_000;
         _tick();
         _deliverPending();
-        assertEq(stream.state(dig), uint8(StreamState.Settled), "relay settled the (zero) retention");
+        assertEq(stream.state(dig), uint8(StreamState.Settled), "zero retention settled at acceptance (L8)");
         ++stepsDone;
 
         // 2 Floor slab & walls — kit and concrete delivered first.

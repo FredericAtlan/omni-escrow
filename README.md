@@ -1,7 +1,7 @@
 # Reactive Omni-Escrow
 
 **Lock a budget once. A validated proof of delivery pays out on its own; no proof by the deadline, and the money comes
-back on its own. No human signer in the loop, no server to keep running.**
+back on its own, as long as its Reactive relay is funded. No human signer in the loop, no server to keep running.**
 
 Omni-Escrow is a reactive cross-chain escrow you set up for yourself. The escrow lives on Ethereum Sepolia; a reactive
 contract on Reactive Network (Lasna testnet) watches it and calls it back: it releases the funds when a proof is
@@ -90,6 +90,12 @@ If Reactive goes silent, nothing stays stuck: anyone can record the verification
 beneficiary then claims the funds after a delay (`claimFallback()`), you can still `refund()` after the deadline, and a
 late callback is skipped (`CallbackSkipped`).
 
+The loop is automatic while the relay is funded. If it runs dry it misses events; in the deployed version, after a
+top-up a party calls `resyncTerms` once per missed escrow (run E4), and the fixed code does it on its own. Measured on
+our testnet runs (main stack, `node scripts/loop-metrics.mjs`, 20 November): a release follows the approval in 12 s
+(median), 24 s (p90), 48 s at worst, over 78 releases; a CRON refund lands 149 s after the deadline (median), 317 s
+(p90), 425 s at worst, over 159 refunds. While a relay was dry (E4 stack), a refund waited up to 85 minutes.
+
 The Graph indexes every step (`FundsLocked`, `MilestoneVerified`, `FundsReleased`, `FundsRefunded`…) and the XYFlow
 cockpit shows it.
 
@@ -101,7 +107,8 @@ cockpit shows it.
 - **Safety nets.** Fallback when Reactive is silent (`recordVerification()` then `claimFallback()`), manual `refund()`
   after the deadline, late callbacks skipped (`CallbackSkipped`). Callback gas management (`coverDebt()`, alert
   threshold).
-- **Security review.** Every finding was fixed in the code; the continuous-payment contracts were redeployed with the fixes (reports in `docs/security/`).
+- **Security reviews.** Reports in `docs/security/`; what the deployed contracts still lack is listed in
+  [Deployed today vs. fixed in code](#deployed-today-vs-fixed-in-code).
 - **Eleven scenarios played on testnet** (Sepolia ↔ Lasna), each replayed in order and shuffled
   (`scripts/replay-campaign.mjs`), with no key in the repository:
 
@@ -117,7 +124,7 @@ cockpit shows it.
 - **Operations.**
   - The Graph subgraph: `packages/subgraph`.
   - XYFlow cockpit, three modes per scenario: Simulate (expected result, offline), Real run (our own testnet run,
-    replayed read-only; the real loop took 1 to 3 minutes) and Your wallet (play the scenario with your own Sepolia
+    replayed read-only, at the measured pace given above) and Your wallet (play the scenario with your own Sepolia
     wallet, a little Sepolia ETH and 1 test USDC that comes back to you): [apps/web/README.md](apps/web/README.md).
   - Notifications: browser notifications in the cockpit; `packages/notifier` (Push protocol) ships and is tested in
     simulation.
@@ -225,11 +232,40 @@ full test command adds `graph codegen`, `graph build` and the cockpit build: see
   ([docs/CHECKLIST_KEYS.md](docs/CHECKLIST_KEYS.md)).
 - Security review of the contracts, with threat model, fuzzing and invariants:
   [docs/security/SECURITY-REVIEW.md](docs/security/SECURITY-REVIEW.md), and a second review of the resync mechanism:
-  [docs/security/RESYNC-REVIEW.md](docs/security/RESYNC-REVIEW.md). The medium findings that affect the shipped
-  same-chain deployment are fixed and redeployed as v2; the remaining low and info items are accepted or deferred with
-  a written rationale, and one medium item (N-6) only applies to the future cross-chain version.
+  [docs/security/RESYNC-REVIEW.md](docs/security/RESYNC-REVIEW.md). The medium findings of those two reviews that
+  affect the same-chain deployment were fixed and deployed in v2; one medium item (N-6) only applies to the future
+  cross-chain version. Later findings are fixed in code but not deployed yet:
+  [Deployed today vs. fixed in code](#deployed-today-vs-fixed-in-code).
 - A pre-publication check (`npm run opsec:airlock`) scans the whole history and the exported tree (keys, tokens,
   `.env` files, local paths, e-mail addresses), runs a lexical audit and checks this README and the license.
+
+## Deployed today vs. fixed in code
+
+The contracts live on testnet are the second version (`deployments/testnet.json`). A review in November found the
+weaknesses below. Those in the first table are fixed in the code of the next version, with tests, and will be
+redeployed on 24–26 November: until then, the deployed contracts still have them. Those in the second table are
+accepted: the next version does not remove them.
+
+| Fixed in code, not deployed yet | On-chain today | In the fixed code |
+|---|---|---|
+| A paused stream, or one under a long warranty, keeps the stream relay's CRON billed | present | paused streams leave the list; long warranties are parked |
+| A Homeowner pause can freeze the holdback the Trade has earned | present | pauses share a 30-day budget, then the Trade can end the stream |
+| Tiny escrows can drain the shared callback reserve | present (0.001 USDC minimum) | 0.01 USDC minimum and a callback fee paid at `lock()` |
+| The owner can withdraw the callback reserve and change the fallback delay of approved steps | present | delay frozen at lock; a reserve kept per open escrow |
+| A missed approval leads to endless refund requests | present | requests bounded; a refund that finds the proof verified becomes a release |
+| After a dry spell, a top-up alone does not bring missed escrows back | present: one `resyncTerms` per escrow (run E4) | the relay revives them after a top-up |
+| A token that refuses the recipient locks the funds | present | the payment is credited and withdrawable to another address |
+| Deadline extensions are not limited | present | cooldown and cap on `extendDeadline` |
+| Who approves can be the Homeowner's own wallet | present | `lock()` refuses a signer equal to the payer |
+
+| Accepted limit | Why |
+|---|---|
+| The relay must stay funded in lREACT | it is what removes the server; while it is dry, `refund()` and `claimFallback()` stay open |
+| Who approves can still be a wallet the Homeowner controls; the Trade has no dispute path | the contract checks a signature, not a person; a dispute window is on the roadmap |
+| The warranty holdback is a deferred payment, never clawed back by the Homeowner | in the fixed code it is held pro rata of what has streamed, also when the Homeowner stops the stream |
+| Proof and escrow on the same chain | cross-chain settlement is on the roadmap |
+| Fee-on-transfer tokens are not supported | the escrow pays out the recorded amount; it is deployed with test USDC (EURC next), which charges no transfer fee |
+| A stream opened while the stream relay is dry, or before it subscribed, is never watched | the Homeowner can still stop the stream and the Trade can still claim; keep the relay funded before opening streams |
 
 ## Roadmap
 

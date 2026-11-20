@@ -21,6 +21,7 @@ contract FeeOnTransferTest is EscrowTestBase {
         address predicted = vm.computeCreateAddress(address(this), uint256(vm.getNonce(address(this))) + 1);
         fVerifier = new ProofVerifier(predicted);
         fEscrow = new DAOEscrow(address(fVerifier), address(fee), address(proxy), reactiveContract);
+        fEscrow.setCallbackFee(0); // callback fee (M4) tested in CallbackFee.t.sol
         assertEq(address(fEscrow), predicted);
         address[2] memory daos = [daoA, daoB];
         for (uint256 i; i < 2; ++i) {

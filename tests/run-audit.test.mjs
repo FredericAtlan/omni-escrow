@@ -22,7 +22,8 @@ test('P1 audit: six steps, lock → approval → Reactive decision on Lasna; the
   const refunded = a.steps.find((s) => s.outcome === 'refunded');
   assert.match(refunded.result, /Refunded to the homeowner by the Reactive cron.*then locked again/);
   // Lot R (18/11): one wallet per role — four contracts, then Homeowner, Who approves and the four trades.
-  assert.equal(a.who.length, 10, 'four contracts and six role wallets');
+  // 3.4 (20/11): plus the Reactive callback proxy, listed with the contracts.
+  assert.equal(a.who.length, 11, 'five contracts and six role wallets');
   assert.deepEqual(a.who.filter((w) => w.group === 'wallet').map((w) => w.label),
     ['Homeowner', 'Who approves', 'Pool builder', 'Excavation crew', 'Heating installer', 'New heating installer']);
   const approvals = a.steps.flatMap((s) => s.links).filter((l) => l.role === 'Approved (proof)');
@@ -69,7 +70,8 @@ test('page: a modal dialog, opened from the plan view, closed by ✕, Escape or 
 
 test('cockpit: the same audit window on the P1 real run and the P4 recorded run', () => {
   const comp = SRC('src', 'components', 'RunAudit.jsx');
-  assert.match(comp, /runAudit\(TESTNET_DEPLOYMENT, scenarioId\)/);
+  // 3.4 (20/11): the recorded snapshot is passed, to trace each payment to its Reactive callback on Sepolia.
+  assert.match(comp, /runAudit\(TESTNET_DEPLOYMENT, scenarioId, RECORDED_SNAPSHOT\)/);
   assert.match(comp, /<dialog ref=\{dialog\} className="help-dialog run-audit"/);
   assert.match(comp, /onCancel=\{\(e\) => \{ e\.preventDefault\(\); close\(\); \}\}/);
   // Lot 2 (18/11): one audit window per screen, behind the 'Proof · real run' door of the trio (ProjectTrio.jsx).

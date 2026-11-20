@@ -176,3 +176,18 @@ test('splitter between the plan and the table: bounded share, pointer, keys, col
   assert.match(main, /try \{ localStorage\.setItem/, 'storage wrapped in try/catch');
   assert.match(main, /wireSplit\(\);\n\}/, 'wired on every render of the plan view');
 });
+
+test('reduced motion (audit v3, M21): the 3D button is disabled and the reason is shown, never an active button that does nothing', async () => {
+  const { REDUCED_MOTION_NOTE } = await import('../apps/web/src/pool3d/plan-view.js');
+  for (const id of ['P1', 'P4']) {
+    const html = renderPlanView(id, { webgl: true, reducedMotion: true });
+    assert.match(html, /id="plan-start" disabled aria-describedby="reduced-motion"/, id);
+    assert.ok(html.includes(`<p class="note" id="reduced-motion">${REDUCED_MOTION_NOTE}</p>`), id);
+    assert.doesNotMatch(renderPlanView(id, { webgl: true }), /id="reduced-motion"/, id);
+    // Without WebGL, the WebGL reason wins (one reason at a time).
+    assert.match(renderPlanView(id, { webgl: false, reducedMotion: true }), /id="plan-start" disabled aria-describedby="no-webgl"/, id);
+  }
+  const main = readFileSync(new URL('../apps/web/src/pool3d/main.js', import.meta.url), 'utf8');
+  // 20/11: main.js also passes loadFailed (the 3D did not load although WebGL is there).
+  assert.ok(main.includes("resume: Boolean(resume), reducedMotion, loadFailed });"), 'main.js passes reduced motion to the plan view');
+});

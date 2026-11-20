@@ -4,8 +4,13 @@
 # No secret: the public subgraph URL is read from deployments/testnet.json (subgraph.queryUrl).
 # Activation (once, after the public repository is created): Settings → Pages → Source = "GitHub Actions".
 # The build job only runs once the repository is public (see its `if`).
-# Action versions (checkout@v4, setup-node@v4, configure-pages@v5, upload-pages-artifact@v3,
-# deploy-pages@v4) are pinned to their major version.
+#
+# Supply-chain design:
+#   - Dependencies (direct and transitive) locked by scripts/cockpit-pages/package-lock.json and installed with
+#     `npm ci --ignore-scripts`: no install script (preinstall/postinstall) ever runs, so no package can alter dist.
+#   - Least privilege: `permissions: {}` at workflow level; the build job only reads the repository, and only the
+#     deploy job (which runs no repository code) gets pages:write and id-token:write.
+#   - Actions pinned by commit SHA (read with `git ls-remote`, listed in docs/RUNBOOK.md).
 name: cockpit-pages
 
 on:
@@ -13,10 +18,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 
 concurrency:
   group: cockpit-pages
@@ -28,19 +30,25 @@ jobs:
     # every run would fail at the Pages setup step. The deploy job needs this one, so it is skipped too.
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Check out the repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Install Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
-      - name: Install the cockpit dependencies (exact versions of apps/web/package.json, ethers for the tests)
-        run: >-
-          npm install --no-save --no-package-lock --no-audit --no-fund --workspaces=false
-          vite@8.3.8 @vitejs/plugin-react@6.3.0 react@19.3.1 react-dom@19.3.1 @xyflow/react@12.12.1 @noble/curves@2.4.0 @noble/hashes@2.4.0 ethers@5.8.0
+      - name: Install the cockpit dependencies from the lockfile (no install scripts)
+        working-directory: scripts/cockpit-pages
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Expose the locked dependencies at the repository root (tests and vite resolve ./node_modules)
+        run: ln -s scripts/cockpit-pages/node_modules node_modules
 
       - name: Cockpit tests (offline)
         run: node --test tests/cockpit-*.test.mjs
@@ -51,21 +59,24 @@ jobs:
         run: |
           env VITE_SUBGRAPH_URL="$(node -p "require('../../deployments/testnet.json').subgraph?.queryUrl ?? ''")" ../../node_modules/.bin/vite build
 
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-
       - name: Prepare the artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: apps/web/dist
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+
       - name: Publish
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

@@ -1,13 +1,18 @@
 // Plan P4 'I buy the kit and hire the trades' in the cockpit: pure model (no React), importable by node --test.
-// Simulate only: the data come from config/stream-scenarios.json (logic/stream-scenarios.js), always labelled
-// 'Simulated', and no real-run path exists for this plan. Each step shows its payment mode ('Continuous' /
+// What the screen shows is decided once (streamPlanShown): the recorded run (liveScenarios.P4R, logic/p4-real-run.js,
+// mode 'live', badge 'Real run') as soon as it is recorded, otherwise the simulation (config/stream-scenarios.json,
+// mode 'simulate', badge 'Simulated'). The flags (simulated, modes, badge) follow the mode actually rendered. The
+// simulation view (streamPlanView) is always simulated data. Each step shows its payment mode ('Continuous' /
 // 'Per task'), its amount or cap in test USDC, the materials the homeowner bought for it (delivered / to order), a
 // counter to the second for an active stream and the state 'Paused by Reactive · no check-in' during the landscaper
 // incident. Plan P1 and its screen are not touched.
 import { t } from '../copy/en.js';
-import { P4, SIMULATED_LABEL, sourceLabel } from './stream-scenarios.js';
+import { P4, sourceLabel } from './stream-scenarios.js';
 import { runP4, scenarioEnd } from './stream-sim.js';
 import { fromMicro, testAmount, TEST_UNIT } from './token-amount.js';
+import { p4RealRunView, p4RecordOf } from './p4-real-run.js';
+import TESTNET_DEPLOYMENT from '../../../../deployments/testnet.json' with { type: 'json' };
+import LIVE_SCENARIOS from '../../../../config/live-scenarios.json' with { type: 'json' };
 
 // Recorded run of P4 (liveScenarios.P4R), re-exported for the screen: read only when the maintainer has recorded it.
 export { p4RealRunView, p4RecordOf, p4Mode } from './p4-real-run.js';
@@ -17,7 +22,6 @@ export const STREAM_PLAN_P4 = Object.freeze({
   kind: 'streamPlan',
   titleKey: 'plan.P4.name',
   storyKey: 'plan.P4.story',
-  modes: Object.freeze(['simulate']),
   scenario: P4,
 });
 
@@ -29,9 +33,22 @@ export function streamPlanById(id) {
   return STREAM_PLANS.find((p) => p.id === String(id)) ?? null;
 }
 
-/** Modes offered by a stream plan: Simulate only. */
-export function streamPlanModes(id) {
-  return streamPlanById(id)?.modes ?? Object.freeze([]);
+/**
+ * What the screen of a stream plan renders, decided once from the records: the recorded run when liveScenarios.P4R
+ * is recorded and declared (mode 'live', badge 'Real run', simulated false, view: p4RealRunView), otherwise the
+ * simulation (mode 'simulate', badge 'Simulated', simulated true, view null: streamPlanView gives it).
+ */
+export function streamPlanShown({ deployment = TESTNET_DEPLOYMENT, config = LIVE_SCENARIOS } = {}) {
+  const record = p4RecordOf(deployment, config);
+  const view = record ? p4RealRunView(record) : null;
+  return Object.freeze(view
+    ? { mode: 'live', modes: Object.freeze(['live']), simulated: false, badge: view.badge, record, view }
+    : { mode: 'simulate', modes: Object.freeze(['simulate']), simulated: true, badge: t('plan.P4.badge'), record: null, view: null });
+}
+
+/** Modes offered by a stream plan: the one its screen renders (streamPlanShown), never a fixed list. */
+export function streamPlanModes(id, records = {}) {
+  return streamPlanById(id) ? streamPlanShown(records).modes : Object.freeze([]);
 }
 
 /** Length of the simulated demo, in seconds. */
@@ -97,11 +114,12 @@ export function streamPlanView(plan = STREAM_PLAN_P4, at = 0) {
     id: plan.id,
     title: t(plan.titleKey),
     story: t(plan.storyKey),
-    // Simulate only in the cockpit: the badge stays 'Simulated'; source says whether a recorded run exists at all.
+    // This view is the simulation (runP4): always 'Simulated', whatever is recorded; source says whether a recorded
+    // run exists too (the screen then shows that one instead, streamPlanShown).
     badge: t('plan.P4.badge'),
     source: sourceLabel(plan.id),
-    simulated: sourceLabel(plan.id) === SIMULATED_LABEL,
-    modes: plan.modes,
+    simulated: true,
+    modes: Object.freeze(['simulate']),
     seconds,
     end,
     finished: run.finished,

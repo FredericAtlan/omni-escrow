@@ -1,7 +1,7 @@
 specVersion: 1.3.0
 indexerHints:
   prune: auto
-description: Indexes the states of a generic escrow (LOCKED, VERIFIED, RELEASED, REFUNDED).
+description: Indexes the states of a generic escrow (LOCKED, VERIFIED, RELEASED, REFUNDED), deployments v2 and v3.
 schema:
   file: ./schema.graphql
 dataSources:
@@ -218,3 +218,126 @@ dataSources:
         - event: MilestoneVerified(indexed uint256,indexed bytes32,indexed address,address)
           handler: handleMilestoneVerified
       file: ./src/proof-verifier.ts
+  # v3 deployment (phase 2): the main stack redeployed. Its escrow ids start from 1 again, so its sources carry the
+  # offset of packages/subgraph/shared/stacks.mjs (V3_ESCROW_ID_OFFSET, a proposal waiting for the project owner: the
+  # test tests/subgraph-manifest.test.mjs checks this literal against it). ABIs of the v3 deployment
+  # (deployments/abi/v3, scripts/abi-v3.mjs), under the same names as v2: the nine shared events keep the same
+  # signatures, so src/dao-escrow-v3.ts reuses the v2 handlers, and DAOEscrow.bind (claimableAt) resolves to the v3
+  # ABI of this source. Addresses and blocks: networks.json, from the v3 registry (scripts/subgraph-networks.mjs).
+  - kind: ethereum
+    name: DAOEscrowV3
+    network: sepolia
+    context:
+      stack:
+        type: String
+        data: v3
+      escrowIdOffset:
+        type: BigInt
+        data: "3000000"
+      deployment:
+        type: String
+        data: v3
+    source:
+      address: "0x0000000000000000000000000000000000000000"
+      abi: DAOEscrow
+      startBlock: 0
+    mapping:
+      kind: ethereum/events
+      apiVersion: 0.0.9
+      language: wasm/assemblyscript
+      entities:
+        - Escrow
+        - DeadlineExtension
+        - CallbackSkip
+        - CreditWithdrawal
+        - GasTopUp
+        - CallbackFeeChange
+      abis:
+        - name: DAOEscrow
+          file: ../../deployments/abi/v3/DAOEscrow.json
+      eventHandlers:
+        - event: FundsLocked(indexed uint256,indexed address,indexed address,uint256)
+          handler: handleFundsLocked
+        - event: EscrowTermsSet(indexed uint256,indexed address,uint64)
+          handler: handleEscrowTermsSet
+        - event: FundsReleased(indexed uint256,indexed address,uint256,bytes32)
+          handler: handleFundsReleased
+        - event: FundsRefunded(indexed uint256,indexed address,uint256)
+          handler: handleFundsRefunded
+        - event: EscrowVerified(indexed uint256,bytes32,uint64)
+          handler: handleEscrowVerified
+        - event: DeadlineExtended(indexed uint256,uint64,uint64)
+          handler: handleDeadlineExtended
+        - event: FallbackClaimed(indexed uint256,indexed address,uint256,bytes32)
+          handler: handleFallbackClaimed
+        - event: CallbackSkipped(indexed uint256,indexed bytes4,uint8)
+          handler: handleCallbackSkipped
+        - event: EscrowResynced(indexed uint256,indexed address,uint8,uint64,bytes32)
+          handler: handleEscrowResynced
+        - event: EscrowPaymentCredited(indexed uint256,indexed address,uint256)
+          handler: handleEscrowPaymentCredited
+        - event: EscrowCreditWithdrawn(indexed address,indexed address,uint256)
+          handler: handleEscrowCreditWithdrawn
+        - event: EscrowGasToppedUp(indexed address,uint256,uint256)
+          handler: handleEscrowGasToppedUp
+        - event: CallbackFeeSet(uint256,uint256)
+          handler: handleCallbackFeeSet
+      file: ./src/dao-escrow-v3.ts
+  - kind: ethereum
+    name: ProofVerifierV3
+    network: sepolia
+    context:
+      stack:
+        type: String
+        data: v3
+      escrowIdOffset:
+        type: BigInt
+        data: "3000000"
+      deployment:
+        type: String
+        data: v3
+    source:
+      address: "0x0000000000000000000000000000000000000000"
+      abi: ProofVerifier
+      startBlock: 0
+    mapping:
+      kind: ethereum/events
+      apiVersion: 0.0.9
+      language: wasm/assemblyscript
+      entities:
+        - Escrow
+      abis:
+        - name: ProofVerifier
+          file: ../../deployments/abi/v3/ProofVerifier.json
+      eventHandlers:
+        - event: MilestoneRegistered(indexed uint256,indexed address)
+          handler: handleMilestoneRegistered
+        - event: MilestoneVerified(indexed uint256,indexed bytes32,indexed address,address)
+          handler: handleMilestoneVerified
+      file: ./src/proof-verifier.ts
+  # v3 stream escrow: only its gas top-ups (GasToppedUp), logged with those of the DAOEscrow. The streams themselves
+  # are read from the registry (liveScenarios.P4R), not from the subgraph.
+  - kind: ethereum
+    name: StreamEscrowV3
+    network: sepolia
+    context:
+      deployment:
+        type: String
+        data: v3
+    source:
+      address: "0x0000000000000000000000000000000000000000"
+      abi: StreamEscrow
+      startBlock: 0
+    mapping:
+      kind: ethereum/events
+      apiVersion: 0.0.9
+      language: wasm/assemblyscript
+      entities:
+        - GasTopUp
+      abis:
+        - name: StreamEscrow
+          file: ../../deployments/abi/v3/StreamEscrow.json
+      eventHandlers:
+        - event: GasToppedUp(indexed address,uint256,uint256)
+          handler: handleGasToppedUp
+      file: ./src/stream-escrow-v3.ts

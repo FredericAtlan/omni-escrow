@@ -64,7 +64,10 @@ test('M7 — the live script: simulation, confirmations, key never printed, reco
   assert.match(sh, /config\/live-scenarios\.json/);
   assert.doesNotMatch(sh, /echo[^\n]*PRIVATE_KEY/);
   assert.doesNotMatch(sh, /echo[^\n]*\$third/);
-  assert.match(sh, /third=""/);
+  // B13: the third party's throwaway key goes straight from cast wallet new into a temporary keystore (key_new of
+  // scripts/common.sh): it never enters a shell variable, so there is nothing left to blank (formerly third="").
+  assert.match(sh, /key_new third_party/);
+  assert.doesNotMatch(sh, /\bthird=\$\(/, 'no key captured in a shell variable');
   // every send goes through an operator confirmation
   const sends = (sh.match(/\bcsend(_revert)? "\$/g) || []).length;
   const confirms = (sh.match(/\bconfirm "/g) || []).length;

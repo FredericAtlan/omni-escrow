@@ -18,10 +18,11 @@ import { P4 } from '../apps/web/src/logic/stream-scenarios.js';
 const read = (...p) => readFileSync(join(ROOT, ...p), 'utf8');
 const PAUSE = 'Paused by Reactive · no check-in';
 
-test('P4 is in the cockpit plans, in Simulate only', () => {
+test('P4 is in the cockpit plans, its modes those of the screen (Real run once P4R is recorded)', () => {
   assert.ok(STREAM_PLANS.includes(STREAM_PLAN_P4));
   assert.equal(streamPlanById('P4'), STREAM_PLAN_P4);
-  assert.deepEqual([...streamPlanModes('P4')], ['simulate']);
+  // Audit, M13: P4R is recorded, so the screen renders the real run and the modes say so.
+  assert.deepEqual([...streamPlanModes('P4')], ['live']);
   assert.equal(t('plan.P4.name'), 'I buy the kit and hire the trades');
   assert.deepEqual({ ...parseRoute('#/scenario/P4') }, { screen: 'streamPlan', id: 'P4', mode: 'simulate' });
   assert.deepEqual({ ...parseRoute('#/scenario/P4/simulate') }, { screen: 'streamPlan', id: 'P4', mode: 'simulate' });
@@ -35,7 +36,8 @@ test('P4 real-run address (recorded run), no wallet path, no mode control in its
   assert.deepEqual({ ...parseRoute('#/scenario/P4/real-run?step=3') }, { screen: 'streamPlan', id: 'P4', mode: 'live', step: 3 });
   assert.equal(parseRoute('#/scenario/P4/simulate?step=3'), HOME, 'a step only on Real run');
   assert.equal(parseRoute('#/scenario/P4/wallet'), HOME);
-  assert.ok(!streamPlanModes('P4').includes('live'));
+  assert.ok(!streamPlanModes('P4').includes('wallet'));
+  assert.ok(!streamPlanModes('P4').includes('simulate'), 'recorded run: the simulation is not offered as a mode');
   const screen = read('apps', 'web', 'src', 'components', 'StreamPlanScreen.jsx');
   assert.doesNotMatch(screen, /ModeSwitch|real-run|'live'|createLiveSource|useWalletRun|usePlanWallet/);
   assert.match(screen, /t\('plan\.P4\.mode\.simulate'\)/);
@@ -47,7 +49,8 @@ test('P4 real-run address (recorded run), no wallet path, no mode control in its
 test('the badge Simulated is present on the simulation; its source says a recorded run exists', () => {
   const view = streamPlanView(STREAM_PLAN_P4, 0);
   assert.equal(view.badge, 'Simulated');
-  assert.equal(view.simulated, false);
+  // Audit, M13: the simulation view renders simulated data, so its flag says so, recorded run or not.
+  assert.equal(view.simulated, true);
   assert.equal(view.source, 'Recorded run available');
   assert.match(read('apps', 'web', 'src', 'components', 'StreamPlanScreen.jsx'), /\{view\.badge\}/);
 });

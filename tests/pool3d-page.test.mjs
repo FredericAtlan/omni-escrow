@@ -66,7 +66,8 @@ test('plan view in the DOM (it replaces the old flat view); main.js fills it fro
   assert.match(main, /planView\.innerHTML = renderPlanView\(scenarioId/);
   assert.match(main, /getContext\('webgl2'\) \|\| probe\.getContext\('webgl'\)/, 'WebGL probe');
   assert.match(main, /if \(!hasWebGL\(\)\) \{ webgl = false;/, 'no WebGL: the plan view, 3D button disabled');
-  assert.match(main, /console\.error\(e\); webgl = false; loading\.hidden = true; show\('plan'\);/, 'scene failure: plan view');
+  // 20/11: a scene failure is now told apart from no WebGL (loadFailed: its own note and a retry button).
+  assert.match(main, /console\.error\(e\); webgl = false; loadFailed = true; loading\.hidden = true; show\('plan'\);/, 'scene failure: plan view');
   assert.match(main, /getElementById\('plan-view'\)\.onclick = \(\) => go\('planView'\)/, 'user button Plan view');
   assert.match(main, /import\('\.\/replay\.js'\)/, 'three loaded only with WebGL');
   assert.doesNotMatch(main, /^import .* from 'three/m);

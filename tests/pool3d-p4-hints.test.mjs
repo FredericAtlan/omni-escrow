@@ -106,7 +106,8 @@ test('3D screen: controls in dark translucent glass, a green check on what is pa
   assert.match(html, /body\[data-screen="scene"\] \{ --glass:/);
   assert.match(html, /backdrop-filter:blur\(8px\)/);
   assert.match(html, /\.chips button\.settled::after \{ content:" · Settled ✓"/);
-  assert.match(html, /<a class="back" href="\.\/index\.html#\/">Back to the cockpit<\/a>\s*<\/div>/, 'back link in the top bar');
+  // Accessibility pass (20/11): the top bar is the page's banner landmark, a <header>.
+  assert.match(html, /<a class="back" href="\.\/index\.html#\/">Back to the cockpit<\/a>\s*<\/header>/, 'back link in the top bar');
 });
 
 test('scenario 2 in 3D: the pallets are not shrunk, their items leave one by one as the step uses them', async () => {

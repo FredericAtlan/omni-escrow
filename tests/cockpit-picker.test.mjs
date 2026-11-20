@@ -129,7 +129,12 @@ test('step trail: one mark per catalog step, rejection and wait typed', () => {
 test('hero promise: split at the first comma, text intact', () => {
   const p = splitPromise(t('app.promise'));
   assert.equal(`${p.lead} ${p.highlight}`, t('app.promise'));
-  assert.equal(p.highlight, 'with no human in the payout.');
+  assert.equal(p.highlight, 'then the payout runs automatically.');
+  // The promise separates the human approval (Who approves) from the automatic release.
+  assert.match(t('app.promise'), /^Who approves signs off/);
+  assert.doesNotMatch(t('app.promise'), /no human/i);
+  assert.match(t('wallet.done.released'), /Who approves signed off/);
+  assert.doesNotMatch(t('wallet.done.released'), /no human/i);
   assert.deepEqual(splitPromise('No comma here'), { lead: '', highlight: 'No comma here' });
 });
 

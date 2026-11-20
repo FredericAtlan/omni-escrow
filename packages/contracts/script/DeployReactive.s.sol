@@ -16,7 +16,7 @@ import {EscrowReactiveRelay} from "../src/reactive/EscrowReactiveRelay.sol";
 ///         CALLBACK_GAS_LIMIT     (default 1000000, minimum 100000)
 ///         REACTIVE_FUNDING_WEI   (default 0, lREACT sent at deployment)
 ///         REACTIVE_CRON          (default 1000: CRON interval in blocks, one of 1, 10, 100, 1000, 10000)
-///         REACTIVE_MAX_PER_TICK  (default 10, maximum escrows examined per CRON tick)
+///         REACTIVE_MAX_PER_TICK  (default 10, maximum escrows examined per CRON tick, 1..50; out of range reverts)
 contract DeployReactive is Script {
     uint256 internal constant DEFAULT_CHAIN_ID = 11155111;
     uint256 internal constant DEFAULT_CALLBACK_GAS_LIMIT = 1_000_000;
@@ -24,11 +24,15 @@ contract DeployReactive is Script {
     /// @dev Default CRON interval: Cron1000 (~18 min on Lasna). Demo: REACTIVE_CRON=100 (~2 min).
     uint256 internal constant DEFAULT_CRON = 1000;
     uint256 internal constant DEFAULT_MAX_PER_TICK = 10;
+    /// @dev Mirror of EscrowReactiveRelay.MAX_PER_TICK_LIMIT (checked by the relay constructor too).
+    uint256 internal constant MAX_PER_TICK = 50;
 
     error DeployReactiveMissingAddress(string name);
     error DeployReactiveGasTooLow(uint256 gasLimit);
     error DeployReactiveGasTooHigh(uint256 gasLimit);
     error DeployReactiveUnknownCron(uint256 interval);
+    /// @notice F4: REACTIVE_MAX_PER_TICK outside 1..MAX_PER_TICK (= EscrowReactiveRelay.MAX_PER_TICK_LIMIT) (was truncated to uint16).
+    error DeployReactiveMaxPerTickOutOfRange(uint256 maxPerTick);
 
     function run() external returns (EscrowReactiveRelay reactive) {
         uint256 originChainId = _envUint("ORIGIN_CHAIN_ID", DEFAULT_CHAIN_ID);
@@ -45,6 +49,10 @@ contract DeployReactive is Script {
         if (escrowAddr == address(0)) revert DeployReactiveMissingAddress("ESCROW_ADDR");
         if (gasLimit < MIN_CALLBACK_GAS_LIMIT) revert DeployReactiveGasTooLow(gasLimit);
         if (gasLimit > type(uint64).max) revert DeployReactiveGasTooHigh(gasLimit);
+        // F4: checked before the uint16 cast (65546 used to become 10 silently).
+        if (maxPerTick == 0 || maxPerTick > MAX_PER_TICK) {
+            revert DeployReactiveMaxPerTickOutOfRange(maxPerTick);
+        }
 
         vm.startBroadcast();
         reactive = new EscrowReactiveRelay{value: funding}(

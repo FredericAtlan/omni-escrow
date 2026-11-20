@@ -2,13 +2,14 @@
 // state.ts / transitions.mjs, schema and subgraph documentation.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, existsSync, mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { ROOT, readFrozenAbi } from './abi-utils.mjs';
 import { TRANSITIONS } from '../packages/subgraph/shared/transitions.mjs';
-import { buildNetworks, buildStackSources, REQUIRED_VARS, STACKS } from '../scripts/subgraph-networks.mjs';
+import { buildNetworks, buildStackSources, buildV3Sources, REQUIRED_VARS, STACKS, V3_SOURCES } from '../scripts/subgraph-networks.mjs';
+import { ESCROW_ID_OFFSETS, V3_ESCROW_ID_OFFSET } from '../packages/subgraph/shared/stacks.mjs';
 
 const SUBGRAPH = join(ROOT, 'packages', 'subgraph');
 const read = (...p) => readFileSync(join(...p), 'utf8');
@@ -40,6 +41,7 @@ function parseDataSources(yaml) {
     apiVersion: /^ {6}apiVersion: *(\S+)/m.exec(c)?.[1],
     entities: [...c.matchAll(/^ {8}- ([A-Z]\w*)$/gm)].map((m) => m[1]),
     context: Object.fromEntries([...c.matchAll(/^ {6}(\w+):\n {8}type: *(\w+)\n {8}data: *"?([^"\n]+)"?$/gm)].map((m) => [m[1], { type: m[2], data: m[3] }])),
+    contextLines: [...c.matchAll(/^ {6}escrowIdOffset:\n {8}type: *BigInt\n {8}data: *"(\d+)"$/gm)].map((m) => m[1]),
   }));
 }
 
@@ -60,15 +62,20 @@ function walk(dir, skip = []) {
 }
 
 const ALL_DS = parseDataSources(MANIFEST);
-/** Main stack: the two sources without context (escrowIds unchanged). */
-const DS = ALL_DS.filter((d) => !d.context.stack);
-/** Dedicated stacks (E1, E4): copies of the two sources, with a context (stack name, escrowId offset). */
-const STACK_DS = ALL_DS.filter((d) => d.context.stack);
-const STACK_OFFSETS = { E1: '1000000', E4: '2000000' };
+/** v3 deployment: sources named <Contract>V3 (phase 2), checked by their own tests below. */
+const V3_DS = ALL_DS.filter((d) => d.name.endsWith('V3'));
+/** v2 deployment: every other source. */
+const V2_DS = ALL_DS.filter((d) => !d.name.endsWith('V3'));
+/** v2 main stack: the two sources without context (escrowIds unchanged). */
+const DS = V2_DS.filter((d) => !d.context.stack);
+/** v2 dedicated stacks (E1, E4): copies of the two sources, with a context (stack name, escrowId offset). */
+const STACK_DS = V2_DS.filter((d) => d.context.stack);
+/** Offsets of the single table (packages/subgraph/shared/stacks.mjs), as the manifest writes them. */
+const STACK_OFFSETS = { E1: String(ESCROW_ID_OFFSETS.e1), E4: String(ESCROW_ID_OFFSETS.e4) };
 
 test('dedicated stacks: each stack of STACKS declares DAOEscrow<Stack> and ProofVerifier<Stack>, exact copies of the main sources', () => {
   assert.deepEqual(ALL_DS.map((d) => d.name), ['DAOEscrow', 'ProofVerifier',
-    ...Object.keys(STACKS).flatMap((k) => [`DAOEscrow${k}`, `ProofVerifier${k}`])]);
+    ...Object.keys(STACKS).flatMap((k) => [`DAOEscrow${k}`, `ProofVerifier${k}`]), ...V3_SOURCES]);
   for (const d of STACK_DS) {
     const stack = d.name.replace(/^(DAOEscrow|ProofVerifier)/, '');
     const base = DS.find((b) => `${b.name}${stack}` === d.name);
@@ -98,7 +105,7 @@ test('two dataSources DAOEscrow and ProofVerifier, kind ethereum, network sepoli
     assert.equal(d.network, 'sepolia', `${d.name} : network`);
     assert.equal(d.sourceAbi, d.name);
   }
-  const networks = [...MANIFEST.matchAll(/^\s*network:\s*(\S+)/gm)].map((m) => m[1]);
+  const networks = [...MANIFEST.matchAll(/^ {4}network:\s*(\S+)/gm)].map((m) => m[1]);
   assert.deepEqual(networks, ALL_DS.map(() => 'sepolia'));
 });
 
@@ -145,6 +152,7 @@ test('every eventHandler has a signature present verbatim in packages/contracts/
   const declared = DS.flatMap((d) => d.events.map((e) => e.event));
   assert.equal(declared.length, 11);
   for (const ev of STACK_DS.flatMap((d) => d.events.map((e) => e.event))) assert.ok(signatures.has(ev), `${ev} missing from the frozen ABIs`);
+  // v3 sources: checked against the v3 ABIs (tests below).
   for (const ev of declared) assert.ok(signatures.has(ev), `${ev} missing from the frozen ABIs`);
   // Expected signatures of the verification/fallback events, recomputed from the ABI (not copied).
   for (const ev of ['EscrowVerified(indexed uint256,bytes32,uint64)', 'DeadlineExtended(indexed uint256,uint64,uint64)',
@@ -196,6 +204,7 @@ test('mappings: files and exported handlers present, versions from the installed
       assert.match(src, new RegExp(`export function ${handler}\\(event: \\w+\\): void`), `${d.file} : ${handler}`);
     }
   }
+  for (const d of V3_DS) assert.equal(d.apiVersion, '0.0.9', d.name);
   assert.deepEqual(DS.map((d) => d.file), ['./src/dao-escrow.ts', './src/proof-verifier.ts']);
 });
 
@@ -272,6 +281,7 @@ test('subgraph-networks.mjs (subprocess, dummy variables): compliant networks.js
         DAOEscrow: { address: FAKE_ENV.ESCROW_ADDR, startBlock: 1234567 },
         ProofVerifier: { address: FAKE_ENV.PROOF_VERIFIER_ADDR, startBlock: 1234568 },
         ...buildStackSources(),
+        ...buildV3Sources(ROOT, { pendingStartBlock: 1234567 }).sources,
       },
     });
     // Same structure as the repository networks.json, read by graph build --network sepolia.
@@ -551,7 +561,12 @@ test('schema.graphql: exact EscrowStatus enum and Escrow entity fields', () => {
   assert.equal(fields.get('resyncCount'), 'BigInt');
   assert.equal(fields.get('lastResyncAt'), 'BigInt');
   assert.equal(fields.get('resyncTxHash'), 'Bytes');
-  assert.equal(fields.size, 29);
+  // Deployment of the stack (v2, v3) and the v3 credit (EscrowPaymentCredited).
+  assert.equal(fields.get('deployment'), 'String');
+  assert.equal(fields.get('creditedTo'), 'Bytes');
+  assert.equal(fields.get('creditedAmount'), 'BigInt');
+  assert.equal(fields.get('creditTxHash'), 'Bytes');
+  assert.equal(fields.size, 33);
   const raw = read(SUBGRAPH, 'schema.graphql');
   assert.match(raw, /deadlineExtensions: \[DeadlineExtension!\]! @derivedFrom\(field: "escrow"\)/);
   assert.match(raw, /callbackSkips: \[CallbackSkip!\]! @derivedFrom\(field: "escrow"\)/);
@@ -609,4 +624,115 @@ test('subgraph package.json: exact versions, codegen/build/mock scripts, no auto
   assert.equal(installed.version, '0.98.1');
   const ts = JSON.parse(read(ROOT, 'node_modules', '@graphprotocol', 'graph-ts', 'package.json'));
   assert.equal(ts.version, '0.38.2');
+});
+
+// ------------------------------------------------------------------ v3 deployment (phase 2)
+
+const V3_ABI = (name) => JSON.parse(read(ROOT, 'deployments', 'abi', 'v3', `${name}.json`));
+const V3_NEW_DAO_EVENTS = ['EscrowPaymentCredited', 'EscrowCreditWithdrawn', 'EscrowGasToppedUp', 'CallbackFeeSet'];
+
+test('v3 sources: DAOEscrowV3, ProofVerifierV3, StreamEscrowV3, context stack v3 / deployment v3, offset from shared/stacks.mjs', () => {
+  assert.deepEqual(V3_DS.map((d) => d.name), [...V3_SOURCES]);
+  for (const d of V3_DS) {
+    assert.equal(d.kind, 'ethereum', d.name);
+    assert.equal(d.network, 'sepolia', d.name);
+    assert.equal(d.apiVersion, '0.0.9', d.name);
+    assert.equal(d.address, `0x${'0'.repeat(40)}`, `${d.name}: placeholder address`);
+    assert.equal(d.startBlock, 0, d.name);
+    assert.deepEqual(d.context.deployment, { type: 'String', data: 'v3' }, `${d.name}: deployment`);
+    // ABIs of the v3 deployment, same names as v2 (DAOEscrow.bind in the shared handlers resolves to the v3 ABI).
+    assert.deepEqual(d.abis, [{ name: d.sourceAbi, file: `../../deployments/abi/v3/${d.sourceAbi}.json` }], d.name);
+  }
+  // The escrow sources carry the v3 offset, equal to the single constant (a change there must change the yaml).
+  for (const name of ['DAOEscrowV3', 'ProofVerifierV3']) {
+    const d = V3_DS.find((x) => x.name === name);
+    assert.deepEqual(d.context.stack, { type: 'String', data: 'v3' }, name);
+    assert.deepEqual(d.context.escrowIdOffset, { type: 'BigInt', data: String(V3_ESCROW_ID_OFFSET) }, name);
+    assert.deepEqual(d.contextLines, [String(V3_ESCROW_ID_OFFSET)], name);
+  }
+  assert.equal(V3_ESCROW_ID_OFFSET, ESCROW_ID_OFFSETS.v3);
+  // Every offset of the manifest is one of the table, and no two stacks share one.
+  const all = ALL_DS.flatMap((d) => d.contextLines);
+  for (const o of all) assert.ok(Object.values(ESCROW_ID_OFFSETS).map(String).includes(o), o);
+  assert.equal(new Set(Object.values(ESCROW_ID_OFFSETS)).size, Object.keys(ESCROW_ID_OFFSETS).length);
+  // StreamEscrowV3 indexes no escrow: no stack, no offset.
+  assert.equal(V3_DS.find((x) => x.name === 'StreamEscrowV3').context.escrowIdOffset, undefined);
+});
+
+test('v3 ABIs: the v2 events keep their signatures (shared handlers), new events declared with their own handler', () => {
+  for (const name of ['DAOEscrow', 'ProofVerifier']) {
+    const v3 = new Set(V3_ABI(name).filter((e) => e.type === 'event').map(graphEventSignature));
+    for (const e of readFrozenAbi(name).filter((x) => x.type === 'event')) {
+      assert.ok(v3.has(graphEventSignature(e)), `${name}.${e.name}: signature changed in v3`);
+    }
+    // claimableAt (read by handleEscrowVerified through DAOEscrow.bind) is still there.
+    if (name === 'DAOEscrow') assert.ok(V3_ABI(name).some((e) => e.type === 'function' && e.name === 'claimableAt'));
+  }
+  const dao = V3_DS.find((d) => d.name === 'DAOEscrowV3');
+  const base = DS.find((d) => d.name === 'DAOEscrow');
+  assert.deepEqual(dao.events.slice(0, base.events.length), base.events, 'v2 handlers first, unchanged');
+  assert.deepEqual(dao.events.slice(base.events.length).map((e) => e.handler), V3_NEW_DAO_EVENTS.map((n) => `handle${n}`));
+  for (const [d, abiName] of [[dao, 'DAOEscrow'], [V3_DS.find((x) => x.name === 'ProofVerifierV3'), 'ProofVerifier'],
+    [V3_DS.find((x) => x.name === 'StreamEscrowV3'), 'StreamEscrow']]) {
+    const sigs = new Map(V3_ABI(abiName).filter((e) => e.type === 'event').map((e) => [e.name, graphEventSignature(e)]));
+    for (const { event, handler } of d.events) {
+      const n = event.slice(0, event.indexOf('('));
+      assert.equal(event, sigs.get(n), `${d.name}.${n}: signature from the v3 ABI`);
+      assert.equal(handler, `handle${n}`);
+      const src = read(SUBGRAPH, d.file);
+      assert.ok(new RegExp(`export function ${handler}\\(event: \\w+\\): void`).test(src) || new RegExp(`\\b${handler},`).test(src),
+        `${d.file}: ${handler} exported`);
+    }
+  }
+  assert.deepEqual(V3_DS.find((x) => x.name === 'StreamEscrowV3').events.map((e) => e.handler), ['handleGasToppedUp']);
+  assert.deepEqual(V3_DS.find((x) => x.name === 'ProofVerifierV3').events, DS.find((d) => d.name === 'ProofVerifier').events);
+});
+
+test('v3 mappings: no status write, no escrow created, new entities immutable', () => {
+  const v3 = functionsOf(read(SUBGRAPH, 'src', 'dao-escrow-v3.ts'));
+  for (const [name, body] of v3) {
+    assert.doesNotMatch(body, /\.status\s*=(?!=)|applyTransition\(|newEscrow\(|new Escrow\(/, name);
+  }
+  assert.match(v3.get('handleEscrowPaymentCredited'), /if \(escrow == null\) \{\s*infoNotYetLocked\(/);
+  assert.match(v3.get('handleEscrowPaymentCredited'), /escrow\.creditedTo = event\.params\.to;/);
+  const schema = read(SUBGRAPH, 'schema.graphql');
+  for (const t of ['CreditWithdrawal', 'GasTopUp', 'CallbackFeeChange']) {
+    assert.match(schema, new RegExp(`type ${t} @entity\\(immutable: true\\)`), t);
+  }
+  assert.match(read(SUBGRAPH, 'src', 'escrow-entity.ts'), /escrow\.deployment = deploymentName\(\);/);
+});
+
+test('subgraph-networks: v3 pending until the registry says v3, then read from it; --require-v3 refuses pending', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'subgraph-v3-'));
+  try {
+    const write = (rel, obj) => {
+      const p = join(dir, rel);
+      mkdirSync(dirname(p), { recursive: true });
+      writeFileSync(p, JSON.stringify(obj));
+    };
+    const A = (c) => `0x${c.repeat(40)}`;
+    const v2 = { version: 'v2', daoEscrow: A('1'), escrowStartBlock: 100, proofVerifier: A('2'), proofVerifierStartBlock: 99 };
+    const stack = { daoEscrow: A('3'), escrowStartBlock: 101, proofVerifier: A('4'), proofVerifierStartBlock: 101 };
+    write('deployments/testnet.json', v2);
+    write('deployments/testnet-outage.json', stack);
+    write('deployments/testnet-dry.json', stack);
+    const pending = buildNetworks({}, { root: dir }).sepolia;
+    assert.deepEqual(pending.DAOEscrow, { address: A('1'), startBlock: 100 }, 'v2 read from the registry without variables');
+    for (const n of V3_SOURCES) assert.deepEqual(pending[n], { address: `0x${'0'.repeat(40)}`, startBlock: 100 }, n);
+    assert.throws(() => buildNetworks({}, { root: dir, requireV3: true }), /pending/);
+    // After the redeploy: live registry v3, v2 archived.
+    write('deployments/archive/testnet-v2.json', v2);
+    write('deployments/testnet.json', { version: 'v3', daoEscrow: A('5'), escrowStartBlock: 200, proofVerifier: A('6'),
+      proofVerifierStartBlock: 199, streams: { streamEscrow: A('7') } });
+    const ready = buildNetworks({}, { root: dir, requireV3: true }).sepolia;
+    assert.deepEqual(ready.DAOEscrow, { address: A('1'), startBlock: 100 }, 'v2 from the archive');
+    assert.deepEqual(ready.DAOEscrowV3, { address: A('5'), startBlock: 200 });
+    assert.deepEqual(ready.ProofVerifierV3, { address: A('6'), startBlock: 199 });
+    assert.deepEqual(ready.StreamEscrowV3, { address: A('7'), startBlock: 200 }, 'stream start block: lower bound');
+    // Live registry v3 without the v2 archive: refused (the v2 runs would lose their source).
+    rmSync(join(dir, 'deployments/archive/testnet-v2.json'));
+    assert.throws(() => buildNetworks({}, { root: dir }), /archive the v2 registry first/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

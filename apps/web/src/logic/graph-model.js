@@ -104,7 +104,9 @@ export const EVENT_TO_EDGES = Object.freeze({
   FundsLocked: Object.freeze(['dao-verifier']),
   DeadlineExtended: Object.freeze(['dao-verifier']),
   MilestoneVerified: Object.freeze(['verifier-reactive']),
-  EscrowVerified: Object.freeze(['reactive-escrow']),
+  // EscrowVerified comes only from DAOEscrow.recordVerification, called by an account (in E1 the visitor), never by a
+  // Reactive callback: no edge travels, the halo lands on DAOEscrow (EVENT_HERE).
+  EscrowVerified: Object.freeze([]),
   FundsReleased: Object.freeze(['reactive-escrow', 'escrow-beneficiary']),
   FallbackClaimed: Object.freeze(['escrow-beneficiary']),
   FundsRefunded: Object.freeze(['escrow-dao']),
@@ -112,9 +114,10 @@ export const EVENT_TO_EDGES = Object.freeze({
 
 /**
  * Node where the turning halo lands after an event, when it is not the target of its last edge: the DAO extends the
- * deadline itself (the edge only shows that the proof window reopens).
+ * deadline itself (the edge only shows that the proof window reopens); the verification recorded on DAOEscrow
+ * (EscrowVerified, no edge) lands there.
  */
-export const EVENT_HERE = Object.freeze({ DeadlineExtended: 'dao' });
+export const EVENT_HERE = Object.freeze({ DeadlineExtended: 'dao', EscrowVerified: 'escrow' });
 
 /** Node where the halo lands on a step with no on-chain event: the deadline alert reaches the DAO; E4's gas story is the Reactive contract's. */
 export const STEP_HERE = Object.freeze({

@@ -13,7 +13,7 @@ const RUNBOOK = read('docs', 'RUNBOOK.md');
 const SCRIPT_DIR = join(ROOT, 'scripts', 'paid-on-merge');
 
 const SHA40 = /^[0-9a-f]{40}$/;
-const TRUSTED_REF = '${{ github.event.repository.default_branch }}';
+const TRUSTED_REF = '${{ github.event.pull_request.base.sha }}';
 const UNTRUSTED_REF = /head\.sha|merge_commit_sha|refs\/pull|head_ref|head\.ref|github\.sha/;
 
 /** Commit SHAs pinned in cockpit-pages.yml (`uses: owner/repo@<40 hex>`). */
@@ -44,15 +44,14 @@ export function workflowViolations(yml, { pinnedShas, runbookRefs }) {
   const code = lines.join('\n');
   const prTarget = /^\s{2}pull_request_target:/m.test(code);
 
-  // 1. Untrusted checkout: any ref pointing at PR code; under pull_request_target, only the default branch.
+  // 1. Untrusted checkout: any ref pointing at PR code; under pull_request_target, only the base commit of the PR (M14).
   for (const l of lines) {
     const m = /^\s*ref:\s*(.+)$/.exec(l);
     if (!m) continue;
     if (UNTRUSTED_REF.test(m[1])) v.push(`untrusted-checkout: ${m[1].trim()}`);
-    else if (prTarget && m[1].trim() !== TRUSTED_REF) v.push(`checkout-not-default-branch: ${m[1].trim()}`);
+    else if (prTarget && m[1].trim() !== TRUSTED_REF) v.push(`checkout-not-base-sha: ${m[1].trim()}`);
   }
-  // Every checkout step must set the trusted ref explicitly (the implicit ref of pull_request_target is the base,
-  // but an explicit ref keeps it reviewable) and drop the token.
+  // Every checkout step must set the trusted ref explicitly (an explicit ref keeps it reviewable) and drop the token.
   const steps = code.split(/\n(?=\s{6}- )/);
   for (const s of steps) {
     if (!/uses:\s*actions\/checkout@/.test(s)) continue;
@@ -90,6 +89,13 @@ export function workflowViolations(yml, { pinnedShas, runbookRefs }) {
     if (/\$\{\{\s*github\.event\.pull_request\./.test(body.join('\n'))) v.push('pr-expression-in-run');
   }
 
+  // 8. M14: the key is never released for code the PR could have changed: a guard step refuses a PR touching the
+  // proof scripts, their lockfile or .github, and it runs before the checkout.
+  const guard = code.indexOf('scripts/paid-on-merge/|');
+  if (guard < 0 || !/\\\.github\//.test(code) || !/exit 1/.test(code)) v.push('missing-protected-paths-guard');
+  else if (code.indexOf('actions/checkout@') >= 0 && guard > code.indexOf('actions/checkout@')) v.push('guard-after-checkout');
+  if (/default_branch/.test(code)) v.push('default-branch-reference');
+
   // 7. Protected environment.
   if (!/^\s+environment:\s*paid-on-merge\s*$/m.test(code)) v.push('missing-protected-environment');
   return v;
@@ -115,7 +121,7 @@ test('checkout of PR code (head.sha, merge_commit_sha, refs/pull) is caught', ()
     assert.notEqual(mutated, WORKFLOW);
     assert.ok(has(mutated, 'untrusted-checkout'), bad);
   }
-  assert.ok(has(WORKFLOW.replace(`ref: ${TRUSTED_REF}`, 'ref: some-branch'), 'checkout-not-default-branch'));
+  assert.ok(has(WORKFLOW.replace(`ref: ${TRUSTED_REF}`, 'ref: some-branch'), 'checkout-not-base-sha'));
   const persisting = WORKFLOW.replace(/^(\s+)persist-credentials: false$/m, '$1persist-credentials: true');
   assert.notEqual(persisting, WORKFLOW);
   assert.ok(has(persisting, 'checkout-persists-credentials'));
@@ -199,4 +205,43 @@ test('runbook: environment, secret and variables named, actions kept on a tag li
   const used = [...WORKFLOW.matchAll(/uses:\s*(\S+)/g)].map((m) => m[1]).filter((r) => !SHA40.test(r.split('@')[1]));
   // Every action kept on a tag (none at the moment: all pinned by SHA) must be listed in the runbook.
   for (const ref of used) assert.ok(OPTS.runbookRefs.has(ref), `${ref} listed in the runbook`);
+});
+
+test('M14: checkout is the base commit of the PR, the default branch is no longer used', () => {
+  assert.ok(WORKFLOW.includes(`ref: ${TRUSTED_REF}`));
+  assert.ok(has(WORKFLOW.replace(`ref: ${TRUSTED_REF}`, 'ref: ${{ github.event.repository.default_branch }}'), 'checkout-not-base-sha'));
+  assert.ok(has(WORKFLOW.replace(`ref: ${TRUSTED_REF}`, 'ref: ${{ github.event.repository.default_branch }}'), 'default-branch-reference'));
+});
+
+test('M14: the guard refuses a PR touching scripts/paid-on-merge/ (lockfile included) or .github/, before the checkout', () => {
+  assert.match(WORKFLOW, /\^\(scripts\/paid-on-merge\/\|\\\.github\/\)/);
+  assert.ok(WORKFLOW.indexOf('Refuse a PR that touches') < WORKFLOW.indexOf('actions/checkout@'));
+  const noGuard = WORKFLOW.replace('scripts/paid-on-merge/|', 'scripts/other/|');
+  assert.ok(has(noGuard, 'missing-protected-paths-guard'));
+  const noExit = WORKFLOW.replace('exit 1', 'exit 0');
+  assert.ok(has(noExit, 'missing-protected-paths-guard'));
+  // Renamed files are listed through previous_filename too.
+  assert.match(WORKFLOW, /previous_filename/);
+  // The PR number goes through env, never interpolated into run:.
+  assert.match(WORKFLOW, /PR_NUMBER: \$\{\{ github\.event\.pull_request\.number \}\}/);
+});
+
+test('M14: guard moved after the checkout is caught', () => {
+  const i = WORKFLOW.indexOf('      - name: Refuse a PR');
+  const j = WORKFLOW.indexOf('      - name: Check out');
+  const k = WORKFLOW.indexOf('      - name: Set up Node');
+  const swapped = WORKFLOW.slice(0, i) + WORKFLOW.slice(j, k) + WORKFLOW.slice(i, j) + WORKFLOW.slice(k);
+  assert.notEqual(swapped, WORKFLOW);
+  assert.ok(has(swapped, 'guard-after-checkout'));
+});
+
+test('M14: the header tells the truth (base commit, guard, forks) and the runbook documents the fork point', () => {
+  const header = WORKFLOW.split('\nname:')[0];
+  assert.match(header, /base commit/);
+  assert.match(header, /base\.sha/);
+  assert.match(header, /refuses the run/);
+  assert.match(header, /[Ff]orks?/);
+  assert.doesNotMatch(header, /checkout is the default branch/);
+  assert.match(runbookSection(RUNBOOK), /fork/i);
+  assert.match(runbookSection(RUNBOOK), /base commit/);
 });

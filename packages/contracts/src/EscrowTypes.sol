@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.29;
 
-/// @notice States of an escrow, in lifecycle order: Locked -> Proof submitted -> Released,
+/// @notice Label model of an escrow lifecycle (subgraph / interface labels): Locked -> Proof submitted -> Released,
 ///         or Locked -> Refunded (deadline passed without a verified proof).
-/// @dev The numeric values (0, 1, 2, 3) are indexed by the subgraph: do not reorder.
-///      Refunded is appended at the end of the enum to stay backward compatible.
+/// @dev NOT the on-chain status encoding (audit F3). DAOEscrow is the single source of the status codes it exposes
+///      as uint8 (escrowState, getEscrow, CallbackSkipped, EscrowResynced): 0 = None, 1 = Locked, 2 = Released,
+///      3 = Refunded, 4 = Verified (see the DAOEscrow header and docs/ESCROW-SPEC.md section 2). Never decode those
+///      codes with this enum: its 0 is Locked and its 1 is ProofSubmitted. The enum keeps its v1 numbering (0..3),
+///      used by EscrowTypes.label / canTransition and their tests only; it is not changed, so that v2 readers keep
+///      their codes. The errors below are those DAOEscrow and ProofVerifier import; DAOEscrow declares its other
+///      errors itself, with their parameters (IEscrowCore is a target ABI, not DAOEscrow's).
 enum EscrowState {
     Locked,
     ProofSubmitted,
@@ -29,6 +34,8 @@ struct Escrow {
 error DeadlineInPast();
 /// @notice The signer designated on lock is the zero address.
 error ZeroSigner();
+/// @notice The signer designated on lock is the DAO itself (the payer cannot approve its own payment).
+error SignerIsPayer();
 /// @notice The caller is not the DAO that locked the escrow.
 error NotEscrowDAO();
 /// @notice Refund requested before or at the deadline.

@@ -141,6 +141,7 @@ contract StreamSecurityFixesTest is StreamTestBase {
         address predicted = vm.computeCreateAddress(address(this), uint256(vm.getNonce(address(this))) + 1);
         ProofVerifier v = new ProofVerifier(predicted);
         DAOEscrow e = new DAOEscrow(address(v), address(usdc), address(proxy), reactiveContract);
+        e.setCallbackFee(0); // callback fee (M4) tested in CallbackFee.t.sol
         assertEq(address(e), predicted, "address prediction");
         assertEq(stream.MIN_RETENTION_FALLBACK_DELAY(), e.MIN_FALLBACK_DELAY());
         assertEq(stream.MAX_RETENTION_FALLBACK_DELAY(), e.MAX_FALLBACK_DELAY());

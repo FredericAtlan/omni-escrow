@@ -19,7 +19,10 @@ const CONTRACTS = Object.freeze([
   { name: 'ProofVerifier', chain: 'sepolia', chainId: DEPLOYMENT.originChainId, address: DEPLOYMENT.proofVerifier, explorerKey: 'help.verify.etherscan' },
   { name: 'DAOEscrow', chain: 'sepolia', chainId: DEPLOYMENT.originChainId, address: DEPLOYMENT.daoEscrow, explorerKey: 'help.verify.etherscan' },
   { name: 'EscrowReactiveRelay', chain: 'lasna', chainId: DEPLOYMENT.reactiveChainId, address: DEPLOYMENT.reactiveContract, explorerKey: 'help.verify.reactscan' },
-]);
+  // The two contracts of the streams (P4, paid by the second), when the record has them.
+  { name: 'StreamEscrow', chain: 'sepolia', chainId: DEPLOYMENT.originChainId, address: DEPLOYMENT.streams?.streamEscrow, explorerKey: 'help.verify.etherscan' },
+  { name: 'StreamReactiveRelay', chain: 'lasna', chainId: DEPLOYMENT.reactiveChainId, address: DEPLOYMENT.streams?.streamReactiveRelay, explorerKey: 'help.verify.reactscan' },
+].filter((c) => typeof c.address === 'string' && /^0x[0-9a-fA-F]{40}$/.test(c.address)));
 
 /**
  * Help '?' of the top bar (every page): a short modal panel, in English: what the project does, then the three modes, how to play with one's

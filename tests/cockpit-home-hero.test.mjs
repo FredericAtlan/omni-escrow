@@ -40,7 +40,7 @@ test('eyebrow, title and the three steps, word for word; no sentence repeating t
 test('proof line and "Real run, with proofs" (Real run of P1, its audit open) only when P1 has a testnet association', () => {
   const links = homeHeroLinks(CONFIG);
   assert.ok(links.proof);
-  assert.equal(t(links.proof.textKey), 'Tested for real on Ethereum Sepolia: 6 escrows, 5 trades paid by Reactive Network, 1 refund by the Reactive cron, re-assigned to a new trade.');
+  assert.equal(t(links.proof.textKey), 'Tested for real on Ethereum Sepolia: 6 escrows, 5 steps paid by Reactive Network, 1 refund by the Reactive cron, re-assigned to a new trade.');
   assert.match(t(links.proof.textKey), /Reactive/, 'Reactive named in the first lines (lot 2)');
   assert.equal(t(links.proof.linkKey), 'Real run, with proofs');
   assert.equal(links.proof.href, '#/scenario/P1/real-run?audit=1');

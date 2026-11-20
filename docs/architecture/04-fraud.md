@@ -18,4 +18,8 @@ flowchart TD
 
 - **EIP-712 signature** over the escrow id and the proof hash, bound to the chain and the verifier: no replay elsewhere.
 - **The homeowner names the signer**, in the lock call; not even the verifier's owner can change it.
+- **Known trust assumption (the trade's side).** The homeowner may name itself, or someone close, as the signer. If
+  nobody signs, the deadline passes and the funds go back to the homeowner: the trade has no on-chain dispute,
+  veto or extension. The trade must check the signer named in `EscrowTermsSet` / `getEscrowTerms` before starting the
+  work. Arbitration is out of scope (planned, not implemented).
 - **Tested as attacks**: one Foundry test per threat, invariants with a multi-actor handler, fuzzing at 1000 runs.

@@ -23,6 +23,18 @@
     "ProofVerifierE4": {
       "address": "0x0000000000000000000000000000000000000000",
       "startBlock": 0
+    },
+    "DAOEscrowV3": {
+      "address": "0x0000000000000000000000000000000000000000",
+      "startBlock": 0
+    },
+    "ProofVerifierV3": {
+      "address": "0x0000000000000000000000000000000000000000",
+      "startBlock": 0
+    },
+    "StreamEscrowV3": {
+      "address": "0x0000000000000000000000000000000000000000",
+      "startBlock": 0
     }
   }
 }

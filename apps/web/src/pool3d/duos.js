@@ -8,6 +8,7 @@ import { p4RecordOf } from '../logic/p4-real-run.js';
 import { p4StateAt, p4Summary } from '../logic/p4-replay.js';
 import { fromMicro } from '../logic/token-amount.js';
 import { auditHref } from './cockpit-links.js';
+import { approverOfRun } from './run-data.js';
 
 /** Amount in base units → '0.30', '0.066' (two decimals, three when the third one counts). */
 export function duoAmount(raw) {
@@ -15,20 +16,21 @@ export function duoAmount(raw) {
   return s.endsWith('0') ? s.slice(0, -1) : s;
 }
 
-const WHO_APPROVES = 'Who approves: the site inspector, a wallet apart from the homeowner.';
+// Who signs the approvals: read from the recorded run's wallets (run-data.js approverOfRun), never assumed.
+const P1_APPROVER = approverOfRun('P1');
 const escrowOf = (s) => `Escrow #${s.id} · ${s.stage}`;
 
 // ——— Pool project (P1, per task): the run steps of main.js (stage, trade, id, amount in base units, outcome, replaces). ———
 
 /** 1 · Lock: the homeowner locks the whole budget once; the first trade sees its money reserved before the work. */
-export function p1LockDuo(run, budget) {
+export function p1LockDuo(run, budget, approver = P1_APPROVER) {
   const first = run.find((s) => !s.replaces) ?? run[0];
   const escrows = run.filter((s) => !s.replaces).length;
   return Object.freeze({
     home: { side: 'home', big: duoAmount(budget), tone: 'ok', sub: 'test USDC locked', from: `${escrows} escrows, one per stage`,
       note: 'Released when the step is approved. Refunded by the Reactive cron if its deadline passes.', foot: 'No invoice to pay later.' },
     trade: { side: 'trade', who: first.trade, big: duoAmount(first.amount), tone: 'info', sub: 'test USDC reserved for you', from: escrowOf(first),
-      note: `Nobody can take it back before the deadline. ${WHO_APPROVES}`, foot: 'Paid by Reactive on approval.' },
+      note: `Nobody can take it back before the deadline. ${approver.note}`, foot: 'Paid by Reactive on approval.' },
   });
 }
 
@@ -51,10 +53,10 @@ export function p1RefundDuo(s, balance) {
 }
 
 /** 6 · Reassignment: the homeowner locks the refunded amount again (kind 'lock'), the new trade sees it reserved. */
-export function p1RelockDuo(s) {
+export function p1RelockDuo(s, approver = P1_APPROVER) {
   return Object.freeze({
     trade: { side: 'trade', who: s.trade, big: duoAmount(s.amount), tone: 'info', sub: 'test USDC reserved for you', from: escrowOf(s),
-      note: `Nobody can take it back before the deadline. ${WHO_APPROVES}`, foot: 'Paid by Reactive on approval.' },
+      note: `Nobody can take it back before the deadline. ${approver.note}`, foot: 'Paid by Reactive on approval.' },
   });
 }
 
@@ -131,13 +133,13 @@ export function p4RetentionDuo(s, stage) {
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /** Inner HTML of the end card: P1 from its run steps, P4 from its recorded summary (p4DuoData().summary). */
-export function endCardHtml(scenarioId, { run = [], p4 = null } = {}) {
+export function endCardHtml(scenarioId, { run = [], p4 = null, approver = approverOfRun(scenarioId === 'P1' ? 'P1' : 'P4') } = {}) {
   let title, lead, summary;
   if (scenarioId === 'P1') {
     const s = p1Summary(run);
     title = '🎉 The pool is built.';
     lead = `Reactive paid every step and refunded the late one, with no click from the homeowner.`;
-    summary = `Locked ${s.locked} · paid ${s.paid} · ${s.relocked} came back and was locked again · your actions after the lock: approvals only`;
+    summary = `Locked ${s.locked} · paid ${s.paid} · ${s.relocked} came back and was locked again · ${approver.apart ? 'approvals signed by Who approves, not by you' : 'your actions after the lock: approvals only'}`;
   } else {
     const s = p4?.summary;
     title = '🎉 The garden is finished.';

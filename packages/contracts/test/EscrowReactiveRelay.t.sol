@@ -56,6 +56,7 @@ contract EscrowReactiveRelayTest is Test {
         r = new EscrowReactiveRelay(block.chainid, predVerifier, block.chainid, predEscrow, GAS, CRON100, perTick);
         verifier = new ProofVerifier(predEscrow);
         escrow = new DAOEscrow(address(verifier), address(usdc), address(proxy), address(r));
+        escrow.setCallbackFee(0); // callback fee (M4) tested in CallbackFee.t.sol
         assertEq(address(escrow), predEscrow);
     }
 
@@ -143,9 +144,10 @@ contract EscrowReactiveRelayTest is Test {
     // ——— construction ———
 
     function test_Constructor_SubscribesEscrowEvents_CronAsleep() public view {
-        // 1 (MilestoneVerified, inherited) + 8 escrow events (including CallbackSkipped, EscrowResynced and FundsLocked,
-        // followed for the dust filter); CRON idle.
+        // 1 (MilestoneVerified, inherited) + 8 escrow events (GasToppedUp added in v3, M9) (including CallbackSkipped and
+        // EscrowResynced; FundsLocked no longer followed, L4); CRON idle.
         assertEq(sys.subscriptionCount(), 9);
+        assertEq(sys.subscriptionsTo(relay.GAS_TOPPED_UP_TOPIC0()), 1, "gas top-up tracked (M9)");
         assertEq(sys.subscriptionsTo(relay.ESCROW_RESYNCED_TOPIC0()), 1, "re-announcement tracked (v2)");
         assertEq(sys.subscriptionsTo(CRON100), 0, "no tick paid without an open escrow");
         assertFalse(relay.cronActive());
@@ -163,6 +165,16 @@ contract EscrowReactiveRelayTest is Test {
     }
 
     // ——— full loop: deadline passed → automatic refund ———
+
+    /// Audit 20/11, deadline decoding: EscrowTermsSet(uint256 indexed escrowId, address indexed signer, uint64 deadline) carries only
+    /// the deadline in its data (the signer is a topic). The relay reads exactly the deadline of the real log, not the
+    /// signer address.
+    function test_TermsSet_DecodesDeadlineNotSigner() public {
+        uint64 deadline = uint64(block.timestamp + 3 hours);
+        uint256 id = _lock(deadline);
+        (uint64 tracked,,,,,) = relay.entryOf(id);
+        assertEq(tracked, deadline, "deadline read from the EscrowTermsSet data");
+    }
 
     function test_Loop_ExpiredEscrow_RefundedAutomatically() public {
         uint64 deadline = uint64(block.timestamp + 1 hours);
@@ -305,7 +317,7 @@ contract EscrowReactiveRelayTest is Test {
     function test_Review_ClockSkew_SkippedRefundsAreNotCounted() public {
         uint64 deadline = uint64(block.timestamp + 1 hours);
         uint256 id = _lock(deadline);
-        for (uint256 k = 0; k < 5; k++) {
+        for (uint256 k = 0; k < relay.MAX_REFUND_SKIPS(); k++) {
             vm.warp(uint256(deadline) + 1); // Lasna "ahead"
             _tick();
             vm.warp(uint256(deadline) - 60); // the funds chain is not there yet
@@ -616,5 +628,108 @@ contract EscrowReactiveRelayTest is Test {
         (address d2, address b2, uint256 amt2, uint8 st2) = escrow.getEscrow(id);
         assertEq(usdc.balanceOf(address(escrow)), held);
         assertEq(abi.encode(d, b, amt, st), abi.encode(d2, b2, amt2, st2));
+    }
+
+    // ——— audit M6: bounded refund re-issues ———
+
+    function _refundRequests(uint256 id) internal view returns (uint256 c) {
+        uint256 total = sys.callbackCount();
+        for (uint256 i; i < total; ++i) {
+            (,,, bytes memory payload) = sys.callbackAt(i);
+            bytes4 sel;
+            uint256 eid;
+            assembly {
+                sel := mload(add(payload, 32))
+                eid := mload(add(payload, 68))
+            }
+            if (sel == DAOEscrow.refundExpired.selector && eid == id) ++c;
+        }
+    }
+
+    /// @dev M6: a refund skipped on a LOCKED escrow gives the attempt back at most MAX_REFUND_SKIPS times; a clock
+    ///      that never catches up can no longer make the relay ask forever.
+    function test_M6_LockedSkips_GiveBackBounded() public {
+        uint64 deadline = uint64(block.timestamp + 1 hours);
+        uint256 id = _lock(deadline);
+        for (uint256 k = 0; k < 20; k++) {
+            vm.warp(uint256(deadline) + 1); // Lasna "ahead"
+            _tick();
+            vm.warp(uint256(deadline) - 60); // the funds chain never catches up
+            _deliverAll();
+            vm.roll(block.number + relay.RETRY_BLOCKS());
+        }
+        assertEq(
+            _refundRequests(id), uint256(relay.MAX_ATTEMPTS()) + relay.MAX_REFUND_SKIPS(), "bounded refund requests"
+        );
+        assertEq(relay.openCount(), 0, "exhausted entry unlisted");
+        assertFalse(relay.cronActive(), "CRON off");
+        assertEq(escrow.escrowState(id), 1, "no fund moved");
+    }
+
+    /// @dev M6: MilestoneVerified missed by the relay; the refundExpired callback records the validated proof
+    ///      (EscrowVerified with its hash, CallbackSkipped with state VERIFIED): the relay then releases.
+    function test_M6_VerifiedAtVerifier_RefundCallbackTurnsIntoRelease() public {
+        uint64 deadline = uint64(block.timestamp + 1 hours);
+        uint256 id = _lock(deadline);
+        bytes32 h = keccak256("m6-proof");
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(signerKey, verifier.digest(id, h));
+        verifier.submitProof(id, h, abi.encodePacked(r, s, v)); // not forwarded: missed by the relay
+        vm.warp(uint256(deadline) + 1);
+        _tick();
+        vm.recordLogs();
+        _deliverAll(); // refundExpired: VERIFIED recorded, EscrowVerified forwarded -> release requested
+        _deliverAll(); // the release requested on EscrowVerified
+        assertEq(escrow.escrowState(id), 2, "released by the follow-up callback");
+        assertEq(usdc.balanceOf(beneficiary), AMOUNT);
+        assertEq(_refundRequests(id), 1, "a single refund request");
+        assertEq(relay.openCount(), 0);
+    }
+
+    /// @dev L7 (plan v2 1.4): the relay learns VERIFIED from a skipped refund but missed EscrowVerified (no proofHash).
+    ///      Before the fix the entry stayed listed for life (tick: `continue`) and the CRON was never unsubscribed.
+    ///      Now it leaves the watch list (EntryAwaitingProof); a resync carrying the hash releases the funds.
+    function test_B7_VerifiedSkipWithoutHash_UnlistedThenReleasedOnResync() public {
+        uint64 deadline = uint64(block.timestamp + 1 hours);
+        uint256 id = _lock(deadline);
+        bytes32 h = keccak256("b7-proof");
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(signerKey, verifier.digest(id, h));
+        verifier.submitProof(id, h, abi.encodePacked(r, s, v)); // MilestoneVerified missed
+        vm.warp(uint256(deadline) + 1);
+        _tick();
+        assertEq(sys.callbackCount(), 1, "refund requested");
+        // Deliver the refund callback, but forward only CallbackSkipped (EscrowVerified missed too).
+        (, address recipient,, bytes memory payload) = sys.callbackAt(0);
+        assembly {
+            mstore(add(payload, 36), sload(relay.slot))
+        }
+        delivered = 1;
+        vm.recordLogs();
+        vm.prank(address(proxy));
+        (bool ok,) = recipient.call(payload);
+        assertTrue(ok);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        for (uint256 i; i < logs.length; ++i) {
+            if (uint256(logs[i].topics[0]) == relay.ESCROW_VERIFIED_TOPIC0()) logs[i].topics[0] = bytes32(0);
+        }
+        _forward(logs);
+        (, bool verified,,,,) = relay.entryOf(id);
+        assertTrue(verified, "VERIFIED learnt from the skip");
+        assertEq(relay.openCount(), 0, "no hash: unlisted at once");
+        assertFalse(relay.cronActive(), "CRON unsubscribed");
+        for (uint256 i; i < 5; ++i) {
+            vm.roll(block.number + relay.RETRY_BLOCKS());
+            _tick();
+        }
+        assertEq(sys.callbackCount(), 1, "nothing more requested");
+        // A party re-announces the escrow: EscrowResynced carries the state and the hash -> release.
+        vm.warp(block.timestamp + escrow.RESYNC_COOLDOWN());
+        vm.recordLogs();
+        vm.prank(beneficiary);
+        escrow.resyncTerms(id);
+        _forward(vm.getRecordedLogs());
+        _deliverAll();
+        assertEq(escrow.escrowState(id), 2, "released");
+        assertEq(usdc.balanceOf(beneficiary), AMOUNT);
+        assertEq(relay.openCount(), 0);
     }
 }

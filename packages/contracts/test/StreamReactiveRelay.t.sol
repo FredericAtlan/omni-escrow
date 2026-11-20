@@ -37,6 +37,7 @@ abstract contract StreamRelayBase is Test {
         address predStream = vm.computeCreateAddress(address(this), uint256(n) + 1);
         relay = new StreamReactiveRelay(block.chainid, predStream, GAS, CRON100, 10);
         stream = new StreamEscrow(address(usdc), address(proxy), address(relay));
+        stream.setCallbackFee(0); // callback fee (M4) tested in StreamAuditV3.t.sol
         assertEq(address(stream), predStream);
         delivered = sys.callbackCount();
     }
@@ -45,7 +46,8 @@ abstract contract StreamRelayBase is Test {
         return t0 == relay.STREAM_OPENED_TOPIC0() || t0 == relay.CHECKED_IN_TOPIC0()
             || t0 == relay.STREAM_STOPPED_TOPIC0() || t0 == relay.STREAM_PAUSED_TOPIC0()
             || t0 == relay.STREAM_RESUMED_TOPIC0() || t0 == relay.STREAM_ACCEPTED_TOPIC0()
-            || t0 == relay.STREAM_EXTENDED_TOPIC0() || t0 == relay.RETENTION_SETTLED_TOPIC0();
+            || t0 == relay.STREAM_EXTENDED_TOPIC0() || t0 == relay.RETENTION_SETTLED_TOPIC0()
+            || t0 == relay.RETENTION_HELD_TOPIC0() || t0 == relay.GAS_TOPPED_UP_TOPIC0();
     }
 
     function _record(Vm.Log memory l, uint256 txHash, uint256 logIndex)
@@ -264,16 +266,27 @@ contract StreamReactiveRelayTest is StreamRelayBase {
         assertEq(_countRequests(PAUSE_SEL, id), 0);
     }
 
+    /// L3: the harness forwards RetentionHeld. A stop keeps the earned retention under warranty: the stream is no longer
+    ///     watched for absence (the CRON goes off), its warranty is parked, then settled by the relay and closed.
     function test_C5_StoppedStream_NoLongerWatched() public {
         uint256 id = _openForwarded(WINDOW);
         _warp(2 hours);
         _as(payer, abi.encodeCall(stream.stop, (id)));
         assertEq(relay.openCount(), 0);
-        assertTrue(relay.entryOf(id).terminal);
+        assertFalse(relay.entryOf(id).terminal, "a held retention is still to be settled");
+        assertTrue(relay.entryOf(id).parked, "warranty of the held retention parked");
         assertFalse(relay.cronActive(), "CRON switched off");
         _warp(10 days);
         _tick();
         assertEq(sys.callbackCount(), 0);
+        assertEq(_countRequests(PAUSE_SEL, id), 0, "never paused for absence once stopped");
+        _warp(WARRANTY);
+        _tick(); // slow clock: back to the watch list
+        _tick();
+        assertEq(_countRequests(SETTLE_SEL, id), 1);
+        _deliverPending();
+        assertEq(stream.state(id), uint8(StreamState.Settled));
+        assertTrue(relay.entryOf(id).terminal);
     }
 
     function test_C5_CheckInDisabled_NeverPaused() public {
@@ -448,7 +461,7 @@ contract StreamReviewRelayTest is StreamRelayBase {
         stream.open(artisan, 0, 0, 1, 0, 0, 0);
         vm.recordLogs();
         vm.prank(griefer);
-        stream.open(artisan, 0, 0, minCap, 0, 0, 0);
+        stream.open(artisan, 0, 1, minCap, 0, 0, 0);
         assertEq(_forward(), 1);
         assertFalse(relay.cronActive(), "nothing to watch: the CRON stays off");
         assertEq(relay.openCount(), 0);
@@ -456,7 +469,8 @@ contract StreamReviewRelayTest is StreamRelayBase {
         assertFalse(relay.cronActive());
     }
 
-    /// S-13 (fixed): a stream without check-in is listed at its acceptance, settled after its warranty, then dropped.
+    /// S-13 (fixed): a stream without check-in is watched from its acceptance, settled after its warranty, then dropped.
+    ///      M1: a warranty ending beyond PARK_HORIZON is first parked (slow clock only), then listed near its end.
     function test_S13_NoCheckInStream_WatchedFromAcceptance_ThenSettledAndDropped() public {
         vm.recordLogs();
         vm.prank(payer);
@@ -465,8 +479,8 @@ contract StreamReviewRelayTest is StreamRelayBase {
         assertFalse(relay.cronActive());
         vm.warp(block.timestamp + 1 hours);
         _send(payer, abi.encodeCall(stream.accept, (id)));
-        assertTrue(relay.cronActive(), "the warranty is now watched");
-        assertEq(relay.openCount(), 1);
+        assertTrue(relay.slowCronActive(), "the warranty is now watched (parked: slow clock)");
+        assertEq(relay.parkedCount(), 1);
         vm.warp(block.timestamp + 30 days);
         _tick();
         assertEq(_deliverPending(), 1, "retention settled by the relay");
@@ -475,13 +489,14 @@ contract StreamReviewRelayTest is StreamRelayBase {
         assertFalse(relay.cronActive(), "nothing left to watch: the CRON goes off");
     }
 
-    /// S-10: the relay does not see CapReached (derived state, no event). Once the check-in is overdue on a stream whose
-    ///      cap is reached, it requests pauseForAbsence, which reverts on the escrow (billed callback), at most
-    ///      MAX_ATTEMPTS times per check-in cycle. No state change, no fund moved.
-    function test_S2_CapReachedOverdue_PauseRequestsRevertAndAreBounded() public {
+    /// S-10 (fixed, audit L1): the relay mirrors the accrual from the events and knows when time alone earned the
+    ///      whole cap. Once the check-in is overdue on a stream whose cap was reached before its due time, it requests
+    ///      no pauseForAbsence (it would revert on the escrow, billed) and unlists the stream (EntryCapReached).
+    ///      Before the fix: MAX_ATTEMPTS reverting requests per check-in cycle.
+    function test_S2_CapReachedOverdue_NoPauseRequest() public {
         vm.recordLogs();
         vm.prank(payer);
-        // room = 3600 - 180 - 360 = 3060 USDC at 0.01 USDC/s: reached after 306,000 s (about 3.5 days) < 10-day window
+        // room = 3600 - 360 = 3240 USDC at 0.01 USDC/s: reached after 324,000 s (3.75 days) < 10-day window
         uint256 id = stream.open(artisan, 360e6, 10_000, CAP, 500, 30 days, 10 days);
         _forward();
         vm.warp(block.timestamp + 4 days);
@@ -491,10 +506,13 @@ contract StreamReviewRelayTest is StreamRelayBase {
         for (uint256 i; i < 6; ++i) {
             vm.roll(block.number + relay.RETRY_BLOCKS());
             _tick();
-            assertEq(_deliverPending(), 0, "every pause request reverts on a CapReached stream");
+            assertEq(_deliverPending(), 0, "nothing requested, nothing delivered");
         }
-        assertEq(_countRequests(PAUSE_SEL, id), relay.MAX_ATTEMPTS(), "bounded by MAX_ATTEMPTS");
-        assertEq(stream.streamOf(id).state, uint8(StreamState.Active), "stored state unchanged (reverted callbacks)");
+        assertEq(_countRequests(PAUSE_SEL, id), 0, "no pauseForAbsence on a CapReached stream");
+        assertTrue(relay.flowOf(id).capReached, "the relay knows the cap is reached");
+        assertFalse(relay.entryOf(id).listed, "unlisted until extend, accept or stop");
+        assertFalse(relay.cronActive(), "nothing left to watch: the CRON goes off");
+        assertEq(stream.streamOf(id).state, uint8(StreamState.Active), "stored state unchanged");
         assertEq(usdc.balanceOf(address(stream)), balBefore, "no fund moved");
     }
 }

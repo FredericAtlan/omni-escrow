@@ -124,6 +124,7 @@ export function p4StateAt(record, index) {
   let paidOut = 0n;
   let back = 0n;
   let relocked = false;
+  let relockedAmount = 0n;
   let bought = 0n;
   const purchases = [];
   const upto = Math.min(index, events.length - 1);
@@ -141,17 +142,20 @@ export function p4StateAt(record, index) {
     if (ev.kind === 'lock') s.status = 'locked';
     else if (ev.kind === 'approval') s.status = 'approved';
     else if (ev.kind === 'release') { s.status = 'paid'; s.paid = ev.paid; }
-    else if (ev.kind === 'opened') { s.status = 'streaming'; if (ev.relocked) relocked = true; }
+    else if (ev.kind === 'opened') { s.status = 'streaming'; if (ev.relocked) { relocked = true; relockedAmount += ev.cap ?? 0n; } }
     else if (ev.kind === 'checked-in' || ev.kind === 'accepted') s.status = s.status === 'paused' ? 'paused' : ev.kind === 'accepted' ? 'accepted' : 'streaming';
     else if (ev.kind === 'paused') s.status = 'paused';
     else if (ev.kind === 'stopped') { s.status = 'stopped'; s.paid = ev.paid; s.back = ev.back; back += ev.back; }
     else if (ev.kind === 'settled') { s.status = 'settled'; s.paid = ev.paid; }
   }
   const budget = big(record?.budget);
+  // Still locked = budget − paid out − refunded to the homeowner + what was re-locked from that refund. A stopped stream's
+  // refund is no longer locked (it was counted both 'still locked' and 'back to you').
+  const held = budget - paidOut - back + relockedAmount;
   const labour = rows.reduce((sum, r) => sum + state[r.id].paid, 0n);
   return Object.freeze({
     index: upto, rows: Object.freeze(rows.map((r) => Object.freeze({ ...r, ...state[r.id], txs: Object.freeze(state[r.id].txs) }))),
-    budget, paidOut, remaining: budget > paidOut ? budget - paidOut : 0n, back, relocked, bought, labour,
+    budget, paidOut, remaining: held > 0n ? held : 0n, back, relocked, bought, labour,
     purchases: Object.freeze(purchases), last: upto >= 0 ? events[upto] : null, finished: upto === events.length - 1,
   });
 }

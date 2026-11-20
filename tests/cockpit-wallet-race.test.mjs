@@ -239,7 +239,7 @@ test('engine, panel, screen and cards: CRON race, second escrow, late proof, adv
   // The "Refund manually" fallback does not duplicate the S5 button.
   assert.match(hook, /script\?\.callerSteps\?\.length \? \{ \.\.\.fallbackRaw, refund: false \}/);
   // E2: second escrow, late proof signed by the visitor, explicit gas, accepted 0x0 receipt.
-  assert.match(hook, /calls\.lock\(account, TRY_AMOUNT, account, deadline\), 'lock'\);[\s\S]*second: \{ escrowId: id, deadline \}/);
+  assert.match(hook, /calls\.lock\(account, TRY_AMOUNT, account, deadline\), 'lock', \{ value: await lockFee\(\) \}\);[\s\S]*second: \{ escrowId: id, deadline \}/);
   assert.match(hook, /send\(VERIFIER, data, 'lateProof', \{ gas: REVERT_GAS, allowRevert: true \}\)/);
   assert.match(hook, /walletAttempts\(lateStep, run\.late, 'ProofVerifier'\)/);
   assert.match(hook, /const followedId = run\.second\?\.escrowId \?\? run\.many\.at\(-1\) \?\? run\.escrowId;/);

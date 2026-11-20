@@ -4,7 +4,7 @@
 #
 # Run and signed by the operator only. Every transaction asks for a confirmation. The key is read from a file
 # outside the repository and is never printed. The "third party" of the forged proofs (S3, E6) is a throwaway key
-# created in memory for the duration of the scenario: never written, never printed, unfunded (it only signs).
+# created straight into a temporary keystore (deleted on exit): never kept in a variable, never printed, unfunded.
 #
 #   scripts/live-scenarios.sh --dry-run            dry run: reads and simulated calls, no key, no broadcast
 #   scripts/live-scenarios.sh                      plays S3 S4 S5 E2 E3 E6
@@ -14,7 +14,7 @@
 #
 # P1, the pool project: the homeowner locks five escrows at once, one per stage of the build (Deposit 30 %,
 # Excavation 20 %, Pool shell & liner 25 %, Filtration, pump & heating 15 %, Handover 10 % of POOL_BUDGET). Deposit,
-# Excavation, Pool shell and Handover are approved (proof from the homeowner, released by the reactive loop); the
+# Excavation, Pool shell and Handover are approved (proof from Who approves, released by the reactive loop); the
 # heating stage is never approved and the Reactive CRON refunds it after its deadline.
 # P1R, the same project finished by another trade: once the CRON has refunded the heating, the homeowner locks the
 # same amount again for the New heating installer, approves it and the reactive loop pays it. Recorded under
@@ -25,7 +25,11 @@
 # failed and its hash, visible on Etherscan, serves as evidence. The subgraph does not index them (no event).
 #
 # Variables (all optional):
-#   TESTBED_SECRETS_FILE  key file (DEPLOYER_PRIVATE_KEY), default OMNI_ESCROW_ENV_FILE or ~/.config/omni-escrow/testnet.env
+#   TESTBED_SECRETS_FILE  key file (DEPLOYER_PRIVATE_KEY, read alone into a throwaway keystore), default OMNI_ESCROW_ENV_FILE or ~/.config/omni-escrow/testnet.env
+#   ROLES_ENV_FILE        role key file of scripts/role-wallets.sh (default ~/.config/omni-escrow/roles.env). Its
+#                         ROLE_APPROVER_KEY is ALWAYS read: "Who approves" (designated signer, submits the proofs) is
+#                         never the account that locks, since DAOEscrow.lock refuses a signer equal to the payer
+#                         (SignerIsPayer). The run stops before any send if both give the same address.
 #   SEPOLIA_RPC_URL       default https://ethereum-sepolia-rpc.publicnode.com
 #   LASNA_RPC_URL         default https://lasna-rpc.rnk.dev/
 #   LIVE_AMOUNT           amount of each lock, in USDC base units (6 decimals), default 500000 (0.5 USDC)
@@ -56,6 +60,9 @@ set +x
 
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.foundry/bin:$PATH"
+# Keys scoped to the signing call (keystore, never --private-key nor exported), v3 callback fee: scripts/common.sh.
+# shellcheck source=scripts/common.sh
+source scripts/common.sh
 
 DRY=0
 WANTED=()
@@ -203,39 +210,46 @@ ESCROW=$(dep daoEscrow); VERIFIER=$(dep proofVerifier); REACTIVE=$(dep reactiveC
 for a in "$ESCROW" "$VERIFIER" "$REACTIVE" "$USDC"; do [[ "$a" =~ ^0x[0-9a-fA-F]{40}$ ]] || fail "address missing in $OUT_FILE."; done
 echo "DAOEscrow: $ESCROW · ProofVerifier: $VERIFIER · Reactive (Lasna): $REACTIVE · USDC: $USDC"
 
-step "Account (DAO, designated signer and submitter)"
+step "Accounts (Homeowner who locks, Who approves who signs and submits)"
 if [[ $DRY -eq 1 ]]; then
   DEPLOYER=$(dep sepoliaDeployer)
   [[ "$DEPLOYER" =~ ^0x[0-9a-fA-F]{40}$ ]] || fail "sepoliaDeployer missing from $OUT_FILE."
   SIGN=()
-  echo "Dry run: public account from the record ($DEPLOYER), no key read."
+  echo "Dry run: public account from the record ($DEPLOYER), deployer key not read (Who approves: derived from the role key file below)."
 else
   [[ -f "$SECRETS_FILE" ]] || fail "key file missing: $SECRETS_FILE"
-  set -a; # shellcheck disable=SC1090
-  source "$SECRETS_FILE"; set +a
-  [[ -n "${DEPLOYER_PRIVATE_KEY:-}" ]] || fail "DEPLOYER_PRIVATE_KEY empty in $SECRETS_FILE"
-  DEPLOYER=$(cast wallet address --private-key "$DEPLOYER_PRIVATE_KEY")
-  SIGN=(--private-key "$DEPLOYER_PRIVATE_KEY")
+  key_load "$SECRETS_FILE" DEPLOYER_PRIVATE_KEY deployer
+  DEPLOYER=$(key_addr deployer)
+  key_use deployer; SIGN=("${KEY_ARGS[@]}")
 fi
-# Designated signer of the proofs and its sender: the account itself, unless one wallet per role is asked for.
-SIGNER_ADDR=$DEPLOYER; SIGNER_KEY="${DEPLOYER_PRIVATE_KEY:-}"; SIGN_PROOF=(${SIGN[@]+"${SIGN[@]}"}); ROLE_MODE=0
+# Designated signer of the proofs (keystore alias) and its sender: always Who approves, from the role key file (control
+# audit: the payer never approves its own payment, DAOEscrow.lock reverts with SignerIsPayer).
+ROLE_MODE=0
+ROLES_FILE="${ROLES_ENV_FILE:-$HOME/.config/omni-escrow/roles.env}"
+[[ -f "$ROLES_FILE" ]] || fail "role key file missing: run scripts/role-wallets.sh --create first (Who approves needs its own wallet)."
+# Each role key goes into a throwaway keystore (the dry run also derives the public addresses from them); none is
+# printed, exported or put on a command line.
+role_addr() { # NAME → its address; the keystore stays under the alias role_<name>
+  local v="ROLE_${1}_KEY" a; a="role_$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+  key_defined "$ROLES_FILE" "$v" || fail "$v missing in the role key file."
+  [[ -f "${KEYS_DIR:-/nonexistent}/$a.addr" ]] || key_load "$ROLES_FILE" "$v" "$a"
+  ROLE_ADDR=$(key_addr "$a")
+}
+role_addr APPROVER; SIGNER_ADDR=$ROLE_ADDR; SIGNER_KEY=role_approver; SIGN_PROOF=()
+if [[ $DRY -eq 0 ]]; then key_use role_approver; SIGN_PROOF=("${KEY_ARGS[@]}"); fi
 if [[ "${ROLE_WALLETS:-}" == "1" ]]; then
   for s in "${WANTED[@]}"; do [[ "$s" == P1 || "$s" == P1R ]] || fail "ROLE_WALLETS=1 applies to P1 and P1R only (not $s)."; done
-  ROLES_FILE="${ROLES_ENV_FILE:-$HOME/.config/omni-escrow/roles.env}"
-  [[ -f "$ROLES_FILE" ]] || fail "role key file missing: run scripts/role-wallets.sh --create first."
-  set -a; # shellcheck disable=SC1090
-  source "$ROLES_FILE"; set +a
-  role_addr() { local v="ROLE_${1}_KEY"; [[ -n "${!v:-}" ]] || fail "$v missing in the role key file."; cast wallet address --private-key "${!v}"; }
-  # The keys stay in memory (the dry run also derives the public addresses from them); none is printed.
-  DEPLOYER=$(role_addr HOMEOWNER); SIGNER_ADDR=$(role_addr APPROVER)
-  TRADE_POOL=$(role_addr POOL_BUILDER); TRADE_EXCAVATION=$(role_addr EXCAVATION_CREW)
-  TRADE_HEATING=$(role_addr HEATING_INSTALLER); TRADE_HEATING_NEW=$(role_addr NEW_HEATING_INSTALLER)
+  role_addr HOMEOWNER; DEPLOYER=$ROLE_ADDR
+  role_addr POOL_BUILDER; TRADE_POOL=$ROLE_ADDR; role_addr EXCAVATION_CREW; TRADE_EXCAVATION=$ROLE_ADDR
+  role_addr HEATING_INSTALLER; TRADE_HEATING=$ROLE_ADDR; role_addr NEW_HEATING_INSTALLER; TRADE_HEATING_NEW=$ROLE_ADDR
   if [[ $DRY -eq 0 ]]; then
-    SIGN=(--private-key "$ROLE_HOMEOWNER_KEY"); SIGNER_KEY="$ROLE_APPROVER_KEY"; SIGN_PROOF=(--private-key "$ROLE_APPROVER_KEY")
+    key_use role_homeowner; SIGN=("${KEY_ARGS[@]}")
   fi
   ROLE_MODE=1
   echo "One wallet per role: Homeowner $DEPLOYER · Who approves $SIGNER_ADDR"
 fi
+[[ "$(printf '%s' "$DEPLOYER" | tr 'A-F' 'a-f')" != "$(printf '%s' "$SIGNER_ADDR" | tr 'A-F' 'a-f')" ]] \
+  || fail "Who approves and the account that locks share an address: give ROLE_APPROVER_KEY its own key (scripts/role-wallets.sh --create)."
 BENEFICIARY="${BENEFICIARY:-$(dep proofs.beneficiary)}"
 [[ "$BENEFICIARY" =~ ^0x[0-9a-fA-F]{40}$ ]] || BENEFICIARY="$DEPLOYER"
 for v in TRADE_EXCAVATION TRADE_POOL TRADE_HEATING TRADE_HEATING_NEW; do
@@ -265,6 +279,9 @@ echo "ETH Sepolia       : $(cast from-wei "$ETH_BAL")"
 echo "Reactive reserve  : $(cast from-wei "$RESERVE") lREACT"
 gte "$USDC_BAL" "$NEED" || fail "not enough USDC (Circle faucet, Ethereum Sepolia network), or lower LIVE_AMOUNT."
 gte "$RESERVE" 1 || fail "reactive contract reserve is empty: run scripts/reactive-topup.sh first."
+# v3 (audit M4): every lock() sends msg.value == callbackFee(), read on-chain (0 on a v2 record: lock not payable).
+FEE=$(callback_fee "$ESCROW" "$SEPOLIA_RPC_URL" "$OUT_FILE")
+echo "Callback fee      : $FEE wei per lock (DAOEscrow.callbackFee())"
 
 if gte "$ALLOW" "$NEED"; then
   echo "Allowance already sufficient: no approve."
@@ -287,7 +304,7 @@ do_lock() { # label delay(s) [amount] [beneficiary] → LOCK_ID, LOCK_TX, LOCK_D
   if [[ $DRY -eq 1 ]]; then
     if gte "$ALLOW" "$AMOUNT"; then
       cast call "$ESCROW" "lock(address,uint256,address,uint64)(uint256)" "$BENEFICIARY" "$AMOUNT" "$SIGNER_ADDR" "$LOCK_DEADLINE" \
-        --from "$DEPLOYER" --rpc-url "$SEPOLIA_RPC_URL" >/dev/null && echo "lock simulated: OK"
+        --value "$FEE" --from "$DEPLOYER" --rpc-url "$SEPOLIA_RPC_URL" >/dev/null && echo "lock simulated: OK (value $FEE wei)"
     else
       echo "lock cannot be simulated before the approve: checked in the real run."
     fi
@@ -295,23 +312,25 @@ do_lock() { # label delay(s) [amount] [beneficiary] → LOCK_ID, LOCK_TX, LOCK_D
     return 0
   fi
   local r
-  r=$(csend "$ESCROW" "lock(address,uint256,address,uint64)" "$BENEFICIARY" "$AMOUNT" "$SIGNER_ADDR" "$LOCK_DEADLINE" --rpc-url "$SEPOLIA_RPC_URL" "${SIGN[@]}")
+  FEE=$(callback_fee "$ESCROW" "$SEPOLIA_RPC_URL" "$OUT_FILE")  # re-read before each lock: the owner may change it
+  r=$(csend "$ESCROW" "lock(address,uint256,address,uint64)" "$BENEFICIARY" "$AMOUNT" "$SIGNER_ADDR" "$LOCK_DEADLINE" --value "$FEE" --rpc-url "$SEPOLIA_RPC_URL" "${SIGN[@]}")
   LOCK_ID=$(echo "$r" | lock_id); LOCK_TX=$(echo "$r" | txh)
   [[ -n "$LOCK_ID" ]] || fail "escrow id not found (no FundsLocked in receipt $LOCK_TX)."
   echo "Escrow #$LOCK_ID locked: $LOCK_TX"; record "$1.lockTx" "$LOCK_TX"
 }
 proof_hash() { cast keccak "live $1 $(date -u +%Y-%m-%dT%H:%M:%SZ) escrow $2"; }
-sign_digest() { # id proofHash key → signature
+sign_digest() { # id proofHash key-alias → signature (keystore of scripts/common.sh, no key on the command line)
   local digest
-  digest=$(cast call "$VERIFIER" "digest(uint256,bytes32)(bytes32)" "$1" "$2" --rpc-url "$SEPOLIA_RPC_URL")
-  cast wallet sign --no-hash "$digest" --private-key "$3"
+  digest=$(proof_digest "$VERIFIER" "$1" "$2" "$SEPOLIA_RPC_URL" "$SEPOLIA_ID") || fail "digest check failed: nothing signed."
+  key_use "$3"
+  cast wallet sign --no-hash "$digest" "${KEY_ARGS[@]}"
 }
 do_proof() { # label id → PROOF_HASH, PROOF_TX; valid proof from the designated signer, then wait for RELEASED
   PROOF_HASH=$(proof_hash "$1" "$2")
   confirm "$1: submit the proof signed by the designated signer (submitProof, escrow #$2)?"
   [[ $DRY -eq 1 ]] && { PROOF_TX="(dry run)"; return 0; }
   local sig r
-  sig=$(sign_digest "$2" "$PROOF_HASH" "$SIGNER_KEY")
+  sig=$(sign_digest "$2" "$PROOF_HASH" "$SIGNER_KEY") || fail "proof of escrow #$2 not signed."
   local k
   for k in $(seq 1 20); do
     cast call "$VERIFIER" "submitProof(uint256,bytes32,bytes)" "$2" "$PROOF_HASH" "$sig" --from "$SIGNER_ADDR" --rpc-url "$SEPOLIA_RPC_URL" >/dev/null 2>&1 && break
@@ -324,7 +343,7 @@ do_proof() { # label id → PROOF_HASH, PROOF_TX; valid proof from the designate
   echo "Escrow #$2 RELEASED."
 }
 do_forged() { # label id → FORGED_TX; proof signed by a throwaway key (third party), rejected with InvalidSignature
-  local ph third sig r
+  local ph sig r
   ph=$(proof_hash "$1-forged" "$2")
   if [[ $DRY -eq 1 ]]; then
     confirm "$1: send the proof signed by a third party (must fail: InvalidSignature)?"
@@ -343,9 +362,9 @@ do_forged() { # label id → FORGED_TX; proof signed by a throwaway key (third p
     sleep 3
   done
   [[ $ok -ge 3 ]] || fail "milestone of escrow #$2 still not visible on the RPC after 2 min."
-  # Third party's throwaway key: in memory only, never printed nor written; it signs, it pays nothing.
-  third=$(cast wallet new --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let j=JSON.parse(s);if(j&&j.data)j=j.data;console.log((Array.isArray(j)?j[0]:j).private_key)})')
-  sig=$(sign_digest "$2" "$ph" "$third"); third=""
+  # Third party's throwaway key: straight into a temporary keystore, never printed; it signs, it pays nothing.
+  key_new third_party
+  sig=$(sign_digest "$2" "$ph" third_party) || fail "forged proof of escrow #$2 not signed."
   expect_revert "InvalidSignature()" "$VERIFIER" "submitProof(uint256,bytes32,bytes)" "$2" "$ph" "$sig"
   echo "Simulation: InvalidSignature rejection confirmed."
   confirm "$1: send this third-party proof (transaction mined as failed, evidence of the rejection)?"
@@ -447,7 +466,7 @@ play_E2() {
     echo "Deadline passed: waiting for the CRON refund…"
     wait_state "$b" "$ST_REFUNDED" "$WAIT_REFUND_S" "REFUNDED (CRON tick)"
     local ph sig
-    ph=$(proof_hash E2b "$b"); sig=$(sign_digest "$b" "$ph" "$DEPLOYER_PRIVATE_KEY")
+    ph=$(proof_hash E2b "$b"); sig=$(sign_digest "$b" "$ph" "$SIGNER_KEY") || fail "late proof of escrow #$b not signed."
     expect_revert "ProofAfterDeadline(uint256,uint64)" "$VERIFIER" "submitProof(uint256,bytes32,bytes)" "$b" "$ph" "$sig"
     echo "Simulation: ProofAfterDeadline rejection confirmed."
     confirm "E2b: send the late, yet correctly signed, proof (transaction mined as failed)?"

@@ -39,8 +39,8 @@ contract DeployReactiveTest is Test {
         assertEq(address(r.verifier()), verifierAddr);
         assertEq(address(r.escrow()), escrowAddr);
         assertEq(uint256(r.callbackGasLimit()), 1_000_000);
-        // MilestoneVerified (verifier) + 8 escrow events (including EscrowResynced, v2, and FundsLocked, dust filter);
-        // CRON idle.
+        // MilestoneVerified (verifier) + 8 escrow events (including EscrowResynced, v2, and GasToppedUp, v3 M9;
+        // FundsLocked no longer followed, L4); CRON idle.
         assertEq(sys.subscriptionCount(), 9);
         (uint256 c, address k,,,,) = sys.lastSubscription();
         assertEq(c, 11155111);
@@ -57,7 +57,7 @@ contract DeployReactiveTest is Test {
         assertEq(uint256(r.originChainId()), 1);
         assertEq(uint256(r.destinationChainId()), 2);
         assertEq(uint256(r.callbackGasLimit()), 250_000);
-        assertEq(sys.subscriptionCount(), 18);
+        assertEq(sys.subscriptionCount(), 18); // 9 per relay (v3 GasToppedUp in, L4 FundsLocked out)
 
         // 2b. Demo CRON interval and batch per tick.
         vm.setEnv("REACTIVE_CRON", "100");
@@ -69,6 +69,18 @@ contract DeployReactiveTest is Test {
         vm.expectRevert(abi.encodeWithSelector(DeployReactive.DeployReactiveUnknownCron.selector, uint256(7)));
         script.run();
         vm.setEnv("REACTIVE_CRON", "");
+        // F4: out of range reverts instead of being truncated to uint16 (65546 used to become 10).
+        vm.setEnv("REACTIVE_MAX_PER_TICK", "65546");
+        vm.expectRevert(abi.encodeWithSelector(DeployReactive.DeployReactiveMaxPerTickOutOfRange.selector, uint256(65546)));
+        script.run();
+        vm.setEnv("REACTIVE_MAX_PER_TICK", "51");
+        vm.expectRevert(abi.encodeWithSelector(DeployReactive.DeployReactiveMaxPerTickOutOfRange.selector, uint256(51)));
+        script.run();
+        vm.setEnv("REACTIVE_MAX_PER_TICK", "0");
+        vm.expectRevert(abi.encodeWithSelector(DeployReactive.DeployReactiveMaxPerTickOutOfRange.selector, uint256(0)));
+        script.run();
+        vm.setEnv("REACTIVE_MAX_PER_TICK", "50");
+        assertEq(uint256(script.run().maxPerTick()), 50);
         vm.setEnv("REACTIVE_MAX_PER_TICK", "");
 
         // 3. Gas too low.

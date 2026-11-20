@@ -378,7 +378,7 @@
 .plan-tx-name { color: var(--oe-text-muted); }
 
 .plan-story { padding: var(--oe-space-3) var(--oe-space-4); border-radius: var(--oe-radius-lg); background: var(--oe-surface); border: 1px solid var(--oe-border); }
-.plan-summary { padding: var(--oe-space-4); border-radius: var(--oe-radius-lg); border: 1px solid var(--oe-border); background: var(--oe-surface); opacity: 0.7; transition: opacity var(--oe-dur-base) var(--oe-ease); }
+.plan-summary { padding: var(--oe-space-4); border-radius: var(--oe-radius-lg); border: 1px solid var(--oe-border); background: var(--oe-surface); opacity: 0.82; transition: opacity var(--oe-dur-base) var(--oe-ease); }
 .plan-summary.is-settled { opacity: 1; }
 .plan-summary-title { margin: 0 0 var(--oe-space-3); font-size: var(--oe-fs-lg); color: var(--oe-text); }
 .plan-summary-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--oe-space-3); margin: 0; }
@@ -492,10 +492,17 @@
 .plan-trust .plan-card-title { font-size: var(--oe-fs-md); }
 .plan-trust .plan-card > .plan-card-proof { grid-column: 2; grid-row: 3 / span 2; justify-self: end; align-self: end; min-height: 32px; }
 .plan-trust .plan-card > :is(.plan-card-badge, .plan-card-rule, .plan-card-note) { grid-column: 1; }
-/* 'proof ↗' (Real run): the cockpit's audit opened on this step, above the card's own Proof list. */
+/* The badge shares its row with 'Full audit ↗' (32 px): it keeps its own height instead of stretching to the row. */
+.plan-trust .plan-card > .plan-card-badge { align-self: center; }
+/* 'Full audit ↗' (Real run): the cockpit's audit opened on this step; the transactions stay visible as pills (decision of 20/11). */
 .plan-card-audit { display: inline-flex; align-items: center; min-height: 32px; font-size: var(--oe-fs-sm); font-weight: 600; color: var(--oe-accent); }
 .plan-trust .plan-card > .plan-card-audit { grid-column: 2; grid-row: 3; justify-self: end; }
 .plan-trust .plan-card:has(> .plan-card-audit) > .plan-card-proof { grid-row: 4 / span 2; }
+.plan-card-pills { list-style: none; margin: var(--oe-space-1) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--oe-space-1); font-size: var(--oe-fs-sm); }
+.plan-card-pill a { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 var(--oe-space-2); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-pill); color: var(--oe-text); text-decoration: none; }
+.plan-card-pill a:hover, .plan-card-pill a:focus-visible { border-color: var(--oe-accent); }
+.plan-card-pill small { color: var(--oe-text-muted); font-size: inherit; }
+.plan-card-pill.is-reactive a { border-color: var(--oe-accent); color: var(--oe-accent); font-weight: 600; }
 .plan-card-rule { margin: 0; font-size: var(--oe-fs-sm, 13px); color: var(--oe-text-muted); }
 .plan-card-rule.is-paid, .plan-card-rule.is-refundedThenPaid { color: var(--oe-state-released); }
 .plan-card-rule.is-refunded, .plan-card-rule.is-late { color: var(--oe-state-refunded); }
@@ -520,3 +527,18 @@
   .plan-trust .trust-col.is-rule { grid-column: auto; grid-row: auto; padding: var(--oe-space-1) 0; border: 0; }
   .plan-trust[data-pane="home"] > :not(.is-home), .plan-trust[data-pane="rule"] > :not(.is-rule), .plan-trust[data-pane="trade"] > :not(.is-trade) { display: none; }
 }
+
+/* Decisions of the reactive contract (Proof level): a chip per row, and the legend of the five decisions. */
+.reactive-decision { display: inline-block; padding: 0 var(--oe-space-2); border: 1px solid var(--oe-chain-lasna); border-radius: 999px; color: var(--oe-chain-lasna); font-size: 0.85em; font-weight: 600; white-space: nowrap; }
+.reactive-decision.is-pay { border-color: var(--oe-state-released); color: var(--oe-state-released); }
+.reactive-decision.is-refund { border-color: var(--oe-state-refunded); color: var(--oe-state-refunded); }
+.reactive-decision.is-retry { border-color: var(--oe-state-locked); color: var(--oe-state-locked); }
+.reactive-decision.is-ignore, .reactive-decision.is-unlist { border-color: var(--oe-border); color: var(--oe-text-muted); }
+.reactive-decisions { margin-top: var(--oe-space-3); padding-top: var(--oe-space-3); border-top: 1px solid var(--oe-border); }
+.reactive-decisions-title { margin: 0 0 var(--oe-space-2); font-weight: 600; }
+.reactive-decisions-list { display: grid; gap: var(--oe-space-1); margin: 0; padding: 0; list-style: none; }
+.reactive-decisions-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--oe-space-2); }
+
+/* S5: the 'Refund now' button stands out once it can be used. */
+.wallet-next.wallet-refund-now { width: 100%; font-size: 1.05em; box-shadow: 0 0 0 2px var(--oe-state-refunded); }
+.wallet-next.wallet-refund-now:disabled { box-shadow: none; }

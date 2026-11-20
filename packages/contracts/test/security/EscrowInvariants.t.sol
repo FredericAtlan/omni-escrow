@@ -51,6 +51,7 @@ contract EscrowInvariantsTest is EscrowTestBase {
         }
         uint256 held = usdc.balanceOf(address(escrow));
         assertEq(held, open, "balance == sum of LOCKED and VERIFIED escrows");
+        assertEq(escrow.totalOwed(), held, "totalOwed (on-chain conservation view) == balance");
         assertEq(handler.ghostLocked(), held + handler.ghostReleased() + handler.ghostRefunded(), "conservation");
         assertEq(
             usdc.balanceOf(beneficiary) + usdc.balanceOf(beneficiary2), handler.ghostReleased(), "beneficiary credits"

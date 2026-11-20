@@ -4,9 +4,15 @@ pragma solidity ^0.8.20;
 /// @title IEscrowCore
 /// @notice Target ABI of the reactive core (v1) of the generic escrow module.
 /// @dev Compatible superset of the frozen v1 ABI (packages/contracts/abi/DAOEscrow.json).
-///      States (enum EscrowState from EscrowTypes.sol, exposed as uint8 in the ABI): LOCKED, VERIFIED, RELEASED, REFUNDED.
+///      Target, not implemented as is (audit F3): DAOEscrow does not inherit this interface. Its status codes are
+///      0 = None, 1 = LOCKED, 2 = RELEASED, 3 = REFUNDED, 4 = VERIFIED (DAOEscrow header, docs/ESCROW-SPEC.md section 2),
+///      not the order listed below nor the EscrowState enum; several of its errors carry parameters (UnknownEscrow(id),
+///      ProofNotVerified(id)...) where this interface declares none; confirmVerification (cross-chain) is not
+///      implemented in v3. Read DAOEscrow's ABI for the deployed contract.
+///      States: LOCKED, VERIFIED, RELEASED, REFUNDED.
 ///      RELEASED and REFUNDED are terminal and mutually exclusive: a RELEASED escrow can never
 ///      become REFUNDED, and a REFUNDED escrow can never become RELEASED.
+///      The signer is never the locking DAO itself (SignerIsPayer): the payer does not approve its own payment.
 ///      Only the locking DAO (msg.sender of lock) can designate the signer, extend the deadline
 ///      and be refunded. No other account, including the owner of the verifier or of the escrow, can.
 interface IEscrowCore {
@@ -18,6 +24,8 @@ interface IEscrowCore {
     error ZeroAmount();
     /// @notice Zero proof signer on lock.
     error ZeroSigner();
+    /// @notice The proof signer designated on lock (or as a replacement) is the locking DAO itself.
+    error SignerIsPayer();
     /// @notice Deadline lower than or equal to block.timestamp.
     error DeadlineInPast();
     /// @notice The caller is not the locking DAO of this escrow.
@@ -118,10 +126,11 @@ interface IEscrowCore {
     ///      designates the signer of its own escrow, here and nowhere else.
     /// @param beneficiary beneficiary
     /// @param amount amount (transferFrom from the DAO)
-    /// @param signer designated proof signer
+    /// @param signer designated proof signer, different from the caller (SignerIsPayer)
     /// @param deadline deadline, strictly greater than block.timestamp
     /// @return escrowId assigned identifier
-    function lock(address beneficiary, uint256 amount, address signer, uint64 deadline) external returns (uint256 escrowId);
+    ///      v3 (audit M4): payable, msg.value must equal callbackFee() (callback fee kept in the gas reserve).
+    function lock(address beneficiary, uint256 amount, address signer, uint64 deadline) external payable returns (uint256 escrowId);
 
     /// @notice Manual refund after the deadline (frozen v1). Only the locking DAO can be refunded.
     /// @param escrowId escrow identifier
@@ -162,7 +171,8 @@ interface IEscrowCore {
     /// @param escrowId escrow identifier
     function claimFallback(uint256 escrowId) external;
 
-    /// @notice Extends the deadline to a later time. Only the locking DAO can extend.
+    /// @notice Extends the deadline to a later time. Only the locking DAO can extend. v3 (control audit M10): at most once
+    ///         per EXTEND_COOLDOWN and MAX_EXTENSIONS times per escrow (DAOEscrow.ExtendCooldown / ExtendLimit).
     /// @param escrowId escrow identifier
     /// @param newDeadline new deadline, strictly later than the current one
     function extendDeadline(uint256 escrowId, uint64 newDeadline) external;

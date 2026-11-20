@@ -6,6 +6,7 @@
 // formats the amount only from the escrow data (amount + token decimals + symbol), otherwise the sentence is
 // rendered without amount. No decimals or symbol is assumed here.
 import { hasCopy, t } from '../copy/en.js';
+import { reactiveTxOf } from './reactive-tx.js';
 
 const DECIMAL = /^(0|[1-9][0-9]*)$/;
 const SYMBOL = /^[A-Za-z0-9.$_-]{1,16}$/;
@@ -156,9 +157,10 @@ export function liveRunStages(deployment, escrowIds) {
   const runs = deployment?.liveScenarios;
   const ids = Array.isArray(escrowIds) ? escrowIds.map(tryNormalizeEscrowId) : [];
   if (!runs || typeof runs !== 'object' || ids.length === 0 || ids.includes(null)) return null;
-  const run = Object.values(runs).find((r) => Array.isArray(r?.escrowIds) && Array.isArray(r?.stages)
+  const found = Object.entries(runs).find(([, r]) => Array.isArray(r?.escrowIds) && Array.isArray(r?.stages)
     && r.escrowIds.length === ids.length && r.escrowIds.every((id, i) => tryNormalizeEscrowId(id) === ids[i]));
-  if (!run) return null;
+  if (!found) return null;
+  const [runKey, run] = found;
   const out = {};
   for (const s of run.stages) {
     const id = tryNormalizeEscrowId(s?.escrowId);
@@ -170,6 +172,8 @@ export function liveRunStages(deployment, escrowIds) {
       replaces: s.replaces === undefined || s.replaces === null ? null : tryNormalizeEscrowId(s.replaces),
       refundedBy: str(s.refundedBy),
       reactiveTx: str(s.reactiveTx),
+      // Chain of that transaction for this run (logic/reactive-tx.js): its proof link goes to the right explorer.
+      reactiveTxChain: reactiveTxOf(runKey, s)?.chain ?? null,
     });
   }
   return Object.freeze(out);

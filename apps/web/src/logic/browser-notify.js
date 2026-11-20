@@ -36,13 +36,18 @@ export function freshNotifications(previews, observations, { sinceS, sent = new 
 /**
  * Notification of the try (#/try) when its escrow closes on chain (state read every few seconds, so it never waits
  * for the subgraph): same title and body as the notifier's FundsReleased / FundsRefunded.
- * @param {{ state:'RELEASED'|'REFUNDED', escrowId:string|number, amount:string, to:string }} closing
+ * A run of several escrows (E5: 25 of 0.04 each) gives one notification that says how many escrows closed and the
+ * amount of each (never the amount of a single try for the whole batch).
+ * @param {{ state:'RELEASED'|'REFUNDED', escrowId:string|number, amount:string, to:string, count?:number }} closing
+ *   amount: of one escrow; count: escrows closed together (1 by default)
  */
-export function closingNotification({ state, escrowId, amount, to }) {
+export function closingNotification({ state, escrowId, amount, to, count = 1 }) {
   const kind = state === 'RELEASED' ? 'released' : state === 'REFUNDED' ? 'refunded' : null;
   if (!kind) return null;
-  const params = { channel: CHANNEL_NAME, id: String(escrowId), amount, to: shortHex(to ?? '') };
-  return { tag: `omni-escrow-${escrowId}-${kind}`, title: t(`push.${kind}.title`, params), body: t(`push.${kind}.body`, params) };
+  const n = Number.isSafeInteger(count) && count > 1 ? count : 1;
+  const params = { channel: CHANNEL_NAME, id: String(escrowId), amount, to: shortHex(to ?? ''), count: String(n) };
+  const body = n > 1 ? `push.${kind}.bodyMany` : `push.${kind}.body`;
+  return { tag: `omni-escrow-${escrowId}-${kind}`, title: t(`push.${kind}.title`, params), body: t(body, params) };
 }
 
 /** Shows one system notification when permitted. Returns true when shown. */

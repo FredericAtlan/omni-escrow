@@ -44,6 +44,21 @@ export function typicalRange(scenarioId, action) {
   return BY_ACTION[action] ?? null;
 }
 
+/**
+ * Typical duration of a whole run, in minutes [low, high]: the sum of the typical ranges of its steps, the low end
+ * rounded to the nearest minute, the high end rounded up. So the announced range never undercuts its own steps.
+ * @param {string} scenarioId
+ * @param {string[]} actions the steps of the run, in order (logic/wallet-scripts.js)
+ */
+export function runMinutes(scenarioId, actions) {
+  let lo = 0, hi = 0;
+  for (const a of actions) {
+    const r = typicalRange(scenarioId, a);
+    if (r) { lo += r[0]; hi += r[1]; }
+  }
+  return Object.freeze([Math.round(lo / 60), Math.ceil(hi / 60)]);
+}
+
 const minutes = (s) => {
   const m = s / 60;
   return Number.isInteger(m) ? String(m) : m.toFixed(1).replace(/\.0$/, '');

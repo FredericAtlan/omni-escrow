@@ -226,6 +226,12 @@ test('tracking page — Locked + Approve per step; Approve → Approved, then Pa
   assert.equal(mergeStepStatus(STEP_STATUS.LOCKED, STEP_STATUS.PAID), STEP_STATUS.PAID);
   assert.equal(mergeStepStatus(STEP_STATUS.DEADLINE_PASSED, STEP_STATUS.LOCKED), STEP_STATUS.DEADLINE_PASSED);
   assert.equal(mergeStepStatus(null, null), null);
+  // Audit v3, M26: an approval on the chain wins over a deadline the late subgraph still shows, both ways round.
+  assert.equal(mergeStepStatus(STEP_STATUS.DEADLINE_PASSED, STEP_STATUS.APPROVED), STEP_STATUS.APPROVED);
+  assert.equal(mergeStepStatus(STEP_STATUS.APPROVED, STEP_STATUS.DEADLINE_PASSED), STEP_STATUS.APPROVED);
+  // Paid or refunded still wins over an approval.
+  assert.equal(mergeStepStatus(STEP_STATUS.APPROVED, STEP_STATUS.PAID), STEP_STATUS.PAID);
+  assert.equal(mergeStepStatus(STEP_STATUS.REFUNDED, STEP_STATUS.APPROVED), STEP_STATUS.REFUNDED);
   // The screen renders the Approve button only through the card, from copy/en.js.
   const card = read('apps', 'web', 'src', 'components', 'PlanStepCard.jsx');
   assert.match(card, /onApprove && canApprove/);

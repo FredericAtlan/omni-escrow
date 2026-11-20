@@ -25,13 +25,13 @@ export function nextStepKey(step) {
 
 /**
  * Graph node where the visitor's next wallet action lands (logic/graph-model.js node ids): the DAO approves, locks,
- * extends or refunds; the proof goes to ProofVerifier; the fallback is claimed on DAOEscrow; the faucet and the top-up
+ * extends or refunds; the proof goes to ProofVerifier; the verification is recorded and the fallback claimed on DAOEscrow; the faucet and the top-up
  * feed the Reactive contract. Wait actions (Reactive acts, nothing to click) → null: the graph's own halo stays.
  */
 const ACTION_NODE = Object.freeze({
   [A.APPROVE]: 'dao', [A.LOCK]: 'dao', [A.EXTEND]: 'dao', [A.REFUND]: 'dao', [A.REAPPROVE]: 'dao', [A.RELOCK]: 'dao', [A.BATCH]: 'dao',
-  [A.SIGN]: 'verifier', [A.SUBMIT]: 'verifier', [A.FORGE]: 'verifier', [A.LATE]: 'verifier', [A.RECORD]: 'verifier',
-  [A.CLAIM]: 'escrow', [A.RESYNC]: 'escrow',
+  [A.SIGN]: 'verifier', [A.SUBMIT]: 'verifier', [A.FORGE]: 'verifier', [A.LATE]: 'verifier',
+  [A.RECORD]: 'escrow', [A.CLAIM]: 'escrow', [A.RESYNC]: 'escrow',
   [A.FAUCET]: 'reactive', [A.TOPUP]: 'reactive',
 });
 

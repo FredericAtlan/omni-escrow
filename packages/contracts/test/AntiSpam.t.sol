@@ -10,7 +10,7 @@ contract AntiSpamTest is EscrowTestBase {
     event MinLockAmountSet(uint256 oldMin, uint256 newMin);
 
     function test_Constants() public view {
-        assertEq(escrow.MIN_LOCK_AMOUNT_FLOOR(), 1_000);
+        assertEq(escrow.MIN_LOCK_AMOUNT_FLOOR(), 10_000);
         assertEq(escrow.MIN_LOCK_AMOUNT_CEILING(), 1_000_000e6);
         assertEq(escrow.MAX_LOCK_DURATION(), 365 days);
         assertEq(escrow.minLockAmount(), escrow.MIN_LOCK_AMOUNT_FLOOR(), "initial minimum = floor");
@@ -85,9 +85,9 @@ contract AntiSpamTest is EscrowTestBase {
     function test_SetMinLockAmount_EmitsAndStores() public {
         uint256 oldMin = escrow.minLockAmount();
         vm.expectEmit(address(escrow));
-        emit MinLockAmountSet(oldMin, 5_000);
-        escrow.setMinLockAmount(5_000);
-        assertEq(escrow.minLockAmount(), 5_000);
+        emit MinLockAmountSet(oldMin, 50_000);
+        escrow.setMinLockAmount(50_000);
+        assertEq(escrow.minLockAmount(), 50_000);
     }
 
     function test_SetMinLockAmount_BoundsInclusive() public {

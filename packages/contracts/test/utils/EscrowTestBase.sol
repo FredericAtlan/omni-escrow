@@ -49,6 +49,7 @@ abstract contract EscrowTestBase is Test {
         address predicted = vm.computeCreateAddress(address(this), uint256(vm.getNonce(address(this))) + 1);
         v = new ProofVerifier(predicted);
         e = new DAOEscrow(address(v), address(usdc), proxy_, reactive_);
+        e.setCallbackFee(0); // callback fee (M4) tested in CallbackFee.t.sol
         assertEq(address(e), predicted, "address prediction");
     }
 

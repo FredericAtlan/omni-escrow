@@ -24,8 +24,11 @@ test('stacks: E1 and E4 on their dedicated stack, offsets identical to the subgr
   const manifest = read('packages', 'subgraph', 'subgraph.yaml');
   for (const [stack, offset] of Object.entries(STACK_OFFSETS)) {
     assert.match(manifest, new RegExp(`data: ${stack}\\n {6}escrowIdOffset:\\n {8}type: BigInt\\n {8}data: "${offset}"`), stack);
+    // Phase 2: the v3 offset is written in the registry only once it describes v3 (subgraph.stacks.v3).
+    if (stack === 'v3' && DEPLOYMENTS.main.version !== 'v3') continue;
     assert.equal(DEPLOYMENTS.main.subgraph.stacks[stack].escrowIdOffset, offset, `${stack}: testnet.json`);
   }
+  assert.deepEqual(Object.keys(STACK_OFFSETS), ['e1', 'e4', 'v3']);
   assert.equal(indexedEscrowId('1', 'e1'), '1000001');
   assert.equal(indexedEscrowId(2n, 'e4'), '2000002');
   assert.equal(indexedEscrowId('7'), '7');
@@ -75,7 +78,7 @@ test('E1 engine and panel: record / claim buttons, generic fallback and late ale
   assert.match(hook, /calls\.recordVerification\(run\.escrowId\), 'recordVerification'/);
   assert.match(hook, /calls\.claimFallback\(run\.escrowId\), 'claimFallback'/);
   assert.match(hook, /script\?\.ownFallback \|\| \(dryRun && !run\.toppedUp\) \? \{ \.\.\.fallbackRaw, refund: false, claim: false \}/);
-  assert.match(hook, /\.map\(\(id\) => indexedEscrowId\(id, stack\)\)/);
+  assert.match(hook, /\.map\(\(id\) => indexedEscrowId\(id, indexStack\)\)/);
   assert.match(hook, /setSpender\(ESCROW\)/);
   const panel = read('apps', 'web', 'src', 'components', 'WalletPanel.jsx');
   assert.match(panel, /record: 'wallet\.step\.record', claim: 'wallet\.step\.claim'/);

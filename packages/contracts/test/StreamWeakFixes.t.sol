@@ -40,6 +40,7 @@ contract StreamWeakFixesTest is StreamTestBase {
     function _blSetup() internal {
         bl = new BlacklistToken();
         bs = new StreamEscrow(address(bl), address(proxy), reactiveContract);
+        bs.setCallbackFee(0); // callback fee (M4) tested in StreamAuditV3.t.sol
         bl.mint(payer, FUNDS);
         vm.prank(payer);
         bl.approve(address(bs), type(uint256).max);
@@ -246,6 +247,7 @@ contract StreamWeakFixesTest is StreamTestBase {
     function test_C6_ReentrantWithdrawCredit_Refused_NoDoublePayment() public {
         ReentrantStreamToken rt = new ReentrantStreamToken();
         StreamEscrow rs = new StreamEscrow(address(rt), address(proxy), reactiveContract);
+        rs.setCallbackFee(0); // callback fee (M4) tested in StreamAuditV3.t.sol
         CreditThief thief = new CreditThief(rs);
         rt.mint(payer, CAP);
         vm.prank(payer);
@@ -382,14 +384,21 @@ contract StreamWeakFixesTest is StreamTestBase {
         assertLe(stream.owedNow(id), _s(id).cap - _s(id).retention);
     }
 
+    /// @dev Translated (ZeroRate): open now refuses a zero-rate stream that could never reach its cap, so the
+    ///      zero-rate case is a full deposit (CapReached at open): extend 0 is still refused (InvalidAmount), and any
+    ///      amendment is refused because the stream would never reach its new cap.
     function test_C2_ZeroRateStream_RefusesZeroExtend_AcceptsPositive() public {
-        uint256 id = _open(0, 0, CAP, RET_BPS, WARRANTY, 0);
+        vm.prank(payer);
+        vm.expectRevert(IStreamEscrow.ZeroRate.selector);
+        stream.open(artisan, 0, 0, CAP, RET_BPS, WARRANTY, 0);
+        uint256 id = _open(CAP, 0, CAP, RET_BPS, WARRANTY, 0);
         _asPayer();
         vm.expectRevert(IStreamEscrow.InvalidAmount.selector);
         stream.extend(id, 0);
         _asPayer();
+        vm.expectRevert(abi.encodeWithSelector(IStreamEscrow.ExtendTooSmall.selector, type(uint256).max));
         stream.extend(id, 1);
-        assertEq(_s(id).cap, CAP + 1);
+        assertEq(_s(id).cap, CAP);
     }
 
     function test_C2_HugeRate_MinimumSaturates() public {

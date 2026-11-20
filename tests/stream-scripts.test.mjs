@@ -22,10 +22,14 @@ for (const f of SCRIPTS) {
     assert.equal(r.status, 0, r.stderr + r.stdout);
     assert.match(r.stdout, /Dry run complete/);
     assert.equal(read('deployments/testnet.json'), before, 'record untouched');
-    // The dry path ends before any cast / forge call and before the key file is sourced.
+    // The dry path ends before any cast / forge call and before the key file is read (B13: the key is read alone,
+    // into a throwaway keystore, by key_load of scripts/common.sh, itself sourced after the dry path).
     const src = read(f);
     const dryEnd = src.indexOf('exit 0');
-    assert.ok(dryEnd > 0 && dryEnd < src.indexOf('source "$OMNI_ESCROW_ENV_FILE"'));
+    const keyRead = src.indexOf('key_load "$OMNI_ESCROW_ENV_FILE"');
+    assert.ok(dryEnd > 0 && keyRead > 0 && dryEnd < keyRead);
+    assert.ok(dryEnd < src.indexOf('source scripts/common.sh'));
+    assert.doesNotMatch(src, /source "\$OMNI_ESCROW_ENV_FILE"|set -a/, 'the key file is never sourced nor exported');
     const code = src
       .slice(0, dryEnd)
       .split('\n')

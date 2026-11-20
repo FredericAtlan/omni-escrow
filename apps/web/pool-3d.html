@@ -177,12 +177,15 @@
       #planpanel h2 { margin:0; font-size:15px; } #planpanel h3 { margin:10px 0 4px; font-size:13px; text-transform:uppercase; letter-spacing:.05em; }
       #planpanel .pp-plan svg { display:block; width:100%; height:auto; border-radius:6px; background:#f7f6f1; }
       #planpanel .pp-list { list-style:none; margin:0; padding:0; }
-      #planpanel .pp-row { display:flex; gap:8px; padding:5px 6px; border-radius:8px; cursor:pointer; font-size:13px; }
-      #planpanel .pp-row:hover, #planpanel .pp-row:focus-visible, #planpanel .pp-row.is-chosen { background:#f2b63240; outline:none; }
+      #planpanel .pp-row { display:flex; flex-wrap:wrap; gap:0 8px; padding:5px 6px; border-radius:8px; font-size:13px; }
+      #planpanel .pp-pick { all:unset; display:flex; gap:8px; flex:1 1 auto; min-width:0; cursor:pointer; }
+      #planpanel .pp-links { flex-basis:100%; padding-left:26px; }
+      #planpanel .pp-row:hover, #planpanel .pp-row:focus-within, #planpanel .pp-row.is-chosen { background:#f2b63240; }
+      #planpanel .pp-pick:focus-visible { outline:2px solid currentColor; outline-offset:2px; border-radius:4px; }
       #planpanel .pp-row.is-active { background:#3fcf9b40; box-shadow:inset 3px 0 0 #3fcf9b; }
       #planpanel .pp-now { position:sticky; top:20px; z-index:1; margin:0 0 6px; padding:6px 8px; border-radius:8px; font-size:13px; background:var(--panel-solid); -webkit-backdrop-filter:var(--panel-blur); backdrop-filter:var(--panel-blur); box-shadow:inset 3px 0 0 var(--accent); }
       #planpanel .pp-plan-fold > summary { cursor:pointer; font-size:12px; text-transform:uppercase; letter-spacing:.05em; padding:2px 0 4px; }
-      #planpanel.read-only .pp-row { cursor:default; }
+      #planpanel.read-only .pp-row, #planpanel.read-only .pp-pick { cursor:default; }
       #planpanel .pp-pills { display:inline-flex; gap:4px; margin-left:2px; } #planpanel .pp-pill { font-size:11px; border-radius:999px; padding:0 6px; background:var(--panel-line); }
       #endcard { position:fixed; z-index:5; left:50%; top:50%; transform:translate(-50%, -50%); width:min(460px, calc(100% - 32px)); max-height:calc(100% - 32px); overflow:auto; background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:16px; padding:18px 20px; box-shadow:0 12px 40px #0004; }
       #endcard[hidden] { display:none; }
@@ -192,7 +195,7 @@
       #planpanel .pp-n { font-weight:700; min-width:16px; } #planpanel .pp-badge { font-size:11px; border:1px solid var(--panel-line); border-radius:999px; padding:0 6px; }
       #planpanel .pp-links a, #planpanel .pp-cta-link { color:#9ff0cf; }
       #planpanel .pp-say { font-size:13px; margin:8px 0; }
-      #planpanel .pp-cta { display:flex; flex-direction:column; gap:6px; margin-top:12px; position:sticky; bottom:-10px; padding:6px 0; }
+      #planpanel .pp-cta { display:flex; flex-direction:column; gap:6px; margin:12px -12px 0; position:sticky; bottom:-10px; z-index:1; padding:8px 12px 10px; background:var(--panel-solid, var(--card)); -webkit-backdrop-filter:var(--panel-blur); backdrop-filter:var(--panel-blur); border-top:1px solid var(--panel-line); }
       #planpanel .pp-audit { margin:10px 0 0; } #planpanel .pp-audit .audit-open { width:100%; }
       #planpanel .pp-cta-link { display:block; text-align:center; border:1px solid var(--panel-line); border-radius:10px; padding:6px 10px; text-decoration:none; }
       #planpanel.folded { width:auto; padding:4px; } #planpanel.folded #planpanel-body, #planpanel.folded h2 { display:none; }
@@ -218,7 +221,8 @@
       <div class="medal-head"><span class="medal-title">Plan</span><button type="button" id="medal-toggle" aria-controls="medallion" aria-expanded="true">Plan ▴</button></div>
       <div class="medal-view"></div>
     </div>
-    <div class="hud">
+    <!-- The title and the page controls form the banner landmark (axe region, 20/11). -->
+    <header class="hud">
       <h1>Omni-Escrow · the pool project<small id="hud-scenario" class="hud-scenario"></small></h1>
       <button type="button" class="primary" id="play">Replay the real run</button>
       <button type="button" id="pause" aria-pressed="false">❚❚ Pause</button>
@@ -227,7 +231,7 @@
       <button type="button" id="change">Change scenario</button>
       <button type="button" id="sound" hidden aria-pressed="false" title="Party music: off until you switch it on">🔇 Sound off</button>
       <a class="back" href="./index.html#/">Back to the cockpit</a>
-    </div>
+    </header>
     <div class="dock">
       <div class="sheet" id="sheet">
         <button type="button" class="fold chips-fold" id="chips-fold" aria-controls="chips chips-p4" aria-expanded="true"><span class="for-p1">Stages</span><span class="for-p4">Streams &amp; contracts</span> <span class="fold-mark">▾</span></button>

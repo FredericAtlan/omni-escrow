@@ -1,11 +1,11 @@
-// Phone screens of the 3D page, drawn on a canvas: the homeowner approves a stage or locks it again, the trades see
+// Phone screens of the 3D page, drawn on a canvas: the approver (Who approves, or the homeowner, per the record) signs off a stage, the homeowner locks one again, the trades see
 // their wallet credited, the homeowner sees a refund. Rendering of the validated design prototype, moved as it is.
 import * as THREE from 'three';
 
 /**
  * One large phone (a group in `world.scene`, hidden until a phone moment) and the function that draws its screen.
  * @param {{ scene: THREE.Scene, M: Function, rbox: Function, mesh: Function, box: Function }} world
- * @param {(raw: number) => string} usdc amount in base units → '0.30'
+ * @param {(raw: number) => string} usdc amount in base units → '0.30', '0.034' (duos.js duoAmount: three decimals when they count)
  */
 export function createPhone(world, usdc) {
   const { scene, M, rbox, mesh, box } = world;
@@ -34,7 +34,8 @@ export function createPhone(world, usdc) {
     g.fillStyle = '#14231b'; g.font = '600 20px system-ui'; g.textAlign = 'left'; g.fillText('9:41', 28, 40); g.textAlign = 'right'; g.fillText('Sepolia ●', W - 28, 40);
     g.fillStyle = wallet ? '#1e3a5f' : '#004d40'; g.fillRect(0, 60, W, 100);
     g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = 'bold 32px system-ui'; g.fillText(wallet ? 'Wallet' : 'Omni-Escrow', 28, 106);
-    g.font = '21px system-ui'; g.fillText(wallet ? d.who : 'Pool project · homeowner', 28, 140);
+    // d.role: who holds this phone when it is not the homeowner (an approval signed by Who approves, run-data.js).
+    g.font = '21px system-ui'; g.fillText(wallet ? d.who : `Pool project · ${d.role ?? 'homeowner'}`, 28, 140);
     if (wallet) {
       const refund = kind === 'refund';
       g.textAlign = 'center'; g.fillStyle = refund ? '#c4571c' : '#0b7a5a'; g.font = 'bold 92px system-ui'; g.fillText('+' + usdc(d.amount), W / 2, 300);

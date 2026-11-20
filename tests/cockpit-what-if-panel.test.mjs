@@ -11,11 +11,11 @@ import { read } from './cockpit-scenario-helpers.mjs';
 const CONFIG = JSON.parse(read('config', 'live-scenarios.json'));
 const MODEL = whatIfModel(SCENARIOS, CONFIG);
 
-test('three groups of compact rows { id, title, outcome } with no action', () => {
+test('three groups of compact rows { id, title, outcome, negative } with no action', () => {
   assert.deepEqual(MODEL.groups.map((g) => g.title), ['Single job', 'Your money is safe', 'It keeps running']);
   for (const g of MODEL.groups) {
     for (const row of g.rows) {
-      assert.deepEqual(Object.keys(row).sort(), ['id', 'outcome', 'simulated', 'title']);
+      assert.deepEqual(Object.keys(row).sort(), ['id', 'negative', 'outcome', 'simulated', 'title']);
       assert.ok(row.title && row.outcome, row.id);
     }
   }

@@ -167,5 +167,5 @@ export function firstUnsettled(rows) {
 /** Index of the current Live step (first unsettled row), or the last row when all are settled. */
 export function liveCurrent(rows) {
   const i = rows.findIndex((r) => r.status === COMPARISON.PENDING || r.status === COMPARISON.NOT_RUN);
-  return i < 0 ? rows.length - 1 : Math.max(0, i - 1);
+  return i < 0 ? rows.length - 1 : i;
 }

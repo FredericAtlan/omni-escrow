@@ -78,7 +78,7 @@ export function planEscrows(events, escrowIds, { cronRefunds = null, until = nul
     return [id, {
       escrowId: id, amount: null, state: null, deadline: null, lockedAt: null, verifiedAt: null, closedAt: null, events: [],
       ownerActions: 0, manualRefunds: 0, approved: false, refundByCron: false, approver: null,
-      replaces: meta.replaces, trade: meta.trade, reactiveTx: meta.reactiveTx, refundedBy: meta.refundedBy,
+      replaces: meta.replaces, trade: meta.trade, reactiveTx: meta.reactiveTx, reactiveTxChain: meta.reactiveTxChain, refundedBy: meta.refundedBy,
     }];
   }));
   const sorted = [...(Array.isArray(events) ? events : [])].filter((ev) => ev && byId.has(String(ev.escrowId)))
@@ -148,7 +148,7 @@ export function planEscrows(events, escrowIds, { cronRefunds = null, until = nul
 }
 
 /**
- * Stage facts of one escrow ({ replaces, trade, reactiveTx, refundedBy }, nulls when unknown) from a table keyed by
+ * Stage facts of one escrow ({ replaces, trade, reactiveTx, reactiveTxChain, refundedBy }, nulls when unknown) from a table keyed by
  * escrow id (plan.fixtureStages in Simulate, logic/live-scenarios.js liveRunStages in Real run).
  */
 function stageMetaOf(stages, id) {
@@ -158,6 +158,7 @@ function stageMetaOf(stages, id) {
     replaces: str(raw?.replaces),
     trade: typeof raw?.trade === 'string' && raw.trade ? raw.trade : null,
     reactiveTx: typeof raw?.reactiveTx === 'string' && raw.reactiveTx ? raw.reactiveTx : null,
+    reactiveTxChain: raw?.reactiveTxChain === 'lasna' || raw?.reactiveTxChain === 'sepolia' ? raw.reactiveTxChain : null,
     refundedBy: typeof raw?.refundedBy === 'string' && raw.refundedBy ? raw.refundedBy : null,
   };
 }
@@ -282,6 +283,7 @@ export function planView(plan, escrows, nowSec) {
       refundedBy: x.state === STATE.REFUNDED ? (x.refundedBy ?? (x.refundByCron ? 'cron' : null)) : null,
       replaces: x.replaces ?? null,
       reactiveTx: x.reactiveTx ?? null,
+      reactiveTxChain: x.reactiveTxChain ?? null,
       txs: Object.freeze([...(x.events ?? [])]),
     }));
     return Object.freeze({
@@ -310,7 +312,9 @@ export function planView(plan, escrows, nowSec) {
   return Object.freeze({
     planId: plan.id,
     steps: Object.freeze(steps),
-    vault: Object.freeze({ total, remaining: total - paidToTrades - returnedToOwner }),
+    // The budget, not the sum of the locks: a re-lock spends money already counted (the refund of the escrow it
+    // replaces), so it is left out of the total (1.00, not 1.15). Still locked = every lock minus what left.
+    vault: Object.freeze({ total: total - relocked, remaining: total - paidToTrades - returnedToOwner }),
     totals: Object.freeze({
       paidToTrades, returnedToOwner, ownerActions, approvals, otherActions: ownerActions, relocked, relocks,
       paidByTrade: Object.freeze({ ...paidByTrade }),
@@ -404,7 +408,8 @@ export function stepProofLinks(step, { live = false } = {}) {
 
 /**
  * Proof links of a step, one group per escrow of the step (a step re-locked for another trade has two): the
- * transactions of that escrow, plus its Reactive callback on Lasna when the recorded run gives it (reactiveTx).
+ * transactions of that escrow, plus its Reactive transaction when the recorded run gives it (reactiveTx), on the chain
+ * the record gives (reactiveTxChain, logic/reactive-tx.js; Lasna when it does not say).
  * Real run: explorer URLs of logic/explorers.js; Simulate: no URL.
  * @returns {Array<{ escrowId: string|null, trade: string|null, links: Array<object> }>}
  */
@@ -415,9 +420,10 @@ export function stepProofGroups(step, { live = false } = {}) {
   return history.map((h) => {
     const links = stepProofLinks({ txs: h.txs ?? [] }, { live });
     if (h.reactiveTx) {
-      const link = live ? proofLink({ txHash: h.reactiveTx, chain: 'lasna' }) : null;
+      const chain = h.reactiveTxChain ?? 'lasna';
+      const link = live ? proofLink({ txHash: h.reactiveTx, chain }) : null;
       links.push(Object.freeze({
-        name: 'ReactiveCallback', txHash: h.reactiveTx, explorer: link?.explorer ?? 'lasna', url: link?.url ?? null, simulated: !live,
+        name: 'ReactiveCallback', txHash: h.reactiveTx, explorer: link?.explorer ?? chain, url: link?.url ?? null, simulated: !live,
       }));
     }
     return Object.freeze({ escrowId: h.escrowId ?? null, trade: h.trade ?? null, links: Object.freeze(links) });

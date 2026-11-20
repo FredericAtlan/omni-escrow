@@ -22,7 +22,7 @@ export const ESCROW_FIELDS = Object.freeze([
   'lockTxHash', 'proofTxHash', 'releaseTxHash', 'refundTxHash', 'lockedAt', 'verifiedAt', 'closedAt',
   'updatedAtBlock', 'verifyTxHash', 'claimableAt', 'releasePath', 'releasedAmount',
   'callbackSkippedCount', 'deadlineExtensionCount', 'deadlineExtensions', 'callbackSkips', 'stack',
-  'resyncCount', 'lastResyncAt', 'resyncTxHash',
+  'resyncCount', 'lastResyncAt', 'resyncTxHash', 'deployment', 'creditedTo', 'creditedAmount', 'creditTxHash',
 ]);
 
 /** Fields of the (immutable) log entities, in schema order. */
@@ -65,6 +65,8 @@ function emptyEscrow(id) {
   for (const f of ESCROW_FIELDS) e[f] = null;
   e.id = id;
   e.escrowId = id;
+  // The simulation plays the v2 main stack (no context in the mapping: deployment v2).
+  e.deployment = 'v2';
   e.callbackSkippedCount = '0';
   e.deadlineExtensionCount = '0';
   e.deadlineExtensions = [];

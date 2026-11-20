@@ -1,14 +1,14 @@
 /* Plan P4 'I buy the kit and hire the trades' (components/StreamPlanScreen.jsx) and its entry on the home page. */
-.stream-badge { display: inline-block; margin: 0.5rem 0; padding: 0.2rem 0.7rem; border-radius: 999px; background: #f2b63233; font-size: 0.9rem; }
+.stream-badge { display: inline-block; margin: 0.5rem 0; padding: 0.2rem 0.7rem; border-radius: 999px; background: var(--oe-surface-2); font-size: 0.9rem; }
 .stream-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.5rem 0; }
 .stream-controls button, .stream-controls a { font: inherit; padding: 0.35rem 0.9rem; border-radius: 999px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; text-decoration: none; }
 .stream-controls button.primary { background: var(--oe-primary-bg); color: var(--oe-primary-text); border-color: transparent; box-shadow: var(--oe-primary-halo); }
 .stream-mode { font-weight: 600; }
 .stream-clock { font-variant-numeric: tabular-nums; }
 .stream-steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
-.stream-step { border: 1px solid #8884; border-radius: 12px; padding: 0.75rem; }
-.stream-step.state-flowing { border-color: #e0a52e; }
-.stream-step.state-done { border-color: #0b7a5a; }
-.stream-step.is-paused, .stream-step.state-stopped { border-color: #b5541b; }
+.stream-step { border: 1px solid var(--oe-border); border-radius: 12px; padding: 0.75rem; }
+.stream-step.state-flowing { border-color: var(--oe-state-locked); }
+.stream-step.state-done { border-color: var(--oe-state-released); }
+.stream-step.is-paused, .stream-step.state-stopped { border-color: var(--oe-state-refunded); }
 .stream-counter { font-variant-numeric: tabular-nums; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .stream-step { transition: none; } }

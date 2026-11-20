@@ -15,11 +15,13 @@ enum ReleasePath {
 }
 
 type Escrow @entity(immutable: false) {
-  "escrowId in decimal (dedicated stack: offset, 1,000,000 + id for E1, 2,000,000 + id for E4)"
+  "escrowId in decimal (offset per stack, shared/stacks.mjs: 1,000,000 + id for E1, 2,000,000 + id for E4, 3,000,000 + id for the v3 main stack)"
   id: ID!
   escrowId: BigInt!
-  "Dedicated stack (e1, e4); absent on the main stack"
+  "Stack (e1, e4, v3); absent on the v2 main stack"
   stack: String
+  "Contract deployment (v2, v3) of the stack"
+  deployment: String
   dao: Bytes
   beneficiary: Bytes
   amount: BigInt
@@ -48,6 +50,10 @@ type Escrow @entity(immutable: false) {
   resyncCount: BigInt
   lastResyncAt: BigInt
   resyncTxHash: Bytes
+  "v3: payment the token refused to push, credited to this address instead (EscrowPaymentCredited); withdrawn with withdrawCredit"
+  creditedTo: Bytes
+  creditedAmount: BigInt
+  creditTxHash: Bytes
   deadlineExtensions: [DeadlineExtension!]! @derivedFrom(field: "escrow")
   callbackSkips: [CallbackSkip!]! @derivedFrom(field: "escrow")
 }
@@ -74,6 +80,51 @@ type CallbackSkip @entity(immutable: true) {
   action: Bytes!
   "ABI state code at callback time (0 none, 1 LOCKED, 2 RELEASED, 3 REFUNDED, 4 VERIFIED)"
   stateCode: Int!
+  txHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+"v3: credit withdrawn from the escrow contract (EscrowCreditWithdrawn); credits are per account, not per escrow"
+type CreditWithdrawal @entity(immutable: true) {
+  "txHash-logIndex"
+  id: ID!
+  deployment: String!
+  account: Bytes!
+  to: Bytes!
+  amount: BigInt!
+  txHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+"v3: callback gas ETH deposited with depositGas (EscrowGasToppedUp on the DAOEscrow, GasToppedUp on the StreamEscrow)"
+type GasTopUp @entity(immutable: true) {
+  "txHash-logIndex"
+  id: ID!
+  deployment: String!
+  "Contract that received it: DAOEscrow or StreamEscrow"
+  contract: String!
+  contractAddress: Bytes!
+  from: Bytes!
+  amount: BigInt!
+  "Contract ETH balance after the deposit"
+  balance: BigInt!
+  txHash: Bytes!
+  logIndex: BigInt!
+  blockNumber: BigInt!
+  timestamp: BigInt!
+}
+
+"v3: callback fee changed by the owner (CallbackFeeSet); lock() requires exactly this fee as value"
+type CallbackFeeChange @entity(immutable: true) {
+  "txHash-logIndex"
+  id: ID!
+  deployment: String!
+  oldFee: BigInt!
+  newFee: BigInt!
   txHash: Bytes!
   logIndex: BigInt!
   blockNumber: BigInt!

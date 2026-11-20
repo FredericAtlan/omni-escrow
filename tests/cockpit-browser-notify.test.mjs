@@ -32,6 +32,21 @@ test('#/try: release and refund reuse the notifier text', () => {
   assert.equal(closingNotification({ state: 'LOCKED', escrowId: 1, amount: 'x', to: '' }), null);
 });
 
+test('E5: one notification for 25 escrows says 25 and the amount of each, never one try amount for all', () => {
+  const to = '0x911f2f7457cA964C3903332539B44D6734C468b2';
+  const many = closingNotification({ state: 'REFUNDED', escrowId: 40, amount: '0.04 USDC', to, count: 25 });
+  assert.equal(many.title, 'Homeowner Refunded — escrow #40');
+  assert.match(many.body, /25 escrows refunded to the homeowner/);
+  assert.match(many.body, /0\.04 USDC each/);
+  assert.doesNotMatch(many.body, /\b1 USDC\b/);
+  // A single escrow (count missing, 1 or invalid) keeps the notifier's text.
+  const one = closingNotification({ state: 'REFUNDED', escrowId: 12, amount: '1 USDC', to });
+  for (const count of [1, 0, NaN, '25']) {
+    assert.equal(closingNotification({ state: 'REFUNDED', escrowId: 12, amount: '1 USDC', to, count }).body, one.body);
+  }
+  assert.match(closingNotification({ state: 'RELEASED', escrowId: 40, amount: '0.04 USDC', to, count: 25 }).body, /25 escrows released/);
+});
+
 test('notifyBrowser shows nothing without permission, and shows with it', () => {
   const shown = [];
   const N = function N(title, opts) { shown.push([title, opts.tag]); };

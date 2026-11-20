@@ -20,7 +20,9 @@ const E = 10n ** 18n;
 test('Lasna: public constants identical to the scripts, selectors recomputed', () => {
   const topup = read('scripts', 'reactive-topup.sh');
   assert.ok(topup.includes(`SYSTEM_CONTRACT="${LASNA.systemContract}"`));
-  assert.ok(topup.includes(`REACTIVE_FAUCET="${LASNA.faucet.address}"`));
+  // B16: the scripts read the faucet from this file (no address written in them) and check its code before sending.
+  assert.ok(topup.includes('REACTIVE_FAUCET=$(lasna_config faucet.address)'));
+  assert.ok(!topup.includes(LASNA.faucet.address), 'no faucet address written in reactive-topup.sh');
   assert.equal(LASNA.chainId, 5318007);
   assert.equal(LASNA.faucet.chainId, 11155111);
   assert.equal(LASNA.rpcUrl, 'https://lasna-rpc.rnk.dev/');

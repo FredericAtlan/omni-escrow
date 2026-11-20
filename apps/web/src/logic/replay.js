@@ -115,7 +115,7 @@ export function axisProgress(axis, sec) {
   return Math.min(1, Math.max(0, (sec - axis.start) / span));
 }
 
-const FORM_TAGS =new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+const FORM_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 
 function isFormTarget(target) {
   if (!target || typeof target !== 'object') return false;
@@ -126,10 +126,25 @@ function isFormTarget(target) {
   return editable === '' || editable === 'true' || editable === true;
 }
 
-/** Keyboard → replay action: space = Play / Pause, → = next step, ← = previous step; none inside a form field. */
+// Space activates a focused button or link natively: the replay leaves it alone there, so the keyboard does what the
+// mouse does (Space on "Next" moves one step, it does not also toggle the playback).
+const ACTIVATING_TAGS = new Set(['BUTTON', 'A']);
+
+function isActivatingTarget(target) {
+  if (!target || typeof target !== 'object') return false;
+  const tag = typeof target.tagName === 'string' ? target.tagName.toUpperCase() : '';
+  if (ACTIVATING_TAGS.has(tag)) return true;
+  const role = typeof target.getAttribute === 'function' ? target.getAttribute('role') : target.role;
+  return String(role ?? '').trim().toLowerCase() === 'button';
+}
+
+/**
+ * Keyboard → replay action: space = Play / Pause, → = next step, ← = previous step; none inside a form field, and no
+ * space on a button, a link or a role=button element (Space activates it natively).
+ */
 export function keyToReplayAction({ key, target } = {}) {
   if (isFormTarget(target)) return null;
-  if (key === ' ' || key === 'Spacebar') return { type: 'toggle' };
+  if (key === ' ' || key === 'Spacebar') return isActivatingTarget(target) ? null : { type: 'toggle' };
   if (key === 'ArrowRight') return { type: 'next' };
   if (key === 'ArrowLeft') return { type: 'prev' };
   return null;

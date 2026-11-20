@@ -34,6 +34,9 @@ export function runAddresses(deployment, scenarioId) {
   add('contract', 'Proof verifier', deployment.proofVerifier, 'sepolia');
   add('contract', 'Test USDC', deployment.usdc, 'sepolia');
   add('contract', 'Reactive contract (approvals and refunds)', deployment.reactiveContract, 'lasna');
+  // The only sender allowed to call the payment and refund functions of the escrows (onlyCallbackSender): read from
+  // the record, so that a visitor can match the 'To' field of every payment transaction against it.
+  add('contract', 'Reactive callback proxy (sends every payment and refund)', deployment.callbackProxy, 'sepolia');
   if (streams) add('contract', 'Reactive stream relay (pause for absence)', streams.streamReactiveRelay, 'lasna');
 
   const wallets = run.wallets ?? {};

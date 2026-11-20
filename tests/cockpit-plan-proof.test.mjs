@@ -9,7 +9,7 @@ import { planProofRows, planStepsRows } from '../apps/web/src/logic/plan-proof.j
 import { PLAN_P1 } from '../apps/web/src/logic/scenarios.js';
 import { COPY } from '../apps/web/src/copy/en.js';
 import { countingFetch, TEST_URL } from './cockpit-live-helpers.mjs';
-import { P1_IDS, p1LiveResponse } from './cockpit-plan-live-p1.mjs';
+import { P1_IDS, P1_REACTIVE, p1LiveResponse } from './cockpit-plan-live-p1.mjs';
 import { read } from './cockpit-scenario-helpers.mjs';
 
 async function liveEscrows() {
@@ -47,7 +47,7 @@ test('Steps of P1 in Real run: 5 rows Expected / Actual, "5 of 5 steps matched" 
 test('Proof of P1: lock, approval, payment or refund on Sepolia and the Reactive callback on Lasna; links from explorers.js only', async () => {
   const escrows = await liveEscrows();
   const response = p1LiveResponse().data.escrows;
-  const rows = planProofRows(PLAN_P1, escrows);
+  const rows = planProofRows(PLAN_P1, escrows, { reactive: P1_REACTIVE });
   for (const [i, id] of P1_IDS.entries()) {
     const mine = rows.filter((r) => r.escrowId === id);
     const kinds = mine.map((r) => r.kind);
@@ -74,7 +74,7 @@ test('Proof of P1: lock, approval, payment or refund on Sepolia and the Reactive
   // A Lasna transaction carried by the subgraph for an escrow → its lasna.reactscan.net link.
   const lasnaHash = `0x${'ab'.repeat(32)}`;
   const withLasna = escrows.map((e, i) => (i === 0 ? { ...e, events: [...e.events, { name: 'FundsReleased', txHash: lasnaHash, chain: 'lasna', timestamp: 1 }] } : e));
-  const cb = planProofRows(PLAN_P1, withLasna).find((r) => r.escrowId === P1_IDS[0] && r.kind === 'reactive');
+  const cb = planProofRows(PLAN_P1, withLasna, { reactive: P1_REACTIVE }).find((r) => r.escrowId === P1_IDS[0] && r.kind === 'reactive');
   assert.equal(cb.url, `https://lasna.reactscan.net/tx/${lasnaHash}`);
 
   const code = read('apps', 'web', 'src', 'logic', 'plan-proof.js');

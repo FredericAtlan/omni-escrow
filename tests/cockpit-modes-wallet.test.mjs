@@ -140,9 +140,10 @@ test('density: tight scale on a computer, full scale on a phone, 32 px targets w
   const css = src('styles.css');
   const root = /:root \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
   const px = (block, name) => Number(new RegExp(`--oe-${name}:\\s*(\\d+)px`).exec(block)?.[1]);
-  // Scale reduced by 2 px for laptop screens: body text 11 px, floor 10 px.
-  assert.ok(px(root, 'fs-md') <= 11 && px(root, 'fs-md') >= 10, 'body text 11 px on a computer');
-  assert.ok(px(root, 'fs-xs') >= 10 && px(root, 'fs-sm') >= 10, 'plancher 10 px');
+  // Dense scale for laptop screens, never under the charter floors (audit v3, M23): body text 13 px, labels 12 px;
+  // still tighter than the phone scale (checked below).
+  assert.equal(px(root, 'fs-md'), 13, 'body text 13 px on a computer');
+  assert.ok(px(root, 'fs-xs') >= 12 && px(root, 'fs-sm') >= 13, 'floors 12 / 13 px');
   const target = px(root, 'target');
   assert.ok(target >= 24 && target <= 36, `mouse target ${target} px (WCAG 2.5.8: ≥ 24 px)`);
   const touch = /@media \(pointer: coarse\), \(max-width: 480px\) \{\s*:root \{ --oe-target: (\d+)px; \}/.exec(css);
@@ -155,6 +156,7 @@ test('density: tight scale on a computer, full scale on a phone, 32 px targets w
   // never grows when the window shrinks).
   const phone = /@media \(max-width: 480px\) and \(pointer: coarse\) \{\s*:root \{([^}]*)\}/.exec(css)?.[1] ?? '';
   assert.equal(px(phone, 'fs-md'), 15, 'phone: scale unchanged');
+  assert.ok(px(root, 'fs-md') < px(phone, 'fs-md'), 'the computer scale stays tighter than the phone one');
   assert.equal(px(phone, 'fs-xs'), 12);
   // Interactive targets go through the token, no more fixed 44 px outside phones.
   for (const sel of ['.wallet-button-trigger', '.help-trigger', '.help-close', '.wallet-menu button', '.wallet-choice', '.faucets summary']) {

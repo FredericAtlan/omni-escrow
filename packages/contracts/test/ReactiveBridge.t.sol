@@ -124,6 +124,7 @@ contract ReactiveBridgeTest is Test {
         reactive = new ReactiveHarness(block.chainid, predVerifier, block.chainid, predEscrow, GAS);
         verifier = new ProofVerifier(predEscrow);
         escrow = new DAOEscrow(address(verifier), address(token), address(proxy), address(reactive));
+        escrow.setCallbackFee(0); // callback fee (M4) tested in CallbackFee.t.sol
 
         assertEq(address(verifier), predVerifier, "predicted verifier");
         assertEq(address(escrow), predEscrow, "predicted escrow");

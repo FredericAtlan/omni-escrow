@@ -110,7 +110,7 @@ async function pollBatch({ request, batchId, sleep = defaultSleep, pollMs = 3000
  */
 export async function sendPlanCalls({
   request, account, calls, chainHex = SEPOLIA_CHAIN_HEX, sleep = defaultSleep, pollMs = 3000, maxPolls = 100,
-  retries = 5, onProgress = () => {}, expectLocks = null,
+  retries = 5, onProgress = () => {}, expectLocks = null, receiptTimeoutMs = 300_000,
 }) {
   if (!Array.isArray(calls) || calls.length === 0) throw new Error('no call to send');
   const checkLocks = (receipts) => {
@@ -131,6 +131,8 @@ export async function sendPlanCalls({
     return Object.freeze({ batched: true, receipts });
   }
   const receipts = [];
+  // Every hash the wallet gave, in call order (M16): a lock mined after the wait is still found by its hash.
+  const sentHashes = [];
   for (const call of calls) {
     let hash = null;
     try {
@@ -142,12 +144,17 @@ export async function sendPlanCalls({
           await sleep(pollMs);
         }
       }
+      sentHashes.push(hash);
       // The next call leaves only once this one is mined: never two in flight.
-      const receipt = await waitReceipt({ request }, hash, { intervalMs: pollMs, sleep });
+      const receipt = await waitReceipt({ request }, hash, { intervalMs: pollMs, sleep, timeoutMs: receiptTimeoutMs });
       if (receipt?.status !== undefined && receipt.status !== '0x1') throw new Error('a call of the plan reverted');
       receipts.push(receipt);
     } catch (err) {
-      throw partialError(err, receipts, calls.length);
+      const partial = partialError(err, receipts, calls.length);
+      partial.txHashes = Object.freeze([...sentHashes]);
+      // Not mined within the wait (M16): it may be mined later; SEQUENCE_TIMEOUT keeps the hashes to check again.
+      if (err?.code === 'TX_TIMEOUT') Object.assign(partial, { code: 'SEQUENCE_TIMEOUT', message: t('builder.error.sequenceTimeout') });
+      throw partial;
     }
     onProgress({ sent: receipts.length, total: calls.length, batched: false });
   }
@@ -162,15 +169,16 @@ export async function sendPlanCalls({
  * none was), so the visitor always finds the escrows created.
  */
 export async function lockPlanFlow({
-  request, account, plan, escrowAddress, tokenAddress, decimals, nowSec, onProgress, sleep, pollMs,
+  request, account, plan, escrowAddress, tokenAddress, decimals, nowSec, onProgress, sleep, pollMs, receiptTimeoutMs, lockValue = 0n,
 }) {
   await assertSepolia(request);
-  const list = buildLockCalls(plan, { escrowAddress, tokenAddress, decimals, nowSec });
+  const list = buildLockCalls(plan, { escrowAddress, tokenAddress, decimals, nowSec, lockValue });
   let receipts;
   let batched;
   try {
     ({ receipts, batched } = await sendPlanCalls({
       request, account, calls: list, onProgress, expectLocks: { escrowAddress, steps: plan.steps.length }, ...(sleep ? { sleep } : {}), ...(pollMs !== undefined ? { pollMs } : {}),
+      ...(receiptTimeoutMs !== undefined ? { receiptTimeoutMs } : {}),
     }));
   } catch (err) {
     const ids = escrowIdsFromReceipts(err?.receipts ?? [], { escrowAddress });
@@ -200,6 +208,34 @@ export async function resumePlanLock({ request, batchId, plan, escrowAddress, sl
     });
   }
   return Object.freeze({ batched: true, ids: Object.freeze(ids), hash: planToHash(plan, ids) });
+}
+
+/**
+ * Click on 'Check again' after a SEQUENCE_TIMEOUT (M16, lock one call at a time): reads the receipt of every hash the
+ * wallet gave (nothing is sent again). A hash still not mined: SEQUENCE_TIMEOUT again, with the hashes. All mined:
+ * the tracking hash of the plan when every step is locked, otherwise NO_LOCK with err.partialHash (the steps the mined
+ * locks created), so a lock mined late is never an orphan.
+ */
+export async function resumeSequentialLock({ request, txHashes, plan, escrowAddress }) {
+  const hashes = Array.isArray(txHashes) ? txHashes.filter((h) => typeof h === 'string' && /^0x[0-9a-fA-F]{64}$/.test(h)) : [];
+  if (hashes.length === 0) throw new Error('no transaction to check');
+  await assertSepolia(request);
+  const receipts = [];
+  for (const hash of hashes) {
+    const receipt = await request({ method: 'eth_getTransactionReceipt', params: [hash] });
+    if (!receipt) {
+      throw Object.assign(new Error(t('builder.error.sequenceTimeout')), { code: 'SEQUENCE_TIMEOUT', txHashes: Object.freeze([...hashes]), receipts: Object.freeze([...receipts]) });
+    }
+    if (receipt.status === '0x1') receipts.push(receipt);
+  }
+  const ids = escrowIdsFromReceipts(receipts, { escrowAddress });
+  if (ids.length !== plan.steps.length) {
+    throw Object.assign(new Error(t('builder.error.noLock')), {
+      code: 'NO_LOCK', receipts: Object.freeze(receipts), txHashes: Object.freeze([...hashes]), partialIds: ids,
+      partialHash: ids.length ? planToHash({ ...plan, steps: plan.steps.slice(0, ids.length) }, ids) : null,
+    });
+  }
+  return Object.freeze({ batched: false, ids: Object.freeze(ids), hash: planToHash(plan, ids) });
 }
 
 /** Calldata of ProofVerifier.signerOf(escrowId): selector computed from the frozen ABI. */
@@ -237,13 +273,16 @@ export async function approveStep({ request, account, verifier, escrowId, sleep 
   return waitReceipt({ request }, hash, { intervalMs: pollMs, sleep });
 }
 
+// APPROVED ranks above DEADLINE_PASSED: an approval recorded on the chain settles the step even when the subgraph, a few
+// blocks late, still shows the deadline passed (the escrow is VERIFIED, the release is on its way, never a refund).
 const STATUS_RANK = Object.freeze({
-  [STEP_STATUS.LOCKED]: 1, [STEP_STATUS.DEADLINE_PASSED]: 2, [STEP_STATUS.APPROVED]: 2, [STEP_STATUS.PAID]: 3, [STEP_STATUS.REFUNDED]: 3,
+  [STEP_STATUS.LOCKED]: 1, [STEP_STATUS.DEADLINE_PASSED]: 2, [STEP_STATUS.APPROVED]: 3, [STEP_STATUS.PAID]: 4, [STEP_STATUS.REFUNDED]: 4,
 });
 
 /**
  * Status of a step from two readers: the subgraph (events, deadline) and the chain (escrowState, read through the
- * wallet, often a few blocks ahead of the index). The furthest one in the life cycle wins; a tie keeps the subgraph's.
+ * wallet, often a few blocks ahead of the index). The furthest one in the life cycle wins (APPROVED beats
+ * DEADLINE_PASSED); a tie keeps the subgraph's.
  */
 export function mergeStepStatus(fromSubgraph, fromChain) {
   const a = STATUS_RANK[fromSubgraph] ?? 0;

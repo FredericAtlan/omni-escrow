@@ -107,9 +107,10 @@ test('a label that looks like an address is never displayed', () => {
 
 test('cockpit screen switches to the recorded run when P4R exists; the 3D page reads run-data.js', () => {
   const screen = read('apps/web/src/components/StreamPlanScreen.jsx');
-  assert.match(screen, /const record = useMemo\(\(\) => p4RecordOf\(deployment, config\)/);
-  assert.match(screen, /p4RealRunView\(record\)/);
-  assert.match(screen, /if \(recorded\) return <StreamPlanRecorded /);
+  // One decision (audit, M13): logic/stream-plan.js streamPlanShown reads P4R (p4RecordOf, p4RealRunView).
+  assert.match(screen, /const shown = useMemo\(\(\) => streamPlanShown\(\{ deployment, config \}\)/);
+  assert.match(read('apps/web/src/logic/stream-plan.js'), /const record = p4RecordOf\(deployment, config\);\n  const view = record \? p4RealRunView\(record\) : null;/);
+  assert.match(screen, /if \(!shown\.simulated\) return <StreamPlanRecorded /);
   assert.doesNotMatch(screen.slice(screen.indexOf('function StreamPlanRecorded'), screen.indexOf('export default')), /Simulated|plan\.P4\.badge'/);
   const streams3d = read('apps/web/src/pool3d/streams-3d.js');
   assert.match(streams3d, /import \{ p4Run \} from '\.\/run-data\.js'/);

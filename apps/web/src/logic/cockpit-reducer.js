@@ -156,6 +156,10 @@ function applyEvent(state, event, now) {
     eventId: event.id ?? null,
     ...(i === edgeIds.length - 1 && EVENT_HERE[event.name] ? { here: EVENT_HERE[event.name] } : {}),
   }));
+  // An event with no edge (EscrowVerified, a direct call to DAOEscrow) only moves the halo to its node.
+  if (edgeIds.length === 0 && EVENT_HERE[event.name]) {
+    added.push({ edgeId: null, startedAt: start, duration: 1, eventId: event.id ?? null, here: EVENT_HERE[event.name] });
+  }
   const activeAnimations = [...pending, ...added];
   return withDerived(state, { now, log, escrows, activeAnimations, focusId: escrowId });
 }

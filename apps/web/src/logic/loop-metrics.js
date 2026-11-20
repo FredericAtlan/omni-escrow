@@ -24,7 +24,7 @@ export function measuredParts(data) {
   const parts = [];
   const median = formatDuration(data.release?.median);
   const p90 = formatDuration(data.release?.p90);
-  if (whole(data.release?.n) && median) parts.push({ key: 'release', text: t('metrics.release', { time: median }) });
+  if (whole(data.release?.n) && median) parts.push({ key: 'release', text: t('metrics.release', { time: median, n: data.release.n }) });
   const cron = whole(data.refunds?.cron);
   const total = whole(data.refunds?.total);
   if (total && cron !== null && cron <= total) parts.push({ key: 'refunds', text: t('metrics.refunds', { cron, total }) });

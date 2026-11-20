@@ -188,6 +188,8 @@ export function observeSteps(steps, events, { attempts = [], confirmed = false, 
         contract: ev.contract ?? null,
         chain: ev.chain ?? 'sepolia',
         args: ev.args ?? {},
+        // Seen by a direct read of the chain, not indexed yet (logic/subgraph-lag.js): no hash, no time of its own.
+        ...(ev.chainOnly ? { chainOnly: true } : {}),
       });
       return;
     }

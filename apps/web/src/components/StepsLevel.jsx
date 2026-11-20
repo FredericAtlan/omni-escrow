@@ -109,6 +109,10 @@ function StepsLevel({
                     {row.actualObs?.caller && (
                       <span className="step-detail is-muted">{t(`step.caller.${row.actualObs.caller}`)}</span>
                     )}
+                    {/* Your wallet: seen by a direct read of the chain, the subgraph has not indexed it yet (no hash). */}
+                    {row.actualObs?.chainOnly && (
+                      <span className="step-detail is-muted">{t('step.chainOnly')}</span>
+                    )}
                     {note && (
                       <span className="step-detail step-notification">
                         <Icon name="bell" size={12} /> {t('step.notification', { title: note.title })}

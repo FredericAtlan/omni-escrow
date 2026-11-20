@@ -2,7 +2,7 @@
 # Real run of P4 "I buy the kit and hire the trades", RUN BY THE MAINTAINER ONLY.
 # 1 day = 1 minute. Budget 1.00 test USDC (1,000,000 units):
 #   2 trades paid by the day through StreamEscrow (Excavation crew, Landscaper), 6 trades paid by the task through
-#   the milestone escrow (DAOEscrow + ProofVerifier, the homeowner signs each approval), 8 direct purchases.
+#   the milestone escrow (DAOEscrow + ProofVerifier, "Who approves" signs each approval), 8 direct purchases.
 #   Incident: the Landscaper stops checking in on day 2; Reactive pauses the stream (no check-in); the homeowner stops
 #   it (the Landscaper keeps what flowed); a second Landscaper takes over by the day with what came back, and finishes.
 # The run is recorded in deployments/testnet.json under liveScenarios.P4R, then checked by scripts/p4r-validate.mjs.
@@ -13,9 +13,13 @@
 #
 # Variables (by name, never written in the repository):
 #   SEPOLIA_RPC_URL, LASNA_RPC_URL     RPC endpoints
-#   OMNI_ESCROW_ENV_FILE               file outside the repository holding DEPLOYER_PRIVATE_KEY (homeowner, payer and
-#                                      signer), TRADE_PRIVATE_KEY (trades by the day: check-ins) and optionally
+#   OMNI_ESCROW_ENV_FILE               file outside the repository holding DEPLOYER_PRIVATE_KEY (homeowner and payer),
+#                                      TRADE_PRIVATE_KEY (trades by the day: check-ins) and optionally
 #                                      TRADE2_PRIVATE_KEY (second Landscaper; defaults to TRADE_PRIVATE_KEY)
+#   ROLES_ENV_FILE                     role key file of scripts/role-wallets.sh (default ~/.config/omni-escrow/roles.env):
+#                                      ROLE_APPROVER_KEY is always read from it. "Who approves" is never the homeowner:
+#                                      DAOEscrow.lock refuses a signer equal to the payer (SignerIsPayer), and the script
+#                                      stops before any send if both keys give the same address.
 #   SUPPLIER_ADDRESS                   receiver of the direct purchases (default: the trade account)
 #   P4_DAY_S                           seconds per day (default 60)
 #   P4_WARRANTY_S                      warranty of each stream (default 120)
@@ -85,6 +89,12 @@ if [[ $DRY -eq 1 ]]; then
   total=0
   for p in "${PURCHASES[@]}"; do IFS='|' read -r b label amount <<<"$p"; echo "purchase before step $b · $label · $amount"; total=$(( total + amount )); done
   echo "Materials $total + labour $(( BUDGET - total )) = $BUDGET"
+  echo "v3: each task lock sends --value = DAOEscrow.callbackFee() read on-chain before the lock (0 on a v2 record)"
+  echo "v3: every stream opens with deposit 0 and a rate > 0 (ZeroRate: rate 0 only with deposit == cap)"
+  echo "Who approves: its own wallet (ROLE_APPROVER_KEY), never the homeowner (DAOEscrow.lock: SignerIsPayer)"
+  echo "proofHash: one per task, keccak(\"P4R step <n> · <stage> · escrow <id> · approved by <signer> · <UTC date>\")"
+  echo "step 8 record: amount = what its two streams paid (Landscaper + second Landscaper), streamIds of both streams"
+  echo "Signing: each key read alone from its file into a throwaway keystore (--keystore/--password-file, never --private-key)"
   echo "Variables read in the real run: SEPOLIA_RPC_URL LASNA_RPC_URL OMNI_ESCROW_ENV_FILE SUPPLIER_ADDRESS P4_DAY_S"
   echo "  P4_WARRANTY_S P4_TASK_DEADLINE_S P4_WAIT_S P4_EXCAVATION_RETENTION_BPS ROLE_WALLETS ROLES_ENV_FILE"
   echo "Dry run complete."
@@ -96,42 +106,54 @@ export PATH="$HOME/.foundry/bin:$PATH"
 : "${LASNA_RPC_URL:?LASNA_RPC_URL is required}"
 : "${OMNI_ESCROW_ENV_FILE:?OMNI_ESCROW_ENV_FILE is required (file outside the repository)}"
 [[ -f "$OMNI_ESCROW_ENV_FILE" ]] || fail "key file missing (OMNI_ESCROW_ENV_FILE)."
-set -a
-# shellcheck disable=SC1090
-source "$OMNI_ESCROW_ENV_FILE"
-set +a
-[[ -n "${DEPLOYER_PRIVATE_KEY:-}" ]] || fail "DEPLOYER_PRIVATE_KEY empty (its value is never printed)."
+# Keys scoped to the signing call (audit B13): each key is read alone into a throwaway keystore under an alias (home,
+# approver, trade, land, trade2); nothing is exported, no key ever reaches a command line. scripts/common.sh.
+# shellcheck source=scripts/common.sh
+source scripts/common.sh
+key_defined "$OMNI_ESCROW_ENV_FILE" DEPLOYER_PRIVATE_KEY || fail "DEPLOYER_PRIVATE_KEY empty (its value is never printed)."
 ROLE_MODE=0
+# Who approves always has its own wallet (role key file of scripts/role-wallets.sh), in both modes.
+ROLES_FILE="${ROLES_ENV_FILE:-$HOME/.config/omni-escrow/roles.env}"
+[[ -f "$ROLES_FILE" ]] || fail "role key file missing: run scripts/role-wallets.sh --create first (Who approves needs its own wallet)."
+key_defined "$ROLES_FILE" ROLE_APPROVER_KEY || fail "ROLE_APPROVER_KEY missing in the role key file (Who approves needs its own wallet)."
 if [[ "${ROLE_WALLETS:-}" == "1" ]]; then
-  ROLES_FILE="${ROLES_ENV_FILE:-$HOME/.config/omni-escrow/roles.env}"
-  [[ -f "$ROLES_FILE" ]] || fail "role key file missing: run scripts/role-wallets.sh --create first."
-  set -a
-  # shellcheck disable=SC1090
-  source "$ROLES_FILE"
-  set +a
   ROLE_MODE=1
-  HOME_KEY="$ROLE_HOMEOWNER_KEY"; APPROVER_KEY="$ROLE_APPROVER_KEY"
-  TRADE_PRIVATE_KEY="$ROLE_EXCAVATION_CREW_KEY"; LAND_KEY="$ROLE_LANDSCAPER_KEY"; TRADE2_PRIVATE_KEY="$ROLE_LANDSCAPER_2_KEY"
+  for pair in HOMEOWNER:home APPROVER:approver EXCAVATION_CREW:trade LANDSCAPER:land LANDSCAPER_2:trade2; do
+    key_defined "$ROLES_FILE" "ROLE_${pair%%:*}_KEY" || fail "ROLE_${pair%%:*}_KEY missing in the role key file."
+    key_load "$ROLES_FILE" "ROLE_${pair%%:*}_KEY" "${pair##*:}"
+  done
 else
-  [[ -n "${TRADE_PRIVATE_KEY:-}" ]] || fail "TRADE_PRIVATE_KEY empty (its value is never printed)."
-  : "${TRADE2_PRIVATE_KEY:=$TRADE_PRIVATE_KEY}"
-  HOME_KEY="$DEPLOYER_PRIVATE_KEY"; APPROVER_KEY="$DEPLOYER_PRIVATE_KEY"; LAND_KEY="$TRADE_PRIVATE_KEY"
+  key_defined "$OMNI_ESCROW_ENV_FILE" TRADE_PRIVATE_KEY || fail "TRADE_PRIVATE_KEY empty (its value is never printed)."
+  key_load "$OMNI_ESCROW_ENV_FILE" DEPLOYER_PRIVATE_KEY home
+  key_load "$ROLES_FILE" ROLE_APPROVER_KEY approver
+  key_load "$OMNI_ESCROW_ENV_FILE" TRADE_PRIVATE_KEY trade
+  key_load "$OMNI_ESCROW_ENV_FILE" TRADE_PRIVATE_KEY land
+  # TRADE2_PRIVATE_KEY is optional: the second Landscaper defaults to the trade account.
+  if key_defined "$OMNI_ESCROW_ENV_FILE" TRADE2_PRIVATE_KEY; then key_load "$OMNI_ESCROW_ENV_FILE" TRADE2_PRIVATE_KEY trade2
+  else key_load "$OMNI_ESCROW_ENV_FILE" TRADE_PRIVATE_KEY trade2; fi
 fi
 
 json_get() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);const v=process.argv[1].split(".").reduce((o,k)=>o==null?o:o[k],j);console.log(v==null?"":String(v))})' "$1"; }
 num() { awk '{print $1}'; }
 dep() { json_get "$1" < "$OUT_FILE"; }
 
-HOME_ADDR=$(cast wallet address --private-key "$HOME_KEY")
-APPROVER_ADDR=$(cast wallet address --private-key "$APPROVER_KEY")
-TRADE_ADDR=$(cast wallet address --private-key "$TRADE_PRIVATE_KEY")
-LAND_ADDR=$(cast wallet address --private-key "$LAND_KEY")
-TRADE2_ADDR=$(cast wallet address --private-key "$TRADE2_PRIVATE_KEY")
+HOME_ADDR=$(key_addr home)
+APPROVER_ADDR=$(key_addr approver)
+# Control audit: the payer never approves its own payment (DAOEscrow.lock reverts with SignerIsPayer).
+[[ "$(printf '%s' "$HOME_ADDR" | tr 'A-F' 'a-f')" != "$(printf '%s' "$APPROVER_ADDR" | tr 'A-F' 'a-f')" ]] \
+  || fail "Who approves and the homeowner share an address: give ROLE_APPROVER_KEY its own key (scripts/role-wallets.sh --create)."
+TRADE_ADDR=$(key_addr trade)
+LAND_ADDR=$(key_addr land)
+TRADE2_ADDR=$(key_addr trade2)
 if [[ $ROLE_MODE -eq 1 ]]; then
-  role_addr() { local v="ROLE_${1}_KEY"; [[ -n "${!v:-}" ]] || fail "$v missing in the role key file."; cast wallet address --private-key "${!v}"; }
-  SUPPLIER_ADDRESS=$(role_addr SUPPLIER)
-  MASON_ADDR=$(role_addr MASON); PLUMBER_ADDR=$(role_addr PLUMBER); ELECTRICIAN_ADDR=$(role_addr ELECTRICIAN)
-  LINER_ADDR=$(role_addr LINER_FITTER); INSTALLER_ADDR=$(role_addr INSTALLER)
+  # Roles that only receive: their key is read alone into a keystore just to derive the public address.
+  for n in SUPPLIER MASON PLUMBER ELECTRICIAN LINER_FITTER INSTALLER; do
+    key_defined "$ROLES_FILE" "ROLE_${n}_KEY" || fail "ROLE_${n}_KEY missing in the role key file."
+    key_load "$ROLES_FILE" "ROLE_${n}_KEY" "role_$(printf '%s' "$n" | tr '[:upper:]' '[:lower:]')"
+  done
+  SUPPLIER_ADDRESS=$(key_addr role_supplier)
+  MASON_ADDR=$(key_addr role_mason); PLUMBER_ADDR=$(key_addr role_plumber); ELECTRICIAN_ADDR=$(key_addr role_electrician)
+  LINER_ADDR=$(key_addr role_liner_fitter); INSTALLER_ADDR=$(key_addr role_installer)
   echo "One wallet per role: Homeowner $HOME_ADDR · Who approves $APPROVER_ADDR"
 else
   : "${SUPPLIER_ADDRESS:=$TRADE_ADDR}"
@@ -149,17 +171,25 @@ for a in "$USDC" "$ESCROW" "$VERIFIER" "$STREAM"; do
 done
 [[ "$(cast chain-id --rpc-url "$SEPOLIA_RPC_URL")" == "$SEPOLIA_ID" ]] || fail "SEPOLIA_RPC_URL is not Sepolia."
 [[ "$(cast codesize "$STREAM" --rpc-url "$SEPOLIA_RPC_URL")" -gt 0 ]] || fail "StreamEscrow has no code on Sepolia."
+# v3 (ZeroRate): every stream of the run opens with deposit 0, so its rate must be > 0 (rate 0 needs deposit == cap).
+check_stream_open 0 "$RATE_EXCAVATION" "$CAP_STREAM"; check_stream_open 0 "$RATE_LANDSCAPER" "$CAP_STREAM"
+FEE=$(callback_fee "$ESCROW" "$SEPOLIA_RPC_URL" "$OUT_FILE")
+echo "Lock fee (DAOEscrow.callbackFee()): $FEE wei × ${#TASKS[@]} task locks"
+SFEE=$(callback_fee "$STREAM" "$SEPOLIA_RPC_URL" "$OUT_FILE")
+echo "Stream open fee (StreamEscrow.callbackFee()): $SFEE wei × 3 stream opens"
 
 # Strictly sequential sends (EIP-7702 delegated account: one transaction in flight). Safe retries only on
 # "nonce too low", "in-flight", "replacement transaction underpriced" and "gapped-nonce": no transaction was accepted.
-csend() { # target signature args… --private-key K  → JSON receipt
-  local out err i h from n rc
-  from=$(cast wallet address --private-key "${@: -1}")
+csend() { # target signature args… --as ALIAS  → JSON receipt (ALIAS: keystore of scripts/common.sh)
+  local out err i h from n rc alias
+  [[ $# -ge 2 && "${@: -2:1}" == "--as" ]] || fail "csend: the signer is given last, as --as ALIAS."
+  alias="${@: -1}"; set -- "${@:1:$(( $# - 2 ))}"
+  from=$(key_addr "$alias"); key_use "$alias"
   for i in $(seq 1 12); do
     err=$(mktemp)
     n=$(cast nonce "$from" --block latest --rpc-url "$SEPOLIA_RPC_URL")
     # --async: the hash comes back at once and is kept, so a slow block never loses track of a sent transaction.
-    if out=$(cast send "$@" --rpc-url "$SEPOLIA_RPC_URL" --async 2>"$err"); then
+    if out=$(cast send "$@" "${KEY_ARGS[@]}" --rpc-url "$SEPOLIA_RPC_URL" --async 2>"$err"); then
       rm -f "$err"
       h=$(printf '%s\n' "$out" | grep -oE '0x[0-9a-fA-F]{64}' | tail -1)
       [[ -n "$h" ]] || fail "cast send returned no transaction hash."
@@ -215,7 +245,7 @@ sync_block() {
   done
 }
 txh() { json_get transactionHash; }
-as_home() { csend "$@" --private-key "$HOME_KEY"; }
+as_home() { csend "$@" --as home; }
 topic1() { # receipt-json emitter event-signature → uint of topic 1
   node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);const l=r.logs.find(x=>x.address.toLowerCase()===process.argv[1].toLowerCase()&&x.topics[0]===process.argv[2]);console.log(l?BigInt(l.topics[1]).toString():"")})' \
     "$1" "$(cast keccak "$2")"
@@ -272,18 +302,21 @@ buy() { # beforeStep (locals: the caller's task "amount" must survive the purcha
 
 open_stream() { # artisan rate cap [retentionBps] → "id tx"
   local r id
-  r=$(as_home "$STREAM" "open(address,uint256,uint256,uint256,uint16,uint64,uint64)" "$1" 0 "$2" "$3" "${4:-0}" "$WARRANTY_S" "$DAY_S")
+  check_stream_open 0 "$2" "$3"  # v3: rate 0 only with deposit == cap (ZeroRate); these streams open with deposit 0
+  # v3 (audit M4 contrats, M8 audit 20/11): open() is payable and sends exactly StreamEscrow.callbackFee(), read on-chain.
+  local sfee; sfee=$(callback_fee "$STREAM" "$SEPOLIA_RPC_URL" "$OUT_FILE")
+  r=$(as_home "$STREAM" "open(address,uint256,uint256,uint256,uint16,uint64,uint64)" "$1" 0 "$2" "$3" "${4:-0}" "$WARRANTY_S" "$DAY_S" --value "$sfee")
   id=$(echo "$r" | topic1 "$STREAM" "StreamOpened(uint256,address,address,uint256,uint256,uint256,uint256,uint64,uint64)")
   echo "$id $(echo "$r" | txh)"
 }
-check_in() { csend "$STREAM" "checkIn(uint256)" "$1" --private-key "$2" | txh; }
+check_in() { csend "$STREAM" "checkIn(uint256)" "$1" --as "$2" | txh; }
 state_is() { [[ "$(stream_state "$1")" == "$2" ]]; }
 # A refused check-in is retried once after 15 s (a lagging node may still report Active at the cap boundary).
 retry_check_in() { sleep 15; ! state_is "$1" 0 || ( check_in "$1" "$2" >/dev/null ); }
 # A refused check-in at the cap boundary: the public RPC balances over several nodes, one may still report Active.
 # Active only if three reads 10 s apart all say so (the run of 18/11 stopped on one lagging read: stream 4).
 still_active() { local i; for i in 1 2 3; do state_is "$1" 0 || return 1; sleep 10; done; return 0; }
-finish_stream() { # id key → events json of accept and settle (relay first, artisan fallback otherwise)
+finish_stream() { # id key-alias → events json of accept and settle (relay first, artisan fallback otherwise)
   local id=$1 key=$2 acc set
   # Check in only while Active (0). Time alone may reach the cap (CapReached, 5) between the state read and the
   # check-in: a refused check-in is then tolerated (subshell), and fails the run only if the stream is still Active.
@@ -308,24 +341,29 @@ settled_amount() { # settle-tx stream-id → amount of its RetentionSettled log 
 step "1 Setting out & excavation · Excavation crew (continuous, retention $RETENTION_EXC_BPS bps)"
 RETENTION_EXC=$(( CAP_STREAM * RETENTION_EXC_BPS / 10000 ))
 read -r G1 G1_TX < <(open_stream "$TRADE_ADDR" "$RATE_EXCAVATION" "$CAP_STREAM" "$RETENTION_EXC_BPS")
-read -r G1_ACC G1_SET < <(finish_stream "$G1" "$TRADE_PRIVATE_KEY")
+read -r G1_ACC G1_SET < <(finish_stream "$G1" trade)
 G1_RELEASED=$(settled_amount "$G1_SET" "$G1")
 [[ "$G1_RELEASED" == "$RETENTION_EXC" ]] || fail "retention released by Reactive: ${G1_RELEASED:-none}, expected $RETENTION_EXC."
 echo "warranty over · Reactive released the retention of $G1_RELEASED to the Excavation crew · $G1_SET"
 rec 'r.stages.push({step:1,stage:"Setting out & excavation",trade:"Excavation crew",mode:"stream",streamId:Number(a[0]),amount:"100000",outcome:"SETTLED"});r.streams.push({role:"Excavation crew",beneficiaryLabel:"Excavation crew",step:1,streamId:Number(a[0]),ratePerDay:"50000",cap:"100000",retention:a[4],retentionBps:Number(a[5]),retentionReleased:a[6],paidToArtisan:"100000",refundedToPayer:"0",events:[{kind:"opened",tx:a[1]},{kind:"accepted",tx:a[2]}],callbacks:[{kind:"settleRetention",tx:a[3],amount:a[6]}]})' \
   "$G1" "$G1_TX" "$G1_ACC" "$G1_SET" "$RETENTION_EXC" "$RETENTION_EXC_BPS" "$G1_RELEASED"
 
-if [[ $ROLE_MODE -eq 1 ]]; then PROOF_HASH=$(cast keccak "P4 approved by Who approves"); else PROOF_HASH=$(cast keccak "P4 approved by the homeowner"); fi
+APPROVED_BY="Who approves"
 for t in "${TASKS[@]}"; do
   IFS='|' read -r n stage trade amount <<<"$t"
   buy "$n"
   step "$n $stage · $trade (by the task)"
   deadline=$(( $(date +%s) + TASK_DEADLINE_S ))
-  r=$(as_home "$ESCROW" "lock(address,uint256,address,uint64)" "$(trade_addr "$trade")" "$amount" "$APPROVER_ADDR" "$deadline")
+  # v3 (audit M4): lock() sends exactly callbackFee(), read on-chain before each lock.
+  fee=$(callback_fee "$ESCROW" "$SEPOLIA_RPC_URL" "$OUT_FILE")
+  r=$(as_home "$ESCROW" "lock(address,uint256,address,uint64)" "$(trade_addr "$trade")" "$amount" "$APPROVER_ADDR" "$deadline" --value "$fee")
   id=$(echo "$r" | topic1 "$ESCROW" "FundsLocked(uint256,address,address,uint256)"); lock_tx=$(echo "$r" | txh)
-  digest=$(cast call "$VERIFIER" "digest(uint256,bytes32)(bytes32)" "$id" "$PROOF_HASH" --rpc-url "$SEPOLIA_RPC_URL")
-  sig=$(cast wallet sign --no-hash "$digest" --private-key "$APPROVER_KEY")
-  proof_tx=$(csend "$VERIFIER" "submitProof(uint256,bytes32,bytes)" "$id" "$PROOF_HASH" "$sig" --private-key "$APPROVER_KEY" | txh)
+  # One proof per task (step, stage, escrow and date in the preimage), never a hash shared by every approval.
+  PROOF_HASH=$(cast keccak "P4R step $n · $stage · escrow $id · approved by $APPROVED_BY · $(date -u +%Y-%m-%dT%H:%M:%SZ)")
+  digest=$(proof_digest "$VERIFIER" "$id" "$PROOF_HASH" "$SEPOLIA_RPC_URL" "$SEPOLIA_ID") || fail "digest check failed: nothing signed."
+  key_use approver
+  sig=$(cast wallet sign --no-hash "$digest" "${KEY_ARGS[@]}")
+  proof_tx=$(csend "$VERIFIER" "submitProof(uint256,bytes32,bytes)" "$id" "$PROOF_HASH" "$sig" --as approver | txh)
   wait_until "release of escrow $id" escrow_released "$id"
   rel_tx=$(log_tx "$ESCROW" "FundsReleased(uint256,address,uint256,bytes32)" "$id" "$START_BLOCK")
   echo "escrow $id released · $rel_tx"
@@ -336,7 +374,7 @@ done
 buy 8
 step "8 Coping, paving & garden · Landscaper (by the day) — incident"
 read -r G2 G2_TX < <(open_stream "$LAND_ADDR" "$RATE_LANDSCAPER" "$CAP_STREAM")
-sleep $(( DAY_S - 10 )); C1_TX=$(check_in "$G2" "$LAND_KEY")
+sleep $(( DAY_S - 10 )); C1_TX=$(check_in "$G2" land)
 echo "day 1 check-in · $C1_TX — day 2: no check-in, waiting for Reactive"
 wait_until "Reactive pause for absence of stream $G2" state_is "$G2" 1
 PAUSE_TX=$(log_tx "$STREAM" "StreamPaused(uint256,uint8,uint64)" "$G2" "$START_BLOCK")
@@ -349,8 +387,8 @@ rec 'r.streams.push({role:"Landscaper",beneficiaryLabel:"Landscaper",step:8,stre
   "$G2" "$KEPT" "$BACK" "$G2_TX" "$C1_TX" "$PAUSE_TX" "$STOP_TX"
 
 read -r G3 G3_TX < <(open_stream "$TRADE2_ADDR" "$RATE_LANDSCAPER" "$BACK")
-read -r G3_ACC G3_SET < <(finish_stream "$G3" "$TRADE2_PRIVATE_KEY")
-rec 'r.streams.push({role:"Landscaper",beneficiaryLabel:"Second landscaper",step:8,streamId:Number(a[0]),ratePerDay:"33000",cap:a[1],retention:"0",relocked:a[1],paidToArtisan:a[1],refundedToPayer:"0",events:[{kind:"opened",tx:a[2]},{kind:"accepted",tx:a[3]}],callbacks:[{kind:"settleRetention",tx:a[4]}]});r.stages.push({step:8,stage:"Coping, paving & garden",trade:"Landscaper",mode:"stream",streamId:Number(a[0]),amount:"100000",outcome:"SETTLED"})' \
+read -r G3_ACC G3_SET < <(finish_stream "$G3" trade2)
+rec 'r.streams.push({role:"Landscaper",beneficiaryLabel:"Second landscaper",step:8,streamId:Number(a[0]),ratePerDay:"33000",cap:a[1],retention:"0",relocked:a[1],paidToArtisan:a[1],refundedToPayer:"0",events:[{kind:"opened",tx:a[2]},{kind:"accepted",tx:a[3]}],callbacks:[{kind:"settleRetention",tx:a[4]}]});const s8=r.streams.filter(s=>s.step===8);r.stages.push({step:8,stage:"Coping, paving & garden",trade:"Landscaper",mode:"stream",streamId:s8[0].streamId,streamIds:s8.map(s=>s.streamId),amount:String(s8.reduce((t,s)=>t+BigInt(s.paidToArtisan),0n)),outcome:"SETTLED"})' \
   "$G3" "$BACK" "$G3_TX" "$G3_ACC" "$G3_SET"
 
 if [[ $ROLE_MODE -eq 1 ]]; then

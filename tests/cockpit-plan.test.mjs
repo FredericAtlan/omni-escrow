@@ -69,14 +69,16 @@ test('planView returns the five steps in order, all PAID; filtration-heating ref
 
 test('totals — the whole budget paid to the trades, 15 % returned then re-locked, zero other homeowner action, vault empty at the end', () => {
   // 30+20+25+10 % paid to the first trades, the refunded 15 % re-locked and paid to the New heating installer.
-  assert.equal(VIEW.vault.total, BUDGET + (BUDGET * 15n) / 100n);
+  // The vault counts the budget once: the re-locked 15 % is the refund put back, not new money.
+  assert.equal(VIEW.vault.total, BUDGET);
   assert.equal(VIEW.totals.paidToTrades, BUDGET);
   assert.equal(VIEW.totals.returnedToOwner, (BUDGET * 15n) / 100n);
   assert.equal(VIEW.totals.relocked, (BUDGET * 15n) / 100n);
   assert.equal(VIEW.totals.relocks, 1);
   assert.equal(VIEW.totals.ownerActions, 0);
   assert.equal(VIEW.vault.remaining, 0n);
-  assert.equal(VIEW.vault.remaining, VIEW.vault.total - VIEW.totals.paidToTrades - VIEW.totals.returnedToOwner);
+  // Conservation: still locked = budget − paid − (returned − re-locked).
+  assert.equal(VIEW.vault.remaining, VIEW.vault.total - VIEW.totals.paidToTrades - (VIEW.totals.returnedToOwner - VIEW.totals.relocked));
   // After the plan lock, the homeowner's only transaction is the re-lock of escrow 6; every other later event is a
   // trade's proof, a callback or the CRON.
   const owner = FIXTURE.events.find((e) => e.event === 'FundsLocked').args.dao;
@@ -97,6 +99,16 @@ test('the vault balance goes down step after step as the cursor moves', () => {
   for (let i = 1; i < remaining.length; i += 1) assert.ok(remaining[i] <= remaining[i - 1], `step ${i}`);
   assert.equal(remaining.at(-1), 0n);
   assert.equal(remaining[0], BUDGET - 300000n, 'deposit paid in the first days');
+});
+
+test('the vault total stays the budget at every cursor, never above it, and the fill never exceeds 1', () => {
+  const tl = compressedTimeline(PLAN_P1, ESCROWS);
+  for (const p of [0.05, 0.3, 0.6, 0.7, 0.85, 1]) {
+    const at = cursorTime(tl, p);
+    const { vault } = planView(PLAN_P1, planEscrowsFromFixture(PLAN_P1, FIXTURE, { until: at }), at);
+    assert.ok(vault.total <= BUDGET, `total at ${p}`);
+    assert.ok(vault.remaining <= vault.total, `remaining at ${p}`);
+  }
 });
 
 test('stepStatus maps the ABI codes and gives DEADLINE_PASSED for a LOCKED escrow past its deadline', () => {

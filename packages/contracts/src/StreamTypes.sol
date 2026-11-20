@@ -5,11 +5,17 @@ pragma solidity ^0.8.29;
 /// @dev Numeric values (0..5) are meant to be indexed: append only, never reorder.
 ///      Active     : time flows and is paid to the artisan.
 ///      Paused     : time does not count (see PauseReason).
-///      Stopped    : terminal; the payer stopped the stream, the unearned part (retention included) went back to the payer.
-///      Completed  : the payer accepted the work (accept); everything except the retention is paid; warranty runs.
-///      Settled    : terminal; the retention and any leftover were paid to the artisan after the warranty.
-///      CapReached : time alone reached cap - retention; nothing flows any more, the warranty has NOT started.
-///                   Only accept (Completed), stop (Stopped) or extend (back to Active) leave it.
+///      Stopped    : the payer stopped the stream (or the artisan did, after MAX_PAYER_PAUSE of payer pauses): the
+///                   unearned part went back to the payer; an earned retention stays held until the end of the
+///                   warranty and then goes to the artisan (Stopped -> Settled).
+///      Completed  : the payer accepted the work (accept, or tacit acceptance); everything except the retention is
+///                   paid; the warranty runs.
+///      Settled    : terminal; the retention and any leftover were paid to the artisan after the warranty (at once,
+///                   at acceptance, when the retention is zero: audit L8).
+///      CapReached : time alone earned the whole cap; nothing flows any more, the warranty has NOT started.
+///                   Only accept / tacit acceptance (Completed), stop (Stopped) or extend (back to Active) leave it.
+///      Retention  : a deferred payment, not a refundable guarantee: no transition returns an earned retention to
+///                   the payer. The warranty only delays its payment to the artisan.
 enum StreamState {
     Active,
     Paused,
@@ -28,7 +34,8 @@ enum PauseReason {
 
 /// @title StreamTypes
 /// @notice Pure rules of a continuous payment stream: allowed transitions and amount formulas.
-///         Every rounding favours the payer.
+///         Roundings: the retention is rounded up (withdrawable part rounded down), the time of CapReached is
+///         rounded up; StreamEscrow lets time earn the whole cap (deposit + accrued up to cap).
 library StreamTypes {
     uint16 internal constant BPS = 10_000;
     /// @notice Highest retention allowed: 20 % of the cap.
@@ -36,7 +43,8 @@ library StreamTypes {
 
     /// @notice Allowed transitions: Active <-> Paused, Active|Paused -> Stopped, Active|Paused -> Completed (accept),
     ///         Active -> CapReached (time alone), CapReached -> Completed (accept), CapReached -> Stopped (stop),
-    ///         CapReached -> Active (extend), Completed -> Settled. Stopped and Settled are terminal.
+    ///         CapReached -> Active (extend), Completed -> Settled, Stopped -> Settled (a stop that held an earned
+    ///         retention). Settled is terminal; Stopped only moves on to Settled.
     function canTransition(StreamState from, StreamState to) internal pure returns (bool) {
         if (from == StreamState.Active) {
             return to == StreamState.Paused || to == StreamState.Stopped || to == StreamState.Completed
@@ -66,13 +74,17 @@ library StreamTypes {
         return s == StreamState.Stopped || s == StreamState.Settled;
     }
 
-    /// @notice retention = ceil(cap * retentionBps / 10000): rounded up, so the payer keeps the larger guarantee.
+    /// @notice retention = ceil(cap * retentionBps / 10000): rounded up, so the larger part is deferred (it is
+    ///         still paid to the artisan after the warranty; the rounding only delays it).
     function retentionOf(uint256 cap, uint16 retentionBps) internal pure returns (uint256) {
         uint256 p = cap * retentionBps;
         return p / BPS + (p % BPS == 0 ? 0 : 1);
     }
 
     /// @notice owed = min(deposit + ratePerSecond * activeSeconds, cap - retention), without overflow.
+    /// @dev Legacy helper (audit F1): rule before the pro-rata retention (M1), when earning stopped at cap - retention.
+    ///      StreamEscrow does not call it any more: time earns the whole cap and the withdrawable part is
+    ///      withdrawableOf(earned, retentionBps). Kept for its unit tests; do not use it to compute a stream amount.
     function owed(uint256 deposit, uint256 ratePerSecond, uint256 activeSeconds, uint256 cap, uint256 retention)
         internal
         pure

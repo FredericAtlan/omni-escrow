@@ -3,12 +3,15 @@ pragma solidity ^0.8.29;
 
 /// @title IStreamEscrow
 /// @notice Continuous payment stream: a payer pays an artisan by the second, with a deposit, a cap, a retention
-///         (warranty holdback) and a presence check-in. Single source of the stream names (struct, events, errors).
+///         (deferred payment held until the end of the warranty, always paid to the artisan in the end: it is not a
+///         refundable guarantee) and a presence check-in. Single source of the stream names (struct, events, errors).
 interface IStreamEscrow {
     /// @notice Stored stream. `accruedActive` is the streamed amount (deposit excluded) up to `lastAccrualAt`,
-    ///         capped at cap - retention - deposit. `state` / `pauseReason` hold StreamState / PauseReason codes.
+    ///         capped at cap - deposit (time earns the whole cap; the retention is a pro-rata share of what is earned).
+    ///         `state` / `pauseReason` hold StreamState / PauseReason codes.
     ///         `state` is the stored state: state(streamId) may already report CapReached before it is written.
-    ///         `completedAt` is set by accept() only (start of the warranty); 0 before.
+    ///         `completedAt` is the start of the warranty: set by accept() or tacit acceptance, and by stop() when it
+    ///         holds an earned retention (RetentionHeld); 0 otherwise.
     struct Stream {
         address payer;
         address artisan;
@@ -35,13 +38,23 @@ interface IStreamEscrow {
     /// @notice The stream reached CapReached TACIT_ACCEPTANCE_DELAY ago and the artisan completed it (M1).
     event TacitlyAccepted(uint256 indexed streamId, uint64 acceptedAt);
     /// @notice stop() kept the earned retention: `amount` stays held until `warrantyEndsAt`, then goes to the artisan.
-    ///         Emitted just before StreamStopped, only when the held amount is non-zero.
+    ///         `amount` = retentionOf(earned, retentionBps), the same rate as on accept (audit v3 M7: never returned to
+    ///         the payer). Emitted just before StreamStopped, only when the held amount is non-zero.
     event RetentionHeld(uint256 indexed streamId, uint256 amount, uint64 warrantyEndsAt);
+
+    /// @notice The artisan ended a stream whose payer pauses used up MAX_PAYER_PAUSE (stopAfterPayerPause).
+    ///         Followed by the same events as stop() (RetentionHeld if any, StreamStopped).
+    event PayerPauseExpired(uint256 indexed streamId, uint64 at);
 
     /// @notice completeByTacitAcceptance before capReachedAt + TACIT_ACCEPTANCE_DELAY.
     error TacitAcceptanceNotReady(uint64 readyAt);
+    /// @notice stopAfterPayerPause before the payer pauses add up to MAX_PAYER_PAUSE.
+    error PayerPauseNotExpired(uint64 expiresAt);
     /// @notice open with 0 < cap < MIN_CAP (anti-spam, M7).
     error CapTooSmall(uint256 cap, uint256 minCap);
+    /// @notice open with ratePerSecond == 0 and deposit < cap: the stream could never reach its cap (it would stay
+    ///         Active, and watched, forever).
+    error ZeroRate();
     /// @notice open with 0 < checkInWindow < MIN_CHECKIN_WINDOW (M2).
     error CheckInWindowTooShort(uint64 window, uint64 minWindow);
     /// @notice open with warranty > MAX_WARRANTY (M4).
@@ -54,6 +67,18 @@ interface IStreamEscrow {
     function MAX_WARRANTY() external view returns (uint64);
 
     function TACIT_ACCEPTANCE_DELAY() external view returns (uint64);
+
+    function MAX_PAYER_PAUSE() external view returns (uint64);
+
+    /// @notice Artisan only, stream paused by its payer whose payer pauses add up to MAX_PAYER_PAUSE: same effects
+    ///         as stop() (unearned part to the payer, withdrawable part to the artisan, earned retention held).
+    function stopAfterPayerPause(uint256 streamId) external;
+
+    /// @notice First second at which stopAfterPayerPause succeeds (0 while the stream is not paused by its payer).
+    function payerPauseExpiresAt(uint256 streamId) external view returns (uint64);
+
+    /// @notice Payer pause time already used by the stream (ended pauses plus the current one).
+    function payerPauseUsed(uint256 streamId) external view returns (uint64);
 
     /// @notice Artisan only, CapReached for at least TACIT_ACCEPTANCE_DELAY: completes the stream like accept().
     function completeByTacitAcceptance(uint256 streamId) external;
@@ -94,6 +119,9 @@ interface IStreamEscrow {
     event PaymentCredited(uint256 indexed streamId, address indexed to, uint256 amount);
     /// @notice `to` withdrew its whole credit.
     event CreditWithdrawn(address indexed to, uint256 amount);
+    /// @notice Gas ETH deposited with depositGas (debt covered first when possible). The relay listens to it to watch
+    ///         again the streams whose attempts ran out while the reserve was empty (audit M9).
+    event GasToppedUp(address indexed from, uint256 amount, uint256 balance);
 
     error NotPayer();
     error NotArtisan();
@@ -102,6 +130,8 @@ interface IStreamEscrow {
     error InvalidStreamState(uint256 streamId, uint8 currentState);
     error RetentionTooHigh(uint16 retentionBps);
     error InvalidAmount();
+    /// @notice depositGas below MIN_GAS_DEPOSIT (audit M3).
+    error GasDepositTooSmall(uint256 amount, uint256 minimum);
     error ZeroAddress();
     error CheckInNotOverdue(uint64 dueAt);
     error WarrantyNotElapsed(uint64 endsAt);
@@ -113,7 +143,9 @@ interface IStreamEscrow {
     error RetentionFallbackNotElapsed(uint64 claimableAt);
     error RetentionFallbackDelayOutOfRange(uint64 delay);
     error NotOwner();
-    /// @notice extend with addedCap < ratePerSecond * MIN_EXTEND_SECONDS (the minimum is carried).
+    /// @notice extend with addedCap < ratePerSecond * MIN_EXTEND_SECONDS (the minimum is carried). Also raised with
+    ///         minimum = type(uint256).max by an extend from CapReached on a zero-rate stream (it could never reach
+    ///         its new cap).
     error ExtendTooSmall(uint256 minimum);
     /// @notice withdrawCredit with no credit.
     error NoCredit();
@@ -130,7 +162,7 @@ interface IStreamEscrow {
         uint16 retentionBps,
         uint64 warranty,
         uint64 checkInWindow
-    ) external returns (uint256 streamId);
+    ) external payable returns (uint256 streamId);
 
     function withdraw(uint256 streamId) external returns (uint256 amount);
 
@@ -168,8 +200,16 @@ interface IStreamEscrow {
     /// @notice Pending credit of `account` (payments the token refused to push), all streams together.
     function credits(address account) external view returns (uint256);
 
+    /// @notice Tokens the contract owes: what each stream still holds plus every pending credit. Conservation,
+    ///         checkable on-chain by anyone: token.balanceOf(this) >= totalOwed (equal with a standard token and no
+    ///         direct transfer to the contract).
+    function totalOwed() external view returns (uint256);
+
     /// @notice Withdraws the caller's whole credit; reverts with NoCredit when none, or if the transfer still fails.
     function withdrawCredit() external;
+
+    /// @notice Withdraws the caller's whole credit to `to` (e.g. when the token refuses the caller's address).
+    function withdrawCreditTo(address to) external;
 
     function setRetentionFallbackDelay(uint64 newDelay) external;
 

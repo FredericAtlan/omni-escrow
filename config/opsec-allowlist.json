@@ -4212,6 +4212,36 @@
       "value": "0x591eed7b7b291a018a6040600dfcfb0e92fde49642e13916166413545db520d2",
       "reason": "public value, E1 stack (11/18): late Reactive callback refundExpired(1) skipped by the escrow already RELEASED (CallbackSkipped), receipt verified on-chain (status 1)",
       "source": "deployments/testnet-outage.json (liveScenarios.E1.lateCallbackTx), config/subgraph-snapshot.json; https://sepolia.etherscan.io/tx/0x591eed7b7b291a018a6040600dfcfb0e92fde49642e13916166413545db520d2"
+    },
+    {
+      "kind": "selector",
+      "value": "0x7095a30abb52211f453208acd965f61d0dee4bb3ba2695453309f77245c95b6d",
+      "reason": "public event topic keccak256(\"FundsLocked(uint256,address,address,uint256)\") of DAOEscrow",
+      "source": "packages/contracts/src/DAOEscrow.sol (event declaration), read by scripts/onchain-ledger.mjs"
+    },
+    {
+      "kind": "selector",
+      "value": "0xece49599def9baf16cc9f5448a9516c8668736c3e7677a4448ffa33a697c52b1",
+      "reason": "public event topic keccak256(\"FundsReleased(uint256,address,uint256,bytes32)\") of DAOEscrow",
+      "source": "packages/contracts/src/DAOEscrow.sol (event declaration), read by scripts/onchain-ledger.mjs"
+    },
+    {
+      "kind": "selector",
+      "value": "0x80b577b4fc190ab86d963549e29f496afd079c5d81a2480d61217d4b5060a28c",
+      "reason": "public event topic keccak256(\"FundsRefunded(uint256,address,uint256)\") of DAOEscrow",
+      "source": "packages/contracts/src/DAOEscrow.sol (event declaration), read by scripts/onchain-ledger.mjs"
+    },
+    {
+      "kind": "selector",
+      "value": "0xc51a5f4b99025aa14a2bf27f41e44280aa70a26d3cc97e4ac59b4311247b4e8f",
+      "reason": "public event topic keccak256(\"FallbackClaimed(uint256,address,uint256,bytes32)\") of DAOEscrow",
+      "source": "packages/contracts/src/DAOEscrow.sol (event declaration), read by scripts/onchain-ledger.mjs"
+    },
+    {
+      "kind": "selector",
+      "value": "0x93b45065d6d26e47a1e3c2428a691dfc0d664048c35332c44864c7b394d14cfb",
+      "reason": "public event topic keccak256(\"EscrowPaymentCredited(uint256,address,uint256)\") of DAOEscrow",
+      "source": "packages/contracts/src/DAOEscrow.sol (event declaration), read by scripts/onchain-ledger.mjs"
     }
   ]
 }

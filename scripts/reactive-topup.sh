@@ -9,16 +9,25 @@
 #
 # Flow: if the Lasna deployer does not have enough lREACT, Reactive faucet on Sepolia (request(address),
 # 1 ETH → 100 lREACT, never more than 5 ETH per transaction), wait for the credit; then depositTo(reactive contract)
-# on the Lasna system contract.
+# on the Lasna system contract. The faucet address is the public constant of config/reactive-lasna.json (faucet.address,
+# faucet.chainId): before any ETH is sent, the script checks the chain, that the address has code, and simulates the
+# request (audit B16).
+#
+# Escrow gas reserve (v3, audit M9): TOPUP_TARGET=daoEscrow or streams.streamEscrow tops up the Sepolia ETH that pays
+# the callbacks, through depositGas() (never a plain transfer): it covers a Callback Proxy debt first and emits
+# EscrowGasToppedUp / GasToppedUp, so the relay watches again the entries whose attempts ran out.
 #
 # Variables (all optional):
-#   TESTBED_SECRETS_FILE  key file (DEPLOYER_PRIVATE_KEY for Sepolia, REACTIVE_PRIVATE_KEY for Lasna),
+#   TESTBED_SECRETS_FILE  key file (DEPLOYER_PRIVATE_KEY for Sepolia, REACTIVE_PRIVATE_KEY for Lasna; each read alone into
+#                         a throwaway keystore, never exported nor passed as --private-key),
 #                         default OMNI_ESCROW_ENV_FILE or ~/.config/omni-escrow/testnet.env
 #   SEPOLIA_RPC_URL       default https://ethereum-sepolia-rpc.publicnode.com
 #   LASNA_RPC_URL         default https://lasna-rpc.rnk.dev/
 #   DEPOSIT_LREACT        lREACT deposited for the reactive contract, default 20
-#   TOPUP_TARGET          record key of the reactive contract to fund: reactiveContract (milestone relay, default)
-#                         or streams.streamReactiveRelay (relay of the continuous payment module)
+#   TOPUP_TARGET          record key of the contract to fund: reactiveContract (milestone relay, default) or
+#                         streams.streamReactiveRelay (relay of the continuous payment module), in lREACT; daoEscrow or
+#                         streams.streamEscrow (callback gas of the escrow, Sepolia ETH, depositGas)
+#   DEPOSIT_GAS_ETH       Sepolia ETH deposited with depositGas() on an escrow target, default 0.02
 #   TOPUP_RECORD          deployment record read and appended to, default deployments/testnet.json
 #                         (deployments/testnet-outage.json: relay of the E1 stack)
 #   TESTBED_PROTOCOL=1    confirmations through "::confirm::" lines (interactive runner) instead of a terminal prompt
@@ -32,6 +41,9 @@ set +x
 
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.foundry/bin:$PATH"
+# Keys scoped to the signing call (keystore), faucet check: scripts/common.sh.
+# shellcheck source=scripts/common.sh
+source scripts/common.sh
 
 DRY=0
 [[ "${1:-}" == "--dry-run" ]] && DRY=1
@@ -40,7 +52,10 @@ SECRETS_FILE="${TESTBED_SECRETS_FILE:-${OMNI_ESCROW_ENV_FILE:-$HOME/.config/omni
 : "${SEPOLIA_RPC_URL:=https://ethereum-sepolia-rpc.publicnode.com}"
 : "${LASNA_RPC_URL:=https://lasna-rpc.rnk.dev/}"
 DEPOSIT_LREACT="${DEPOSIT_LREACT:-20}"
-REACTIVE_FAUCET="0x9b9BB25f1A81078C544C829c5EB7822d747Cf434"
+# Public constants of config/reactive-lasna.json (B16: never an address written in the script).
+REACTIVE_FAUCET=$(lasna_config faucet.address)
+FAUCET_CHAIN_ID=$(lasna_config faucet.chainId)
+DEPOSIT_GAS_ETH="${DEPOSIT_GAS_ETH:-0.02}"
 SYSTEM_CONTRACT="0x8888888888888888888888888888888888888888"
 SEPOLIA_ID=11155111
 LASNA_ID=5318007
@@ -84,9 +99,62 @@ command -v cast >/dev/null && command -v node >/dev/null || fail "cast (Foundry)
 [[ -f "$OUT_FILE" ]] || fail "$OUT_FILE missing: deploy first (scripts/deploy-testnet.sh)."
 dep() { json_get "$1" < "$OUT_FILE"; }
 TOPUP_TARGET="${TOPUP_TARGET:-reactiveContract}"
-case "$TOPUP_TARGET" in reactiveContract|streams.streamReactiveRelay) ;; *) fail "TOPUP_TARGET must be reactiveContract or streams.streamReactiveRelay." ;; esac
+case "$TOPUP_TARGET" in
+  reactiveContract|streams.streamReactiveRelay) ;;
+  daoEscrow|streams.streamEscrow) ;;
+  *) fail "TOPUP_TARGET must be reactiveContract, streams.streamReactiveRelay, daoEscrow or streams.streamEscrow." ;;
+esac
 REACTIVE=$(dep "$TOPUP_TARGET")
 [[ "$REACTIVE" =~ ^0x[0-9a-fA-F]{40}$ ]] || fail "$TOPUP_TARGET missing in $OUT_FILE."
+
+# ——— Escrow gas reserve (Sepolia ETH, depositGas) ———
+if [[ "$TOPUP_TARGET" == daoEscrow || "$TOPUP_TARGET" == streams.streamEscrow ]]; then
+  ESCROW_T="$REACTIVE"
+  step "1. Account (Sepolia)"
+  if [[ $DRY -eq 1 ]]; then
+    SDEP=$(dep sepoliaDeployer); SIGN_SEPOLIA=()
+    echo "Dry run: public account from the record, no key read."
+  else
+    [[ -f "$SECRETS_FILE" ]] || fail "key file missing: $SECRETS_FILE"
+    key_load "$SECRETS_FILE" DEPLOYER_PRIVATE_KEY deployer
+    SDEP=$(key_addr deployer); key_use deployer; SIGN_SEPOLIA=("${KEY_ARGS[@]}")
+  fi
+  echo "Sepolia: $SDEP · $TOPUP_TARGET: $ESCROW_T"
+  step "2. Gas reserve of the escrow"
+  [[ "$(cast chain-id --rpc-url "$SEPOLIA_RPC_URL")" == "$SEPOLIA_ID" ]] || fail "SEPOLIA_RPC_URL is not Sepolia."
+  [[ "$(cast codesize "$ESCROW_T" --rpc-url "$SEPOLIA_RPC_URL")" -gt 0 ]] || fail "$ESCROW_T has no code on Sepolia."
+  GAS_WEI=$(cast to-wei "$DEPOSIT_GAS_ETH")
+  gte "$GAS_WEI" 1 || fail "DEPOSIT_GAS_ETH must be > 0 (depositGas refuses 0)."
+  BAL_BEFORE=$(cast balance "$ESCROW_T" --rpc-url "$SEPOLIA_RPC_URL")
+  DEBT=$(cast call "$(dep callbackProxy)" "debt(address)(uint256)" "$ESCROW_T" --rpc-url "$SEPOLIA_RPC_URL" 2>/dev/null | awk '{print $1}' || true)
+  echo "Escrow balance: $(cast from-wei "$BAL_BEFORE") ETH · Callback Proxy debt: $(cast from-wei "${DEBT:-0}") ETH · planned: $DEPOSIT_GAS_ETH ETH"
+  step "3. Sepolia: depositGas() on $TOPUP_TARGET"
+  confirm "Deposit $DEPOSIT_GAS_ETH Sepolia ETH on $ESCROW_T with depositGas()?"
+  if [[ $DRY -eq 1 ]]; then
+    if cast call "$ESCROW_T" "depositGas()" --value "$GAS_WEI" --from "$SDEP" --rpc-url "$SEPOLIA_RPC_URL" >/dev/null 2>&1; then
+      echo "depositGas simulated: OK"
+    else
+      echo "depositGas cannot be simulated: v2 contract (no depositGas) or account balance too low; checked in the real run."
+    fi
+    step "Dry run complete"
+    echo "No transaction sent, no file written."
+    exit 0
+  fi
+  R=$(csend "$ESCROW_T" "depositGas()" --value "$GAS_WEI" --rpc-url "$SEPOLIA_RPC_URL" "${SIGN_SEPOLIA[@]}")
+  GAS_TX=$(echo "$R" | json_get transactionHash)
+  echo "depositGas: $GAS_TX"; record depositGasTx "$GAS_TX"
+  echo "Escrow balance: $(cast from-wei "$BAL_BEFORE") → $(cast from-wei "$(cast balance "$ESCROW_T" --rpc-url "$SEPOLIA_RPC_URL")") ETH"
+  node -e '
+    const fs = require("fs");
+    const [out, date, target, tx, eth] = process.argv.slice(1);
+    const j = JSON.parse(fs.readFileSync(out, "utf8"));
+    j.reactiveTopUps = [...(j.reactiveTopUps || []), { date, target, depositGasTx: tx, depositedEth: eth }];
+    fs.writeFileSync(out, JSON.stringify(j, null, 2) + "\n");' \
+    "$OUT_FILE" "$(date -u +%Y-%m-%d)" "$TOPUP_TARGET" "$GAS_TX" "$DEPOSIT_GAS_ETH"
+  echo "Written: $OUT_FILE (reactiveTopUps)"
+  echo "  https://sepolia.etherscan.io/tx/$GAS_TX"
+  exit 0
+fi
 
 step "1. Accounts"
 if [[ $DRY -eq 1 ]]; then
@@ -95,12 +163,10 @@ if [[ $DRY -eq 1 ]]; then
   echo "Dry run: public accounts from the record, no key read."
 else
   [[ -f "$SECRETS_FILE" ]] || fail "key file missing: $SECRETS_FILE"
-  set -a; # shellcheck disable=SC1090
-  source "$SECRETS_FILE"; set +a
-  [[ -n "${DEPLOYER_PRIVATE_KEY:-}" && -n "${REACTIVE_PRIVATE_KEY:-}" ]] || fail "DEPLOYER_PRIVATE_KEY or REACTIVE_PRIVATE_KEY empty."
-  SDEP=$(cast wallet address --private-key "$DEPLOYER_PRIVATE_KEY")
-  RDEP=$(cast wallet address --private-key "$REACTIVE_PRIVATE_KEY")
-  SIGN_SEPOLIA=(--private-key "$DEPLOYER_PRIVATE_KEY"); SIGN_LASNA=(--private-key "$REACTIVE_PRIVATE_KEY")
+  key_load "$SECRETS_FILE" DEPLOYER_PRIVATE_KEY deployer
+  key_load "$SECRETS_FILE" REACTIVE_PRIVATE_KEY reactive
+  SDEP=$(key_addr deployer); RDEP=$(key_addr reactive)
+  key_use deployer; SIGN_SEPOLIA=("${KEY_ARGS[@]}"); key_use reactive; SIGN_LASNA=("${KEY_ARGS[@]}")
 fi
 echo "Sepolia (faucet) : $SDEP"
 echo "Lasna (deposit)  : $RDEP"
@@ -131,10 +197,15 @@ else
   gte 5000000000000000000 "$FAUCET_WEI" || fail "the faucet would need more than 5 ETH at once: lower DEPOSIT_LREACT."
   gte "$SEP_BAL" "$(node -e 'console.log((BigInt(process.argv[1])+3000000000000000n).toString())' "$FAUCET_WEI")" \
     || fail "not enough Sepolia ETH for the faucet ($(cast from-wei "$FAUCET_WEI") ETH + gas)."
+  # B16: the faucet of config/reactive-lasna.json must be on the expected chain with code, and accept the request.
+  [[ "$FAUCET_CHAIN_ID" == "$SEPOLIA_ID" ]] || fail "faucet.chainId of config/reactive-lasna.json is not Sepolia ($FAUCET_CHAIN_ID)."
+  check_faucet "$REACTIVE_FAUCET" "$SEPOLIA_RPC_URL" "$FAUCET_CHAIN_ID"
+  cast call "$REACTIVE_FAUCET" "request(address)" "$RDEP" --value "$FAUCET_WEI" --from "$SDEP" --rpc-url "$SEPOLIA_RPC_URL" >/dev/null \
+    || fail "the faucet $REACTIVE_FAUCET refuses the simulated request: nothing sent."
+  echo "Faucet $REACTIVE_FAUCET (config/reactive-lasna.json): code present on Sepolia, request simulated: OK"
   confirm "Send $(cast from-wei "$FAUCET_WEI") Sepolia ETH to the Reactive faucet (≈ $(cast from-wei "$(node -p 'String(BigInt(process.argv[1]) * 100n)' "$FAUCET_WEI")") lREACT for $RDEP)?"
   if [[ $DRY -eq 1 ]]; then
-    cast call "$REACTIVE_FAUCET" "request(address)" "$RDEP" --value "$FAUCET_WEI" --from "$SDEP" --rpc-url "$SEPOLIA_RPC_URL" >/dev/null \
-      && echo "faucet simulated: OK"
+    echo "faucet simulated above: nothing sent."
   else
     R=$(csend "$REACTIVE_FAUCET" "request(address)" "$RDEP" --value "$FAUCET_WEI" --rpc-url "$SEPOLIA_RPC_URL" "${SIGN_SEPOLIA[@]}")
     FAUCET_TX=$(echo "$R" | json_get transactionHash)

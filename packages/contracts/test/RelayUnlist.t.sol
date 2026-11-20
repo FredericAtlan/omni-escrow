@@ -4,6 +4,8 @@ pragma solidity ^0.8.29;
 import {Vm} from "forge-std/Vm.sol";
 import {IReactive} from "@reactive/src/interfaces/IReactive.sol";
 import {StreamReactiveRelay} from "../src/reactive/StreamReactiveRelay.sol";
+import {DAOEscrow} from "../src/DAOEscrow.sol";
+import {OmniEscrowReactive} from "../src/reactive/OmniEscrowReactive.sol";
 import {EscrowReactiveRelay} from "../src/reactive/EscrowReactiveRelay.sol";
 import {MockSystemContract} from "./mocks/MockSystemContract.sol";
 import {StreamRelayBase} from "./StreamReactiveRelay.t.sol";
@@ -122,7 +124,8 @@ contract StreamRelayUnlistTest is StreamRelayBase {
         _tick();
         assertEq(relay.listedCount(), 0);
         assertFalse(relay.cronActive());
-        assertEq(sys.unsubscriptionsTo(cronTopic), 1);
+        // Audit M1: the 30-day warranty is parked at acceptance (first unsubscription), listed again near its end.
+        assertEq(sys.unsubscriptionsTo(cronTopic), 2);
     }
 
     /// @notice A StreamOpened below the dust threshold (cannot be produced by StreamEscrow, which rejects it: built by
@@ -160,7 +163,8 @@ contract StreamRelayUnlistTest is StreamRelayBase {
     }
 }
 
-/// @title Audit fixes M3 / M7 — EscrowReactiveRelay: exhausted escrows unlisted, CRON off, re-listed on event, dust ignored
+/// @title Audit fixes M3 / M7 / L4 — EscrowReactiveRelay: exhausted escrows unlisted, CRON off, re-listed on event; dust
+///        refused at the source (no FundsLocked subscription, L4)
 contract EscrowRelayUnlistTest is RelayCronBase {
     MockSystemContract internal sys;
 
@@ -177,9 +181,27 @@ contract EscrowRelayUnlistTest is RelayCronBase {
         }
     }
 
-    function test_DustThreshold_MirrorsLockFloor() public view {
-        assertEq(relay.DUST_THRESHOLD(), escrow.MIN_LOCK_AMOUNT_FLOOR());
-        assertEq(sys.subscriptionsTo(relay.FUNDS_LOCKED_TOPIC0()), 1, "FundsLocked followed for the amount");
+    uint256 internal constant FUNDS_LOCKED = uint256(keccak256("FundsLocked(uint256,address,address,uint256)"));
+
+    /// @notice Audit L4: the relay no longer pays one reaction per lock for a dust test that could never be true.
+    ///         Replaces test_DustThreshold_MirrorsLockFloor (which asserted the subscription now removed).
+    function test_L4_FundsLockedNotFollowed() public view {
+        assertEq(sys.subscriptionsTo(FUNDS_LOCKED), 0, "no billed reaction per lock");
+    }
+
+    /// @notice Audit L4: dust cannot exist on the funds chain, whatever the owner does: lock below the floor reverts,
+    ///         and minLockAmount can never be set below the floor.
+    function test_L4_DustRefusedAtSource() public {
+        uint256 floor = escrow.MIN_LOCK_AMOUNT_FLOOR();
+        uint256 fee = escrow.callbackFee();
+        vm.deal(dao, fee);
+        vm.prank(dao);
+        vm.expectRevert(abi.encodeWithSelector(DAOEscrow.AmountBelowMinimum.selector, floor - 1, floor));
+        escrow.lock{value: fee}(beneficiary, floor - 1, signer, uint64(block.timestamp + 1 hours));
+
+        vm.prank(escrow.owner());
+        vm.expectRevert(abi.encodeWithSelector(DAOEscrow.MinLockAmountOutOfRange.selector, floor - 1));
+        escrow.setMinLockAmount(floor - 1);
     }
 
     function test_ExhaustedRefund_Unlisted_CronOff_ThenRelistedOnExtension() public {
@@ -235,68 +257,36 @@ contract EscrowRelayUnlistTest is RelayCronBase {
         assertEq(sys.subscriptionsTo(cronTopic), 2);
     }
 
-    /// @notice FundsLocked below the dust threshold (rejected by DAOEscrow.lock, built by hand): the following
-    ///         EscrowTermsSet and MilestoneVerified neither list the escrow nor request any callback.
-    function test_DustEscrow_NeitherListedNorCalledBack() public {
-        uint256 dustId = 99;
+    /// @notice Audit L4: a FundsLocked log (never subscribed) is not a topic the relay handles: it is refused, and
+    ///         the escrow's lifecycle still goes through EscrowTermsSet. Replaces test_DustEscrow_NeitherListedNorCalledBack
+    ///         (which fed a hand-built FundsLocked below the floor, impossible on chain).
+    function test_L4_FundsLockedLog_Refused() public {
         IReactive.LogRecord memory rec;
         rec.chainId = block.chainid;
         rec.contractAddress = address(escrow);
-        rec.topic0 = relay.FUNDS_LOCKED_TOPIC0();
-        rec.topic1 = dustId;
+        rec.topic0 = FUNDS_LOCKED;
+        rec.topic1 = 99;
         rec.data = abi.encode(uint256(999));
         rec.txHash = 1;
         vm.prank(SYSTEM_ADDR);
+        vm.expectRevert(abi.encodeWithSelector(OmniEscrowReactive.ReactiveWrongTopic.selector, FUNDS_LOCKED));
         relay.react(rec);
-        assertTrue(relay.isDust(dustId));
-
-        rec.topic0 = relay.TERMS_SET_TOPIC0();
-        rec.topic2 = uint256(uint160(signer));
-        rec.data = abi.encode(uint64(block.timestamp + 1 hours));
-        rec.logIndex = 1;
-        vm.prank(SYSTEM_ADDR);
-        relay.react(rec);
-        assertEq(relay.listedCount(), 0, "dust never listed");
-        assertFalse(relay.cronActive());
-
-        IReactive.LogRecord memory mv;
-        mv.chainId = block.chainid;
-        mv.contractAddress = address(verifier);
-        mv.topic0 = relay.MILESTONE_VERIFIED_TOPIC0();
-        mv.topic1 = dustId;
-        mv.topic2 = uint256(keccak256("proof"));
-        mv.txHash = 2;
-        vm.prank(SYSTEM_ADDR);
-        relay.react(mv);
-        assertEq(sys.callbackCount(), 0, "no release requested for dust");
         assertEq(relay.listedCount(), 0);
-
-        vm.warp(block.timestamp + 2 hours);
-        _tick();
-        assertEq(sys.callbackCount(), 0, "no refund requested for dust");
+        assertEq(sys.callbackCount(), 0);
     }
 
-    /// @notice A real lock at the floor amount is not dust.
+    /// @notice A real lock at the floor amount is listed (through EscrowTermsSet only), and its refund goes out.
     function test_LockAtFloor_IsListed() public {
         uint256 floor = escrow.MIN_LOCK_AMOUNT_FLOOR();
         vm.recordLogs();
         vm.prank(dao);
         uint256 id = escrow.lock(beneficiary, floor, signer, uint64(block.timestamp + 1 hours));
-        Vm.Log[] memory logs = vm.getRecordedLogs();
-        for (uint256 i; i < logs.length; ++i) {
-            if (logs[i].emitter != address(escrow) || uint256(logs[i].topics[0]) != relay.FUNDS_LOCKED_TOPIC0()) continue;
-            IReactive.LogRecord memory rec;
-            rec.chainId = block.chainid;
-            rec.contractAddress = address(escrow);
-            rec.topic0 = relay.FUNDS_LOCKED_TOPIC0();
-            rec.topic1 = uint256(logs[i].topics[1]);
-            rec.data = logs[i].data;
-            rec.txHash = 5;
-            vm.prank(SYSTEM_ADDR);
-            relay.react(rec);
-        }
-        _forward(logs);
-        assertFalse(relay.isDust(id));
+        _forward(vm.getRecordedLogs());
         assertEq(relay.listedCount(), 1);
+        assertEq(relay.openAt(0), id);
+        vm.warp(block.timestamp + 2 hours);
+        uint256 before = sys.callbackCount();
+        _tick();
+        assertEq(sys.callbackCount(), before + 1, "refund requested for the smallest real escrow");
     }
 }

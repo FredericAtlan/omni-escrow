@@ -8,12 +8,16 @@
 #   scripts/proof-run.sh             real proofs (confirmation before each transaction)
 #
 # Flow: approve USDC → "success" lock (long deadline) → "refund" lock (short deadline) →
-# digest → signer signature → submitProof → wait for RELEASED (FundsReleased, ReleaseRequested on Lasna)
+# digest → signature of Who approves → submitProof → wait for RELEASED (FundsReleased, ReleaseRequested on Lasna)
 # → wait for REFUNDED after the deadline (CRON tick: RefundRequested on Lasna, FundsRefunded on Sepolia).
 #
 # Variables (all optional):
-#   TESTBED_SECRETS_FILE  key file (DEPLOYER_PRIVATE_KEY), default OMNI_ESCROW_ENV_FILE
+#   TESTBED_SECRETS_FILE  key file (DEPLOYER_PRIVATE_KEY; only that name is read, into a throwaway keystore), default OMNI_ESCROW_ENV_FILE
 #                         or ~/.config/omni-escrow/testnet.env
+#   ROLES_ENV_FILE        role key file of scripts/role-wallets.sh (default ~/.config/omni-escrow/roles.env): its
+#                         ROLE_APPROVER_KEY is "Who approves", the designated signer, who signs and submits the proof.
+#                         Never the account that locks: DAOEscrow.lock refuses a signer equal to the payer
+#                         (SignerIsPayer). The dry run derives its public address only (placeholder without the file).
 #   SEPOLIA_RPC_URL       default https://ethereum-sepolia-rpc.publicnode.com
 #   LASNA_RPC_URL         default https://lasna-rpc.rnk.dev/
 #   PROOF_AMOUNT          amount of each lock, in USDC base units (6 decimals), default 5000000 (5 USDC)
@@ -34,6 +38,9 @@ set +x
 
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.foundry/bin:$PATH"
+# Keys scoped to the signing call (keystore, never --private-key nor exported), v3 callback fee: scripts/common.sh.
+# shellcheck source=scripts/common.sh
+source scripts/common.sh
 
 DRY=0
 [[ "${1:-}" == "--dry-run" ]] && DRY=1
@@ -141,7 +148,7 @@ echo "EscrowReactiveRelay : $REACTIVE (Lasna)"
 echo "USDC                : $USDC"
 
 # ——— 2. Accounts ———
-step "2. Account (DAO, signer and submitter)"
+step "2. Accounts (DAO who locks; Who approves, designated signer and submitter)"
 if [[ $DRY -eq 1 ]]; then
   DEPLOYER=$(dep sepoliaDeployer)
   [[ "$DEPLOYER" =~ ^0x[0-9a-fA-F]{40}$ ]] || DEPLOYER="0x00000000000000000000000000000000DeaDBeef"
@@ -149,15 +156,27 @@ if [[ $DRY -eq 1 ]]; then
   echo "Dry run: public account from the record ($DEPLOYER), no key read."
 else
   [[ -f "$SECRETS_FILE" ]] || fail "key file missing: $SECRETS_FILE"
-  set -a; # shellcheck disable=SC1090
-  source "$SECRETS_FILE"; set +a
-  [[ -n "${DEPLOYER_PRIVATE_KEY:-}" ]] || fail "DEPLOYER_PRIVATE_KEY empty in $SECRETS_FILE"
-  DEPLOYER=$(cast wallet address --private-key "$DEPLOYER_PRIVATE_KEY")
-  SIGN=(--private-key "$DEPLOYER_PRIVATE_KEY")
+  key_load "$SECRETS_FILE" DEPLOYER_PRIVATE_KEY deployer
+  DEPLOYER=$(key_addr deployer)
+  key_use deployer; SIGN=("${KEY_ARGS[@]}")
 fi
 BENEFICIARY="${BENEFICIARY:-$(dep proofs.beneficiary)}"
 [[ "$BENEFICIARY" =~ ^0x[0-9a-fA-F]{40}$ ]] || BENEFICIARY="$DEPLOYER"
-echo "DAO / signer : $DEPLOYER"
+# Who approves: its own wallet from the role key file (control audit: the payer never approves its own payment).
+ROLES_FILE="${ROLES_ENV_FILE:-$HOME/.config/omni-escrow/roles.env}"
+if [[ $DRY -eq 1 && ! -f "$ROLES_FILE" ]]; then
+  APPROVER="0x000000000000000000000000000000000000A99A"
+  echo "Dry run: no role key file, placeholder address for Who approves ($APPROVER)."
+else
+  [[ -f "$ROLES_FILE" ]] || fail "role key file missing: run scripts/role-wallets.sh --create first (Who approves needs its own wallet)."
+  key_defined "$ROLES_FILE" ROLE_APPROVER_KEY || fail "ROLE_APPROVER_KEY missing in the role key file."
+  key_load "$ROLES_FILE" ROLE_APPROVER_KEY approver
+  APPROVER=$(key_addr approver)
+fi
+[[ "$(printf '%s' "$DEPLOYER" | tr 'A-F' 'a-f')" != "$(printf '%s' "$APPROVER" | tr 'A-F' 'a-f')" ]] \
+  || fail "Who approves and the DAO share an address: give ROLE_APPROVER_KEY its own key (scripts/role-wallets.sh --create)."
+echo "DAO          : $DEPLOYER"
+echo "Who approves : $APPROVER"
 echo "Beneficiary  : $BENEFICIARY"
 
 # ——— 3. Networks, funds, gas ———
@@ -178,6 +197,9 @@ echo "Escrow allowance   : $ALLOW"
 echo "Reactive reserve   : $(cast from-wei "$RESERVE") lREACT"
 gte "$USDC_BAL" "$NEED" || fail "not enough USDC (Circle faucet, Ethereum Sepolia network)."
 gte "$RESERVE" 1 || fail "reactive contract reserve is empty: top it up (depositTo on the system contract) before the proof."
+# v3 (audit M4): lock() requires msg.value == callbackFee(), read on-chain (0 on a v2 record, whose lock is not payable).
+FEE=$(callback_fee "$ESCROW" "$SEPOLIA_RPC_URL" "$OUT_FILE")
+echo "Callback fee       : $FEE wei per lock (DAOEscrow.callbackFee())"
 
 # ——— 4. Allowance ———
 step "4. Sepolia: approve USDC → DAOEscrow"
@@ -207,8 +229,8 @@ if [[ $DRY -eq 1 ]]; then
   COUNT=$(cast call "$ESCROW" "escrowCount()(uint256)" --rpc-url "$SEPOLIA_RPC_URL" | awk '{print $1}')
   OK_ID=$(( COUNT + 1 )); REFUND_ID=$(( COUNT + 2 ))
   if gte "$ALLOW" "$PROOF_AMOUNT"; then
-    cast call "$ESCROW" "lock(address,uint256,address,uint64)(uint256)" "$BENEFICIARY" "$PROOF_AMOUNT" "$DEPLOYER" "$DEADLINE_OK" \
-      --from "$DEPLOYER" --rpc-url "$SEPOLIA_RPC_URL" >/dev/null && echo "lock simulated: OK"
+    cast call "$ESCROW" "lock(address,uint256,address,uint64)(uint256)" "$BENEFICIARY" "$PROOF_AMOUNT" "$APPROVER" "$DEADLINE_OK" \
+      --value "$FEE" --from "$DEPLOYER" --rpc-url "$SEPOLIA_RPC_URL" >/dev/null && echo "lock simulated: OK (value $FEE wei)"
   else
     echo "lock cannot be simulated before the approve (current allowance $ALLOW): checked in the real run."
   fi
@@ -225,15 +247,17 @@ elif [[ -n "${RESUME_OK_ID:-}" ]]; then
   echo "Resume: escrow #$OK_ID (proof due within $(( OK_DEADLINE - $(date +%s) )) s), escrow #$REFUND_ID (CRON refund)"
 else
   confirm "Lock $PROOF_AMOUNT USDC units for $BENEFICIARY, deadline +1 h (\"success\" escrow)?"
-  R=$(csend "$ESCROW" "lock(address,uint256,address,uint64)" "$BENEFICIARY" "$PROOF_AMOUNT" "$DEPLOYER" "$DEADLINE_OK" \
-    --rpc-url "$SEPOLIA_RPC_URL" "${SIGN[@]}")
+  FEE=$(callback_fee "$ESCROW" "$SEPOLIA_RPC_URL" "$OUT_FILE")  # re-read before each lock: the owner may change it
+  R=$(csend "$ESCROW" "lock(address,uint256,address,uint64)" "$BENEFICIARY" "$PROOF_AMOUNT" "$APPROVER" "$DEADLINE_OK" \
+    --value "$FEE" --rpc-url "$SEPOLIA_RPC_URL" "${SIGN[@]}")
   OK_ID=$(echo "$R" | lock_id); OK_LOCK_TX=$(echo "$R" | json_get transactionHash)
   [[ -n "$OK_ID" ]] || fail "escrow id not found (no FundsLocked in receipt $OK_LOCK_TX)."
   echo "Escrow #$OK_ID locked: $OK_LOCK_TX"; record successLockTx "$OK_LOCK_TX"
   confirm "Lock $PROOF_AMOUNT USDC units, deadline +$(( REFUND_DELAY_S + 60 )) s, WITHOUT proof (CRON \"refund\" escrow)?"
   DEADLINE_REFUND=$(( $(date +%s) + REFUND_DELAY_S + 60 ))
-  R=$(csend "$ESCROW" "lock(address,uint256,address,uint64)" "$BENEFICIARY" "$PROOF_AMOUNT" "$DEPLOYER" "$DEADLINE_REFUND" \
-    --rpc-url "$SEPOLIA_RPC_URL" "${SIGN[@]}")
+  FEE=$(callback_fee "$ESCROW" "$SEPOLIA_RPC_URL" "$OUT_FILE")  # re-read before each lock: the owner may change it
+  R=$(csend "$ESCROW" "lock(address,uint256,address,uint64)" "$BENEFICIARY" "$PROOF_AMOUNT" "$APPROVER" "$DEADLINE_REFUND" \
+    --value "$FEE" --rpc-url "$SEPOLIA_RPC_URL" "${SIGN[@]}")
   REFUND_ID=$(echo "$R" | lock_id); REFUND_LOCK_TX=$(echo "$R" | json_get transactionHash)
   REFUND_LOCK_BLOCK=$(( $(echo "$R" | json_get blockNumber) ))
   [[ -n "$REFUND_ID" ]] || fail "escrow id not found (no FundsLocked in receipt $REFUND_LOCK_TX)."
@@ -244,7 +268,8 @@ fi
 # ——— 6. Signed proof ———
 step "6. Proof: digest → signature → submitProof (escrow #$OK_ID)"
 PROOF_HASH=$(cast keccak "proof-run $(date -u +%Y-%m-%dT%H:%M:%SZ) escrow $OK_ID")
-DIGEST=$(cast call "$VERIFIER" "digest(uint256,bytes32)(bytes32)" "$OK_ID" "$PROOF_HASH" --rpc-url "$SEPOLIA_RPC_URL")
+# M15: digest recomputed locally and checked against the chain before anything is signed (scripts/common.sh).
+DIGEST=$(proof_digest "$VERIFIER" "$OK_ID" "$PROOF_HASH" "$SEPOLIA_RPC_URL" "$SEPOLIA_ID") || fail "digest check failed: nothing signed."
 echo "proofHash : $PROOF_HASH"
 echo "digest    : $DIGEST"
 LASNA_FROM=$(cast block-number --rpc-url "$LASNA_RPC_URL")
@@ -257,9 +282,10 @@ if [[ $DRY -eq 1 ]]; then
   echo "No transaction sent, no file written."
   exit 0
 fi
-SIG=$(cast wallet sign --no-hash "$DIGEST" "${SIGN[@]}")
-confirm "Submit the signed proof for escrow #$OK_ID (submitProof)?"
-R=$(csend "$VERIFIER" "submitProof(uint256,bytes32,bytes)" "$OK_ID" "$PROOF_HASH" "$SIG" --rpc-url "$SEPOLIA_RPC_URL" "${SIGN[@]}")
+key_use approver; SIGN_APPROVER=("${KEY_ARGS[@]}")
+SIG=$(cast wallet sign --no-hash "$DIGEST" "${SIGN_APPROVER[@]}")
+confirm "Submit the proof signed by Who approves for escrow #$OK_ID (submitProof, sent by Who approves)?"
+R=$(csend "$VERIFIER" "submitProof(uint256,bytes32,bytes)" "$OK_ID" "$PROOF_HASH" "$SIG" --rpc-url "$SEPOLIA_RPC_URL" "${SIGN_APPROVER[@]}")
 SUBMIT_TX=$(echo "$R" | json_get transactionHash); SUBMIT_BLOCK=$(( $(echo "$R" | json_get blockNumber) ))
 echo "submitProof: $SUBMIT_TX (block $SUBMIT_BLOCK)"; record originSubmitProofTx "$SUBMIT_TX"
 

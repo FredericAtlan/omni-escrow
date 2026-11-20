@@ -41,6 +41,7 @@ import { usePlanWallet } from '../hooks/usePlanWallet.js';
 import ProjectTrio from './ProjectTrio.jsx';
 import { planNewRoute, planRoute, routeHash } from '../logic/routes.js';
 import { planCursorForStep } from '../logic/step-cursor.js';
+import { escrowsSettled } from '../logic/subgraph-lag.js';
 import { ruleOf, stepAtCursor, tradeAtCursor, tradeLedger, walletLinks } from '../logic/trust-view.js';
 import '../plan.css';
 import { cockpitRunHash } from '../pool3d/cockpit-links.js';
@@ -87,7 +88,13 @@ function YourPlan({ yours, liveUrl, onBack }) {
     const source = createLiveSource({
       url: liveUrl, fetch: (...args) => window.fetch(...args), intervalMs: POLL_MS, schedule, escrowId: ids[0], escrowIds: [...ids],
     });
-    source.start((ev) => setEvents((list) => [...list, ev]), (err) => setLiveError(err));
+    // Reads stop once every escrow of the plan is closed in the index (logic/subgraph-lag.js: Studio quota).
+    const seen = [];
+    source.start(
+      (ev) => { seen.push(ev); setEvents((list) => [...list, ev]); },
+      (err) => setLiveError(err),
+      () => { if (escrowsSettled(seen, ids)) source.stop(); },
+    );
     return () => source.stop();
   }, [liveUrl, ids]);
   const [nowSec, setNowSec] = useState(nowSeconds);
@@ -224,16 +231,23 @@ function CatalogPlan({ plan, liveUrl, liveScenarios, initialMode = 'simulate', i
   const [liveOrigin, setLiveOrigin] = useState(null);
   const [liveTick, setLiveTick] = useState(0);
   useEffect(() => {
-    if (!live || liveIds === null || !liveUrl) return undefined;
+    // Without VITE_SUBGRAPH_URL the recorded snapshot is served (snapshotWithoutUrl): the run still replays.
+    if (!live || liveIds === null) return undefined;
     setLiveEvents([]);
     setLiveError(null);
     const source = createPlanLiveSource(plan.id, liveScenarios, {
       url: liveUrl, fetch: (...args) => window.fetch(...args), intervalMs: POLL_MS, schedule, snapshot: RECORDED_SNAPSHOT,
+      snapshotWithoutUrl: true,
     });
+    // A recorded run is closed: one read is enough, the reads stop once every escrow is closed (Studio quota).
+    const seen = [];
     source.start(
-      (ev) => setLiveEvents((list) => [...list, ev]),
+      (ev) => { seen.push(ev); setLiveEvents((list) => [...list, ev]); },
       (err) => setLiveError(err),
-      (info) => setLiveOrigin(info?.origin ?? null),
+      (info) => {
+        setLiveOrigin(info?.origin ?? null);
+        if (escrowsSettled(seen, liveIds)) source.stop();
+      },
     );
     return () => source.stop();
   }, [live, liveIds, liveUrl, plan.id, liveScenarios, liveTick]);
@@ -331,7 +345,8 @@ function CatalogPlan({ plan, liveUrl, liveScenarios, initialMode = 'simulate', i
   let liveLine = null;
   if (live && liveIds === null) {
     liveLine = <LiveUnavailable availability={{ available: false, reason: NOT_RUN_ON_TESTNET, label: t('live.notRunOnTestnet') }} />;
-  } else if (live && !liveUrl) {
+  } else if (live && !liveUrl && liveError) {
+    // No URL and no recorded snapshot for these escrows: Real run unavailable (with one, the snapshot replays the run).
     liveLine = <LiveUnavailable availability={{ available: false, reason: 'no_url' }} />;
   } else if (live && liveError) {
     liveLine = (

@@ -90,7 +90,6 @@
   text-align: left;
   border-radius: var(--oe-radius-md);
 }
-.lp-actions button.cta { min-height: 64px; box-shadow: 0 0 0 4px var(--oe-accent-glow), 0 10px 28px var(--lp-glow); }
 .lp-action-main { display: inline-flex; align-items: center; gap: var(--oe-space-2); font-size: 13px; font-weight: 800; letter-spacing: -0.01em; }
 .lp-actions .lp-secondary .lp-action-main { font-size: var(--oe-fs-md); font-weight: 700; }
 .lp-action-note { font-size: var(--oe-fs-xs); line-height: 1.3; font-weight: 500; }
@@ -538,4 +537,25 @@
 }
 @media (max-width: 760px) {
   .home-hero-cards { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Path without a wallet (JuryPath.jsx): three numbered steps, then the bonus set apart. */
+.jury-path { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--oe-space-3); margin: var(--oe-space-4) 0 0; }
+.jury-path-main, .jury-path-bonus { padding: var(--oe-space-3) var(--oe-space-4); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: var(--oe-surface); }
+.jury-path-bonus { border-style: dashed; background: transparent; }
+.jury-path-title, .jury-path-bonus-title { margin: 0; font-size: var(--oe-fs-lg); color: var(--oe-text); }
+.jury-path-lead { margin: var(--oe-space-1) 0 var(--oe-space-3); color: var(--oe-text-muted); font-size: 13px; }
+.jury-path-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--oe-space-3); margin: 0; padding: 0; list-style: none; }
+.jury-path-step { display: flex; gap: var(--oe-space-2); align-items: flex-start; }
+.jury-path-n { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--oe-radius-pill); background: var(--oe-accent); color: var(--oe-accent-contrast); font-weight: 700; font-size: 13px; }
+.jury-path-text { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--oe-text-muted); }
+.jury-path-text strong { color: var(--oe-text); font-size: 14px; }
+.jury-path-cta { margin-top: var(--oe-space-1); color: var(--oe-accent); font-weight: 600; font-size: 14px; }
+.jury-path-proofs { margin: 0 0 var(--oe-space-2); padding: 0; list-style: none; display: grid; gap: var(--oe-space-1); font-size: 13px; }
+.jury-path-proofs a, .jury-path-wallet { color: var(--oe-accent); }
+.jury-path-wallet { font-size: 13px; font-weight: 600; }
+.what-if-negative { margin-left: var(--oe-space-1); padding: 0 var(--oe-space-1); border: 1px solid var(--oe-danger); border-radius: var(--oe-radius-pill); color: var(--oe-danger); font-size: 11px; white-space: nowrap; }
+@media (max-width: 760px) {
+  .jury-path { grid-template-columns: minmax(0, 1fr); }
+  .jury-path-steps { grid-template-columns: minmax(0, 1fr); }
 }

@@ -4,7 +4,7 @@
 // escrow, each link built by logic/explorers.js only; a row without a known hash has no URL and no hash is made up.
 import { STATE, stateName } from './escrow-states.js';
 import { isTxHash, proofLink } from './explorers.js';
-import { reactiveDecisionsFor } from './reactive-decisions.js';
+import { decisionOfEvent, reactiveDecisionsFor } from './reactive-decisions.js';
 import { stepIndexes } from './plan.js';
 import { t } from '../copy/en.js';
 
@@ -99,7 +99,8 @@ const NOTE_KEY = Object.freeze({ lasna: 'plan.proof.lasnaOnly', sepolia: 'plan.p
  * @param {object} plan catalog entry (kind 'plan')
  * @param {Array<object|null>} liveEscrows records of planEscrows (Real run), aligned with plan.steps
  * @param {{ reactive?: Map<number, { hash: string, event: string|null }> }} [options] Lasna decisions by escrowId
- * @returns {Array<{ escrowId, step, stepLabel, label, kind, hash, chain, event, url, note }>}
+ * @returns {Array<{ escrowId, step, stepLabel, label, kind, hash, chain, event, decision, url, note }>} decision:
+ *   what the reactive contract decided ('pay', 'refund', 'ignore', 'retry', 'unlist'; reactive rows only, else null)
  */
 export function planProofRows(plan, liveEscrows, { reactive = reactiveDecisionsFor(plan.id) } = {}) {
   const out = [];
@@ -127,7 +128,11 @@ export function planProofRows(plan, liveEscrows, { reactive = reactiveDecisionsF
       const fromSubgraph = lasnaEvent && isTxHash(lasnaEvent.txHash) ? lasnaEvent.txHash : null;
       // Recorded run stage (deployments/testnet.json stages[].reactiveTx), carried by the record when present.
       const fromStage = isTxHash(e.reactiveTx) ? e.reactiveTx : null;
-      rows.push({ kind: 'reactive', hash: fromSubgraph ?? recorded?.hash ?? fromStage ?? null, chain: 'lasna', event: recorded?.event ?? null });
+      const event = recorded?.event ?? (lasnaEvent && decisionOfEvent(lasnaEvent.name) ? lasnaEvent.name : null);
+      rows.push({
+        kind: 'reactive', hash: fromSubgraph ?? recorded?.hash ?? fromStage ?? null, chain: 'lasna', event,
+        decision: decisionOfEvent(event, e.state === null || e.state === undefined ? null : stateName(e.state)),
+      });
     }
     rows.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
     for (const r of rows) {
@@ -135,7 +140,7 @@ export function planProofRows(plan, liveEscrows, { reactive = reactiveDecisionsF
       const url = link?.url ?? null;
       out.push(Object.freeze({
         escrowId: String(e.escrowId), step: i + 1, stepLabel: stepLabel(s), label: t(`plan.proof.kind.${r.kind}`),
-        kind: r.kind, hash: url ? r.hash : null, chain: r.chain, event: r.event, url,
+        kind: r.kind, hash: url ? r.hash : null, chain: r.chain, event: r.event, decision: r.decision ?? null, url,
         note: url ? null : t(NOTE_KEY[r.chain]),
       }));
     }

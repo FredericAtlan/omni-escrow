@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { ROOT } from './abi-utils.mjs';
 import { eventIndex, eventNames, eventSignature, validateEventTable } from '../apps/web/src/logic/abi-events.js';
 import {
-  ANIMATED_EVENTS, EDGES, EVENT_CONTRACT, EVENT_RANK, EVENT_TO_EDGES, EVENT_TO_STATE, READ_EVENT_CONTRACT,
+  ANIMATED_EVENTS, EDGES, EVENT_CONTRACT, EVENT_HERE, EVENT_RANK, EVENT_TO_EDGES, EVENT_TO_STATE, READ_EVENT_CONTRACT,
 } from '../apps/web/src/logic/graph-model.js';
 
 const readAbi = (name) => JSON.parse(readFileSync(join(ROOT, 'packages', 'contracts', 'abi', `${name}.json`), 'utf8'));
@@ -21,10 +21,20 @@ test('eventNames() finds each animated event in packages/contracts/abi/*.json', 
   assert.deepEqual([...ANIMATED_EVENTS].sort(), [...REQUIRED].sort());
 });
 
-test('each animated event has at least one existing edge in EVENT_TO_EDGES', () => {
+// EscrowVerified is the only event without an edge: it comes from DAOEscrow.recordVerification, a direct call by an
+// account (E1: the visitor), never a Reactive callback (audit, M14); its halo lands on DAOEscrow.
+const NO_EDGE = Object.freeze({ EscrowVerified: 'escrow' });
+
+test('each animated event has at least one existing edge in EVENT_TO_EDGES (EscrowVerified: none, halo on DAOEscrow)', () => {
   const edgeIds = new Set(EDGES.map((e) => e.id));
   for (const name of REQUIRED) {
-    assert.ok(Array.isArray(EVENT_TO_EDGES[name]) && EVENT_TO_EDGES[name].length > 0, `${name} has no edge`);
+    assert.ok(Array.isArray(EVENT_TO_EDGES[name]), `${name} missing from EVENT_TO_EDGES`);
+    if (NO_EDGE[name]) {
+      assert.deepEqual([...EVENT_TO_EDGES[name]], [], `${name}: no edge`);
+      assert.equal(EVENT_HERE[name], NO_EDGE[name], `${name}: halo on ${NO_EDGE[name]}`);
+      continue;
+    }
+    assert.ok(EVENT_TO_EDGES[name].length > 0, `${name} has no edge`);
     for (const id of EVENT_TO_EDGES[name]) assert.ok(edgeIds.has(id), `${name} → unknown edge ${id}`);
   }
 });

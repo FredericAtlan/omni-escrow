@@ -9,6 +9,8 @@ required by `lib/reactive-lib-omni`.
    - It designates the signer of its milestone and sets a strictly future deadline.
    - Possible errors are `ZeroSigner` and `DeadlineInPast`.
    - The escrow itself registers the signer in `ProofVerifier`.
+   - Trust assumption: the DAO may name itself as signer; the beneficiary has no on-chain dispute and must check the
+     signer (`getEscrowTerms`) before working. The fallback delay is frozen in the escrow at lock (`fallbackDelayOf`).
 2. **Proof.** The beneficiary calls `ProofVerifier.submitProof(escrowId, proofHash, signature)`.
    - Only the EIP-712 signature of the designated signer is accepted.
    - On success, the `MilestoneVerified` event is emitted.
@@ -19,6 +21,8 @@ required by `lib/reactive-lib-omni`.
 4. **Refund.** The DAO that locked calls `refund(escrowId)`, and only that DAO can do it.
    - The call is only possible after the deadline, and only if no proof was verified.
    - Release and refund are mutually exclusive.
+5. **Blocked recipient.** A payout the token refuses (blacklist) is credited, never blocking; the recipient calls
+   `withdrawCredit()` or `withdrawCreditTo(to)`.
 
 ## Reactive interface (official library, unmodified)
 
@@ -30,7 +34,7 @@ required by `lib/reactive-lib-omni`.
 | `receive()` | library | Receives gas ETH. |
 | `coverDebt()` | `DAOEscrow` | Calls the library's `_coverDebt()` and pays the debt reported by the proxy's `debt(address)`. |
 | `callbackProxy()`, `reactiveRvmId()` | `DAOEscrow` | Read the library's `_SERVICE_PROVIDER` and `_CALLBACK_SENDER`, with no local copy. |
-| `withdrawGas(to, amount)` | `DAOEscrow` | Owner only. Only withdraws ETH, never the escrowed token. |
+| `withdrawGas(to, amount)` | `DAOEscrow` | Owner only. Only withdraws ETH, never the escrowed token; must leave `gasReserve()` (0.001 ETH per open escrow). |
 
 Constructor: `DAOEscrow(verifier, token, callbackProxy, reactiveContract)`.
 

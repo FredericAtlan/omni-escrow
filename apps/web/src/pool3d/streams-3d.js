@@ -406,6 +406,14 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
     const working = new Map();
     for (const s of state.steps) if (s.started && s.state !== 'done') working.set(s.artisan, s);
     for (const [name, p] of Object.entries(people)) {
+      // A phone moment (replay.js sets mode 'phone'): the trade stands still and stays in view beside its phone, as in
+      // P1, instead of walking back to its vehicle once paid (20/11). Its vehicle waits for it.
+      if (p.mode === 'phone') {
+        placeVehicle(name, true, dt);
+        p.g.visible = true; p.walking = false; p.g.position.y = 0;
+        p.legL.rotation.x = p.legR.rotation.x = p.armL.rotation.x = 0;
+        continue;
+      }
       if (name === inc.replacementLabel && state.landscapers < 2) { p.g.visible = false; placeVehicle(name, false, dt); continue; }
       const s = working.get(name);
       // The vehicle is on site from the start of the first step of its trade to the end of its last one

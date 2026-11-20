@@ -49,6 +49,6 @@ test('phones: the trade side opens beside the trade, not beside the homeowner', 
     assert.ok(r.includes(at), at);
   }
   assert.match(r, /phoneMoment\(S\.installer2, 'card', \{ \.\.\.duos\.p1RelockDuo\(s\)\.trade/);
-  // Fallback: without a person on the site, the duo stays beside the first phone.
-  assert.match(r, /if \(d\.pair && d\.pairAt && d\.pairAt !== p && d\.pairAt\.g\.visible\)/);
+  // Fallback: without a person on the site, the duo stays beside the first phone (except a P4 trade that appears, pairAppears).
+  assert.match(r, /if \(d\.pair && d\.pairAt && d\.pairAt !== p && \(d\.pairAt\.g\.visible \|\| d\.pairAppears\)\)/);
 });

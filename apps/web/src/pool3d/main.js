@@ -279,7 +279,7 @@ function renderPanel() {
 // on the step the 3D is showing; without a scenario, the cockpit home. The page address keeps the scenario and the
 // 3D screen (?scenario=P4&view=3d, read back by entry-route.js initialRoute), so a reload or a shared link reopens it.
 const backLink = document.querySelector('a.back');
-// 'Check the real run in the cockpit' in the top bar (20/11): the cockpit's audit of the same run, on the step shown.
+// 'Audit this run in the cockpit' in the top bar (20/11, same words as the end card): the cockpit's audit of the same run, on the step shown.
 const hudAudit = document.getElementById('hud-audit');
 function syncBridge() {
   if (backLink) backLink.href = `./index.html${scenarioId ? cockpitHash(scenarioId, { step: activeIndex }) : '#/'}`;

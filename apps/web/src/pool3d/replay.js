@@ -224,10 +224,11 @@ export async function startReplay(ui) {
   // d.pair (a duo, duos.js): the other side of the moment, { kind, d } or a 'card' screen, drawn on the second phone
   // at the right of the first one; the camera steps back to frame both.
   // d.pairAt (a person on the site): the other side is shown next to that person instead, right after the first phone,
-  // so each phone opens beside whoever holds it. Without it (or if that person is not on the site), the duo as above.
+  // so each phone opens beside whoever holds it. Without it (or if that person is not on the site), the duo as above;
+  // d.pairAppears (P4, a trade not arrived yet): that trade appears by its vehicle for its phone (streams-3d.js).
   async function phoneMoment(p, kind, d, hold = 1100, after = null) {
-    if (d.pair && d.pairAt && d.pairAt !== p && d.pairAt.g.visible) {
-      const { pair: other, pairAt, ...first } = d;
+    if (d.pair && d.pairAt && d.pairAt !== p && (d.pairAt.g.visible || d.pairAppears)) {
+      const { pair: other, pairAt, pairAppears, ...first } = d;
       await phoneMoment(p, kind, first, hold, after);
       const o = other.kind ? other : { kind: 'card', d: other };
       return phoneMoment(pairAt, o.kind, o.d, hold);
@@ -484,7 +485,7 @@ export async function startReplay(ui) {
       narr.textContent = open
         ? `A continuous payment opens for the ${rs.label.toLowerCase()}: ${duo.trade.big} test USDC reserved for them at most, paid by the day while they check in.`
         : `Warranty over: Reactive releases the ${rs.retentionBps / 100} % held back to the ${rs.label.toLowerCase()} (+${duos.duoAmount(rs.retentionReleased)} test USDC).`;
-      await phoneMoment(site.owner, 'card', { ...duo.home, ref: `${open ? 'stream' : 'warranty'} ${rs.id}`, pair: duo.trade, pairAt: streams.person(rs.label) }, 1500);
+      await phoneMoment(site.owner, 'card', { ...duo.home, ref: `${open ? 'stream' : 'warranty'} ${rs.id}`, pair: duo.trade, pairAt: streams.person(rs.label), pairAppears: true }, 1500);
       return;
     }
     if (ev.kind === 'pause') {

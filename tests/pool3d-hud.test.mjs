@@ -1,5 +1,5 @@
 // Top bar of the 3D (decisions of 20/11): play, pause, best view, plan view and sound as icons (their words stay the
-// accessible name), 'Check the real run in the cockpit' in the bar for both scenarios, the Plan panel folded while the
+// accessible name), 'Audit this run in the cockpit' in the bar (the words of the end card) for both scenarios, the Plan panel folded while the
 // 3D plays, the left list folded by default, and the 3D always opening on the plan.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,7 +30,7 @@ test('bar: icon buttons keep their words, the audit link is in the bar, Play hid
   assert.match(html, /id="sound" hidden class="icon-btn"/);
   assert.match(html, /\.hud \.icon-btn \{ font-size:0 !important;/);
   assert.match(html, /\.hud \.icon-btn::before \{ content:attr\(data-icon\);/);
-  assert.match(html, /<a class="audit-open hud-audit" id="hud-audit" href="\.\/index\.html#\/scenario\/P1\/real-run\?audit=1" hidden>🔍 Check the real run in the cockpit →<\/a>/);
+  assert.match(html, /<a class="audit-open hud-audit" id="hud-audit" href="\.\/index\.html#\/scenario\/P1\/real-run\?audit=1" hidden>🔍 Audit this run in the cockpit →<\/a>/);
   assert.match(html, /body\[data-journey="animation"\] #play \{ display:none; \}/);
   const main = web('src', 'pool3d', 'main.js');
   assert.match(main, /hudAudit\.href = auditHref\(scenarioId, activeIndex\)/);

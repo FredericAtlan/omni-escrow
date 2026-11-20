@@ -62,8 +62,9 @@ test('journey:without WebGL or under reduced motion the flat fallback, which kee
 test('entry:The plan → planning, Replay in 3D → animation, for P1 and P4; the hero links are unchanged', () => {
   assert.deepEqual({ ...heroLinkScreen(P1_PLAN_HREF) }, { scenario: 'P1', screen: 'planning', auto: false });
   assert.deepEqual({ ...heroLinkScreen(P4_PLAN_HREF) }, { scenario: 'P4', screen: 'planning', auto: false });
-  assert.deepEqual({ ...heroLinkScreen(P1_3D_HREF) }, { scenario: 'P1', screen: 'animation', auto: false });
-  assert.deepEqual({ ...heroLinkScreen(P4_3D_HREF) }, { scenario: 'P4', screen: 'animation', auto: false });
+  // 20/11: 'Replay in 3D' opens the plan too; Play starts the animation (it opened the animation at once).
+  assert.deepEqual({ ...heroLinkScreen(P1_3D_HREF) }, { scenario: 'P1', screen: 'planning', auto: false });
+  assert.deepEqual({ ...heroLinkScreen(P4_3D_HREF) }, { scenario: 'P4', screen: 'planning', auto: false });
   const [p1, p4] = heroCards(CONFIG);
   const hrefs = (c) => Object.fromEntries(c.links.map((l) => [l.label, l.href]));
   assert.deepEqual(hrefs(p1), {

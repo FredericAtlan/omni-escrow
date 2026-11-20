@@ -9,6 +9,8 @@ import { clampSplit, PLAN_SPLIT, planOpenTime, renderAudit, renderPlanView, spli
 import { renderPlanSvg } from './blueprint.js';
 import { SCENARIOS_3D } from './scenarios-3d.js';
 import { initialJourney, step as journeyStep } from './journey.js';
+import { hudIcon, hudName } from './hud-icons.js';
+import { auditHref } from './cockpit-links.js';
 import { cockpitHash, panelMode, PANEL_TOGGLE, planRows as panelRows, renderPlanPanel, selectRow } from './plan-panel.js';
 import { highlight, PLAN_GROUPS } from './plan-groups.js';
 import { contractsPanel, otherSide } from './contracts-panel.js';
@@ -277,8 +279,37 @@ function renderPanel() {
 // on the step the 3D is showing; without a scenario, the cockpit home. The page address keeps the scenario and the
 // 3D screen (?scenario=P4&view=3d, read back by entry-route.js initialRoute), so a reload or a shared link reopens it.
 const backLink = document.querySelector('a.back');
+// 'Check the real run in the cockpit' in the top bar (20/11): the cockpit's audit of the same run, on the step shown.
+const hudAudit = document.getElementById('hud-audit');
 function syncBridge() {
   if (backLink) backLink.href = `./index.html${scenarioId ? cockpitHash(scenarioId, { step: activeIndex }) : '#/'}`;
+  if (hudAudit) {
+    hudAudit.hidden = !scenarioId || screen === 'entry';
+    if (scenarioId) hudAudit.href = auditHref(scenarioId, activeIndex);
+  }
+}
+
+// Top bar in icons (hud-icons.js): each button keeps its words (accessible name, tooltip) and shows the icon of its
+// current label; repainted whenever the replay or the sound changes a label.
+function paintHud() {
+  for (const id of ['play', 'pause', 'best', 'sound']) {
+    const b = document.getElementById(id);
+    if (!b) continue;
+    const label = b.textContent.trim();
+    const icon = hudIcon(id, label);
+    if (b.dataset.icon !== icon) b.dataset.icon = icon;
+    const name = hudName(label);
+    if (b.getAttribute('aria-label') !== name) b.setAttribute('aria-label', name);
+    if (id !== 'best' && id !== 'sound' && b.title !== name) b.title = name;
+  }
+}
+{
+  const watch = new MutationObserver(paintHud);
+  for (const id of ['play', 'pause', 'sound']) {
+    const b = document.getElementById(id);
+    if (b) watch.observe(b, { childList: true, characterData: true, subtree: true });
+  }
+  paintHud();
 }
 function syncAddress() {
   try {
@@ -334,7 +365,8 @@ function show(next) {
     enterPlanning();
     return;
   }
-  if (next === 'scene') renderPanel();
+  // While the 3D plays, the Plan panel starts folded (20/11): the story at the bottom is what to follow.
+  if (next === 'scene') { setPanelOpen(false); renderPanel(); }
   if (next === 'plan') {
     renderPlan();
     planView.scrollTop = 0;
@@ -425,6 +457,12 @@ pauseBtn.onclick = () => {
   syncPause();
 };
 document.getElementById('play')?.addEventListener('click', () => queueMicrotask(syncPause));
+// On the plan, ▶ of the top bar starts the animation, like 'Replay the real run in 3D' of the Plan panel (20/11).
+document.addEventListener('click', (e) => {
+  if (journey.screen !== 'planning' || !e.target.closest?.('#play')) return;
+  e.stopImmediatePropagation(); e.preventDefault();
+  scene3d?.gesture(); go('start');
+}, true);
 // 'Audit the real run' (right panel, plan view): the cockpit's audit opens in its own tab, named so that the audit
 // offers 'Back to the 3D' (it closes that tab). The 3D pauses first and stays where it was, step and camera included.
 document.addEventListener('click', (e) => {
@@ -494,8 +532,9 @@ async function start() {
 // Without WebGL the plan view is the whole page: the 3D button stays disabled (startEnabled is false).
 if (!hasWebGL()) { webgl = false; document.body.classList.add('no-webgl'); }
 show('entry');
-// ?scenario=P1|P4 opens the plan view of that scenario directly (no entry card); &view=3d goes on to the scene
+// ?scenario=P1|P4 opens the plan view of that scenario directly (no entry card), &view=3d too
 // (stays on the plan view without WebGL). ?auto: straight to the replay of the real run (P1), through the plan view.
 const route = initialRoute(location.search, { webgl });
-if (route.scenarioId) { choose(route.scenarioId); if (route.screen === 'scene') go('start'); }
+// 20/11: a scenario in the address (even &view=3d) opens on its plan; Play starts the animation.
+if (route.scenarioId) choose(route.scenarioId);
 else if (new URLSearchParams(location.search).has('auto')) { choose('P1'); go('start'); }

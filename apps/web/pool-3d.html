@@ -165,7 +165,7 @@
          over a pure white sky gives #737373 behind white text, contrast 4.76:1 (AA). */
       body[data-screen="scene"] { --panel-solid:rgba(18, 22, 20, 0.94); --panel-bg:rgba(0, 0, 0, 0.55); --panel-ink:#ffffff; --panel-line:#ffffff40; --panel-blur:blur(10px); }
       body[data-journey] #medallion { display:none !important; }
-      body[data-journey="planning"] #play, body[data-journey="planning"] #pause, body[data-journey="planning"] #best,
+      body[data-journey="planning"] #pause, body[data-journey="planning"] #best,
       body[data-journey="planning"] #plan-view, body[data-journey="planning"] .narr { display:none !important; }
       body:not([data-journey="animation"]) #pause { display:none !important; }
       #planpanel { position:fixed; right:16px; top:60px; width:min(400px, calc(100% - 32px)); max-height:calc(100vh - 80px); overflow:auto; z-index:3; border-radius:14px; padding:10px 12px; }
@@ -208,28 +208,37 @@
       body.contracts-right #contracts-side { left:auto; right:560px; }
       body:not([data-screen="scene"]) #contracts-side { display:none !important; }
       @media (max-width:760px) { #planpanel { top:auto; bottom:120px; max-height:45vh; } #contracts-side { display:none; } }
-      /* Chapter banner (decision of 20/11): while the 3D plays, the steps as a frieze of numbered dots at the top centre,
-         and the story under it as a cartoon caption, cream with a dark outline, in large type. Phones keep the story at
-         the bottom; the frieze stays at the top, smaller. */
-      body[data-screen="scene"] { --story-paper:#fffdf3; --story-ink:#14231b; --story-step:#7a5a00; --dot-done:#2e9e6b; --dot-warn:#d9772f; --dot-now:#ffd24a; --dot-now-ink:#3a2a00; --dot-todo:#ffffff3d; }
+      /* Story footer (decisions of 20/11): while the 3D plays, the story sits at the bottom as a cartoon caption, cream with a
+         dark outline, in large type; the frieze of steps (numbered dots, green once done) straddles its top edge, between
+         the animation and the story. The top bar shows icons (hud-icons.js), their words as tooltip and accessible name. */
+      body[data-screen="scene"] { --story-paper:#fffdf3; --story-ink:#14231b; --story-step:#7a5a00; --dot-done:#2e9e6b; --dot-warn:#d9772f; --dot-now:#ffd24a; --dot-now-ink:#3a2a00; --dot-todo:#5f6b66; }
       .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
-      .chapter { position:fixed; left:50%; transform:translateX(-50%); top:62px; z-index:2; display:flex; align-items:center; gap:14px; margin:0; padding:6px 12px; list-style:none; border-radius:999px; background:var(--glass); }
+      .hud .icon-btn { font-size:0 !important; min-width:40px; display:inline-flex; align-items:center; justify-content:center; }
+      .hud .icon-btn::before { content:attr(data-icon); font-size:18px; line-height:1; }
+      .hud .icon-plan::before { content:""; width:20px; height:20px; background:currentColor; -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='1'/%3E%3Cpath d='M3 12h7v9M14 3v6h7M14 15h7'/%3E%3C/svg%3E") center / contain no-repeat; mask:url("data:image/svg+xml,%3Csvg xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='1'/%3E%3Cpath d='M3 12h7v9M14 3v6h7M14 15h7'/%3E%3C/svg%3E") center / contain no-repeat; }
+      body[data-journey="animation"] #play { display:none; }
+      .hud-audit[hidden] { display:none; }
+      body[data-screen="scene"] .hud a.hud-audit { background:#0b7a5ae6; color:#fff; font-size:14px; font-weight:600; padding:7px 14px; border-radius:10px; border:1px solid #ffffff38; text-decoration:none; box-shadow:0 6px 18px #0004; }
+      .chapter { position:absolute; top:0; left:50%; transform:translate(-50%, -50%); z-index:1; display:flex; align-items:center; gap:14px; margin:0; padding:5px 12px; list-style:none; border-radius:999px; background:var(--story-paper); border:3px solid var(--story-ink); }
       .chapter[hidden], body:not([data-journey="animation"]) .chapter { display:none; }
-      .ch-dot { position:relative; width:30px; height:30px; border-radius:50%; display:grid; place-items:center; font-size:14px; font-weight:700; color:#fff; background:var(--dot-todo); }
-      .ch-dot + .ch-dot::before { content:""; position:absolute; right:100%; width:14px; height:2px; background:var(--dot-todo); }
+      .ch-dot { position:relative; width:28px; height:28px; border-radius:50%; display:grid; place-items:center; font-size:14px; font-weight:700; color:#fff; background:var(--dot-todo); }
+      .ch-dot + .ch-dot::before { content:""; position:absolute; right:100%; width:14px; height:3px; background:var(--dot-todo); }
       .ch-dot.is-done, .ch-dot.is-done + .ch-dot::before { background:var(--dot-done); }
       .ch-dot.is-warn { background:var(--dot-warn); }
-      .ch-dot.is-now { background:var(--dot-now); color:var(--dot-now-ink); outline:3px solid #fff; }
+      .ch-dot.is-now { background:var(--dot-now); color:var(--dot-now-ink); outline:3px solid var(--story-ink); }
       .chapter-step { display:block; font-size:13px; font-weight:700; letter-spacing:.04em; color:var(--story-step); margin-bottom:2px; }
       .chapter-step[hidden] { display:none; }
+      body[data-screen="scene"][data-journey="animation"] .narr.foldable:not(.folded) { padding-top:24px; }
+      /* From 761px the story is a real footer: a full-width band glued to the bottom, which separates the story from the
+         3D; the vault, the dock and the Plan panel stand above it (--story-h). */
       @media (min-width:761px) {
-        body[data-screen="scene"][data-journey="animation"] .narr.foldable { position:fixed; left:50%; transform:translateX(-50%); top:112px; bottom:auto; z-index:2; width:min(640px, calc(100% - 32px)); }
-        body[data-screen="scene"][data-journey="animation"] .narr.foldable:not(.folded) { background:var(--story-paper); color:var(--story-ink); border:3px solid var(--story-ink); border-radius:16px; padding:10px 18px; font-size:20px; font-weight:600; line-height:1.35; text-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:0 6px 18px #0004; }
+        body[data-screen="scene"][data-journey="animation"] { --story-h:118px; }
+        body[data-screen="scene"][data-journey="animation"] .narr.foldable:not(.folded) { position:fixed !important; left:0 !important; right:0; bottom:0 !important; width:auto !important; transform:none !important; min-height:var(--story-h); box-sizing:border-box; display:flex; flex-direction:column; justify-content:center; background:var(--story-paper); color:var(--story-ink); border:0; border-top:3px solid var(--story-ink); border-radius:0; padding:26px max(24px, calc((100% - 860px) / 2)) 12px; font-size:20px; font-weight:600; line-height:1.35; text-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:0 -6px 18px #0003; }
+        body[data-screen="scene"][data-journey="animation"]:has(.narr.foldable:not(.folded)) .vault { bottom:calc(var(--story-h) + 16px); }
+        body[data-screen="scene"][data-journey="animation"]:has(.narr.foldable:not(.folded)) .dock { bottom:calc(var(--story-h) + 16px); }
+        body[data-screen="scene"][data-journey="animation"]:has(.narr.foldable:not(.folded)) #planpanel { max-height:calc(100vh - 76px - var(--story-h)); }
       }
-      @media (min-width:761px) and (max-width:1080px) { .chapter { top:108px; } body[data-screen="scene"][data-journey="animation"] .narr.foldable { top:158px; } }
-      /* With the right panel open, the banner is centred in the space left of it. */
-      @media (min-width:1081px) { body:has(#planpanel:not([hidden]):not(.folded)) .chapter, body[data-journey="animation"]:has(#planpanel:not([hidden]):not(.folded)) .narr.foldable { left:calc((100% - 432px) / 2); } body[data-journey="animation"]:has(#planpanel:not([hidden]):not(.folded)) .narr.foldable { width:min(600px, calc(100% - 480px)); } }
-      @media (max-width:760px) { .chapter { top:100px; gap:8px; padding:4px 8px; } .ch-dot { width:22px; height:22px; font-size:11px; } .ch-dot + .ch-dot::before { width:8px; } }
+      @media (max-width:760px) { .chapter { gap:8px; padding:3px 8px; } .ch-dot { width:22px; height:22px; font-size:11px; } .ch-dot + .ch-dot::before { width:8px; } }
     </style>
   </head>
   <body data-screen="entry">
@@ -246,15 +255,15 @@
     <!-- The title and the page controls form the banner landmark (axe region, 20/11). -->
     <header class="hud">
       <h1>Omni-Escrow · the pool project<small id="hud-scenario" class="hud-scenario"></small></h1>
-      <button type="button" class="primary" id="play">Replay the real run</button>
-      <button type="button" id="pause" aria-pressed="false">❚❚ Pause</button>
-      <button type="button" id="best" title="Bring the camera back to the best angle on the current stage">⌖ Best view</button>
-      <button type="button" id="plan-view">Plan view</button>
+      <button type="button" class="primary icon-btn" id="play" data-icon="▶" title="Replay the real run">Replay the real run</button>
+      <button type="button" class="icon-btn" id="pause" aria-pressed="false" data-icon="❚❚" title="Pause">❚❚ Pause</button>
+      <button type="button" class="icon-btn" id="best" data-icon="⌖" title="Best view: bring the camera back to the best angle on the current stage">⌖ Best view</button>
+      <button type="button" class="icon-btn icon-plan" id="plan-view" title="Plan view">Plan view</button>
       <button type="button" id="change">Change scenario</button>
-      <button type="button" id="sound" hidden aria-pressed="false" title="Party music: off until you switch it on">🔇 Sound off</button>
+      <button type="button" id="sound" hidden class="icon-btn" aria-pressed="false" data-icon="🔇" title="Party music: off until you switch it on">🔇 Sound off</button>
+      <a class="audit-open hud-audit" id="hud-audit" href="./index.html#/scenario/P1/real-run?audit=1" hidden>🔍 Check the real run in the cockpit →</a>
       <a class="back" href="./index.html#/">Back to the cockpit</a>
     </header>
-    <ol id="chapter" class="chapter" aria-label="Steps of the story" hidden></ol>
     <div class="dock">
       <div class="sheet" id="sheet">
         <button type="button" class="fold chips-fold" id="chips-fold" aria-controls="chips chips-p4" aria-expanded="true"><span class="for-p1">Stages</span><span class="for-p4">Streams &amp; contracts</span> <span class="fold-mark">▾</span></button>
@@ -264,7 +273,7 @@
         <div class="vault foldable" id="vault-box"><button type="button" class="fold" aria-controls="vault-body" aria-expanded="true" data-fold="Vault">Vault ▾</button><div class="fold-body" id="vault-body" aria-live="polite">Budget vault: <b id="left"></b> / <span id="budget"></span> test USDC<br><small>Escrows <span id="range"></span> · Ethereum Sepolia</small></div></div>
       </div>
       <button type="button" class="sheet-toggle" id="sheet-toggle" aria-controls="sheet" aria-expanded="false">Stages &amp; budget ▴</button>
-      <div class="narr foldable" id="narr-box"><button type="button" class="fold" aria-controls="narr" aria-expanded="true" data-fold="Story">Story ▾</button><span class="fold-body chapter-step" id="chapter-step" hidden></span><span class="fold-body" id="narr" aria-live="polite">Six escrows: five locked at once, one locked again. Press “Replay the real run”, or tap a stage.</span></div>
+      <div class="narr foldable" id="narr-box"><button type="button" class="fold" aria-controls="narr" aria-expanded="true" data-fold="Story">Story ▾</button><ol id="chapter" class="chapter" aria-label="Steps of the story" hidden></ol><span class="fold-body chapter-step" id="chapter-step" hidden></span><span class="fold-body" id="narr" aria-live="polite">Six escrows: five locked at once, one locked again. Press “Replay the real run”, or tap a stage.</span></div>
     </div>
     <aside id="planpanel" aria-label="Plan" hidden>
       <div class="pp-head"><h2>Plan</h2><button type="button" class="fold" id="planpanel-toggle" aria-controls="planpanel-body" aria-expanded="true">Hide the plan ▸</button></div>

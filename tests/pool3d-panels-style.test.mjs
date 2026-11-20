@@ -23,7 +23,8 @@ const over = ([r, g, b, a], [R, G, B]) => [r * a + R * (1 - a), g * a + G * (1 -
 test('panels:the left panel folds to a labelled tab, docks left or right, is folded by default while the 3D plays', () => {
   const planning = step(initialJourney({ webgl: true }), { type: 'choose', scenario: 'P4' });
   const animation = step(planning, { type: 'start' });
-  assert.deepEqual({ ...contractsPanel(planning) }, { collapsed: false, side: 'left', tabLabel: 'Contracts ◂', fitContent: true });
+  // 20/11: folded in the planning too (it was open there).
+  assert.deepEqual({ ...contractsPanel(planning) }, { collapsed: true, side: 'left', tabLabel: 'Contracts ▸', fitContent: true });
   assert.deepEqual({ ...contractsPanel(animation) }, { collapsed: true, side: 'left', tabLabel: 'Contracts ▸', fitContent: true });
   assert.equal(contractsPanel(animation, { collapsed: false }).collapsed, false, 'the viewer opens it');
   assert.equal(contractsPanel(animation, { side: 'right' }).side, 'right');

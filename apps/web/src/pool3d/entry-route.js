@@ -41,7 +41,7 @@ export function initialRoute(search = '', { webgl = true } = {}) {
  * Same routing, in the words of the journey (journey.js):
  * (search, { webgl, reducedMotion }) → { scenario: 'P1'|'P4'|null, screen: 'choice'|'planning'|'animation'|'flat-fallback', auto }.
  * 'The plan' of the home page (?scenario=P1|P4) → 'planning' (3D seen from above, the Plan panel open);
- * 'Replay in 3D' (?scenario=…&view=3d) → 'animation'. Without WebGL or under reduced motion a scenario opens the flat
+ * 'Replay in 3D' (?scenario=…&view=3d) → 'planning' too (20/11: the plan first, then Play). Without WebGL or under reduced motion a scenario opens the flat
  * fallback. ?auto (no scenario) plays the real run of P1. Unknown or absent parameter → { scenario: null, screen: 'choice' }.
  */
 export function resolveEntry(search = '', { webgl = true, reducedMotion = false } = {}) {
@@ -53,6 +53,7 @@ export function resolveEntry(search = '', { webgl = true, reducedMotion = false 
   if (!scenario && auto) scenario = 'P1';
   if (!scenario) screen = 'choice';
   else if (webgl !== true || reducedMotion === true) screen = 'flat-fallback';
-  else screen = route.screen === 'scene' || (auto && !route.scenarioId) ? 'animation' : 'planning';
+  // Decision of 20/11: the 3D always opens on the plan (planning); Play starts the animation. Only ?auto plays at once.
+  else screen = auto && !route.scenarioId ? 'animation' : 'planning';
   return Object.freeze({ scenario, screen, auto });
 }

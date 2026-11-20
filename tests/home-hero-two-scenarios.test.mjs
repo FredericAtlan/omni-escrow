@@ -88,7 +88,8 @@ test('pool-3d.html?scenario=P4 opens scenario 2 directly, on its plan view; &vie
   assert.deepEqual({ ...initialRoute('') }, { screen: 'entry', scenarioId: null });
   assert.deepEqual({ ...initialRoute('?scenario=X9') }, { screen: 'entry', scenarioId: null });
   assert.match(MAIN, /const route = initialRoute\(location\.search, \{ webgl \}\);/);
-  assert.match(MAIN, /if \(route\.scenarioId\) \{ choose\(route\.scenarioId\); if \(route\.screen === 'scene'\) go\('start'\); \}/);
+  assert.match(MAIN, /if \(route\.scenarioId\) choose\(route\.scenarioId\);/);
+  assert.doesNotMatch(MAIN, /route\.screen === 'scene'\) go\('start'\)/, '20/11: no animation without Play');
 });
 
 test('no 0x value, English text only in the hero', () => {

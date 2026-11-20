@@ -41,12 +41,14 @@ test('status: P1 from the replayed escrows (the re-locked heating counts as done
   assert.deepEqual(p4StepStatus([{ n: 1, state: 'done' }, { n: 8, paused: true }]), ['done', null, null, null, null, null, null, 'warn']);
 });
 
-test('page: the frieze at the top, the story as a cream caption while the 3D plays, the phone keeps it at the bottom', () => {
+test('page: the story in a full-width cream footer, the frieze of steps on its top edge, between it and the 3D', () => {
   const html = web('pool-3d.html');
-  assert.match(html, /<ol id="chapter" class="chapter" aria-label="Steps of the story" hidden><\/ol>/);
-  assert.match(html, /<span class="fold-body chapter-step" id="chapter-step" hidden><\/span><span class="fold-body" id="narr"/);
-  assert.match(html, /@media \(min-width:761px\) \{\s*body\[data-screen="scene"\]\[data-journey="animation"\] \.narr\.foldable \{ position:fixed;[^}]*top:112px/);
-  assert.match(html, /\.narr\.foldable:not\(\.folded\) \{ background:var\(--story-paper\); color:var\(--story-ink\); border:3px solid var\(--story-ink\);[^}]*font-size:20px/);
+  assert.match(html, /data-fold="Story">Story ▾<\/button><ol id="chapter" class="chapter" aria-label="Steps of the story" hidden><\/ol><span class="fold-body chapter-step" id="chapter-step" hidden><\/span><span class="fold-body" id="narr"/);
+  assert.match(html, /\.chapter \{ position:absolute; top:0; left:50%; transform:translate\(-50%, -50%\);/);
+  assert.match(html, /\.narr\.foldable:not\(\.folded\) \{ position:fixed !important; left:0 !important; right:0; bottom:0 !important;[^}]*background:var\(--story-paper\);[^}]*border-top:3px solid var\(--story-ink\);[^}]*font-size:20px/);
+  // The vault, the dock and the Plan panel stand above the footer.
+  assert.match(html, /\.vault \{ bottom:calc\(var\(--story-h\) \+ 16px\); \}/);
+  assert.match(html, /#planpanel \{ max-height:calc\(100vh - 76px - var\(--story-h\)\); \}/);
   assert.match(html, /body:not\(\[data-journey="animation"\]\) \.chapter \{ display:none; \}/);
   const replay = web('src', 'pool3d', 'replay.js');
   assert.match(replay, /updateReadable\(camera\);\n\s*updateChapter\(\);/);

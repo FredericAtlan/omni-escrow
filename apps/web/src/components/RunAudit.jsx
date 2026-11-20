@@ -8,16 +8,18 @@ import { auditFocus, isReactiveLink } from '../logic/step-cursor.js';
 import { scenarioAudit } from '../logic/scenario-audit.js';
 import { FROM_3D_TAB } from '../pool3d/cockpit-links.js';
 import { RECORDED_SNAPSHOT } from '../data/recorded-snapshot.js';
-import TESTNET_DEPLOYMENT from '../../../../deployments/testnet.json' with { type: 'json' };
+import { recordedRegistryOf } from '../data/recorded-registry.js';
 import OUTAGE_DEPLOYMENT from '../../../../deployments/testnet-outage.json' with { type: 'json' };
 import DRY_DEPLOYMENT from '../../../../deployments/testnet-dry.json' with { type: 'json' };
 import LIVE_SCENARIOS from '../../../../config/live-scenarios.json' with { type: 'json' };
 
 /** Audit of a run: the pool project's recorded runs (P1, P4), or a 'What if…?' scenario's run (S1–S5, E1–E6). */
 export function auditFor(scenarioId) {
-  if (scenarioId === 'P1' || scenarioId === 'P4') return runAudit(TESTNET_DEPLOYMENT, scenarioId, RECORDED_SNAPSHOT);
+  // Each recorded run on the contracts it was made on (v2 archive once v3 is live, phase 2), with the recorded snapshot
+  // to trace each payment to its Reactive callback on Sepolia (3.4, 20/11).
+  if (scenarioId === 'P1' || scenarioId === 'P4') return runAudit(recordedRegistryOf(scenarioId), scenarioId, RECORDED_SNAPSHOT);
   return scenarioAudit({
-    deployments: { main: TESTNET_DEPLOYMENT, e1: OUTAGE_DEPLOYMENT, e4: DRY_DEPLOYMENT },
+    deployments: { main: recordedRegistryOf(scenarioId), e1: OUTAGE_DEPLOYMENT, e4: DRY_DEPLOYMENT },
     snapshot: RECORDED_SNAPSHOT, mapping: LIVE_SCENARIOS, scenarioId,
   });
 }
@@ -61,7 +63,7 @@ export default function RunAudit({ scenarioId, audit: given = null, title = null
   const audit = useMemo(() => given ?? auditFor(scenarioId), [given, scenarioId]);
   // Where every cent went (P1, P4 recorded runs only): record, cross-checked against the indexed events of the snapshot.
   const balance = useMemo(() => (given || (scenarioId !== 'P1' && scenarioId !== 'P4') ? null
-    : balanceView(runBalance(TESTNET_DEPLOYMENT, scenarioId, RECORDED_SNAPSHOT), { amount: testAmount, t })), [given, scenarioId]);
+    : balanceView(runBalance(recordedRegistryOf(scenarioId), scenarioId, RECORDED_SNAPSHOT), { amount: testAmount, t })), [given, scenarioId]);
   const focus = useMemo(() => (scenarioId === 'P1' || scenarioId === 'P4' ? auditFocus(audit, scenarioId, focusStep) : []), [audit, scenarioId, focusStep]);
   const [open, setOpen] = useState(Boolean(autoOpen));
   const [copied, setCopied] = useState(null);

@@ -3,7 +3,10 @@
 // order) and the facts of each escrow as recorded in deployments/testnet.json (liveScenarios.P1R.stages). No hash, no
 // address and no amount is written here: a hash missing from the record gives a missing proof link, never a made-up
 // one. Explorer links come from logic/explorers.js, amounts from logic/token-amount.js.
-import TESTNET_DEPLOYMENT from '../../../../deployments/testnet.json' with { type: 'json' };
+import { recordedRegistryOf } from '../data/recorded-registry.js';
+// The recorded runs P1R and P4R, read on the deployment they were made on (v2 archive once v3 is live, phase 2).
+const P1_REGISTRY = recordedRegistryOf('P1');
+const P4_REGISTRY = recordedRegistryOf('P4');
 import LIVE_SCENARIOS from '../../../../config/live-scenarios.json' with { type: 'json' };
 import { isTxHash, txUrl } from '../logic/explorers.js';
 import { escrowIdsFor, tryNormalizeEscrowId } from '../logic/live-scenarios.js';
@@ -63,7 +66,7 @@ function refundedByOf(stage, outcome) {
  *   proofs: { lock?: string, approval?: string, callback?: string },
  *   hashes: { lock?: string, approval?: string, callback?: string } }>}
  */
-export function buildPoolRun({ deployments = TESTNET_DEPLOYMENT, scenarios = LIVE_SCENARIOS, token = readToken() } = {}) {
+export function buildPoolRun({ deployments = P1_REGISTRY, scenarios = LIVE_SCENARIOS, token = readToken() } = {}) {
   const ids = escrowIdsFor(POOL_PLAN_ID, scenarios) ?? [];
   const stages = deployments?.liveScenarios?.[POOL_RUN_KEY]?.stages;
   const byId = new Map();
@@ -110,7 +113,7 @@ export function buildPoolRun({ deployments = TESTNET_DEPLOYMENT, scenarios = LIV
 }
 
 /** Recorded budget of the run, in base units (string), or null. */
-export function poolBudgetRaw(deployments = TESTNET_DEPLOYMENT) {
+export function poolBudgetRaw(deployments = P1_REGISTRY) {
   return rawOf(deployments?.liveScenarios?.[POOL_RUN_KEY]?.budget);
 }
 
@@ -143,7 +146,7 @@ export function idRange(steps, separator = '–') {
  * the simulated data stay in use (`simulated: true`, `view: null`). Proof links come from logic/explorers.js.
  * @returns {{ simulated: boolean, marker: string|null, view: object|null }}
  */
-export function buildP4Run({ deployments = TESTNET_DEPLOYMENT, scenarios = LIVE_SCENARIOS, token = readToken() } = {}) {
+export function buildP4Run({ deployments = P4_REGISTRY, scenarios = LIVE_SCENARIOS, token = readToken() } = {}) {
   const record = p4RecordOf(deployments, scenarios);
   const view = p4RealRunView(record, token);
   // Contracts of the run (one escrow per task, one stream per trade paid continuously) with their transactions.
@@ -165,10 +168,10 @@ export function getPoolRun() {
 }
 
 /** Contracts and wallets of the real run of a scenario (P1, or P4 once recorded), for the audit of its proofs. */
-export const addressesOf = (scenarioId) => runAddresses(TESTNET_DEPLOYMENT, scenarioId);
+export const addressesOf = (scenarioId) => runAddresses(recordedRegistryOf(scenarioId), scenarioId);
 
 /** Audit of the real run of a scenario (who's who, step by step links, how to check, JSON), or null. */
-export const auditOf = (scenarioId) => runAudit(TESTNET_DEPLOYMENT, scenarioId);
+export const auditOf = (scenarioId) => runAudit(recordedRegistryOf(scenarioId), scenarioId);
 
 const RUN_KEY_OF = Object.freeze({ P1: POOL_RUN_KEY, P4: 'P4R' });
 
@@ -178,7 +181,7 @@ const RUN_KEY_OF = Object.freeze({ P1: POOL_RUN_KEY, P4: 'P4R' });
  * homeowner. name: subject of a sentence; phone: the role on the approval phone; note: one line for the trade's phone.
  * @param {'P1'|'P4'} scenarioId
  */
-export function approverOfRun(scenarioId, deployments = TESTNET_DEPLOYMENT) {
+export function approverOfRun(scenarioId, deployments = recordedRegistryOf(scenarioId)) {
   const w = deployments?.liveScenarios?.[RUN_KEY_OF[scenarioId]]?.wallets;
   const home = String(w?.homeowner ?? '').toLowerCase();
   const apart = typeof w?.approver === 'string' && w.approver.toLowerCase() !== home;

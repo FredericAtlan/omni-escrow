@@ -36,8 +36,10 @@ test('registries: v2 live today; after the redeploy v3 live and v2 from the arch
   assert.throws(() => deploymentRegistries({ live: REG_V3, e1: E1, e4: E4 }), /archive\/testnet-v2\.json is required/);
   assert.throws(() => deploymentRegistries({ live: REG_V3, archivedV2: REG_V3, e1: E1, e4: E4 }), /must be v2/);
   assert.deepEqual(walletStacks(after), { main: REG_V2, e1: E1, e4: E4, v3: REG_V3 });
-  // The repository today: testnet.json is v2 (no "version": "v3" before phase 2).
-  assert.equal(deploymentRegistries({ live: json('deployments', 'testnet.json'), e1: E1, e4: E4 }).live, 'v2');
+  // The repository since the v3 redeploy (20/11): testnet.json is v3, the v2 main registry is read from the archive.
+  const repo = deploymentRegistries({ live: json('deployments', 'testnet.json'), archivedV2: json('deployments', 'archive', 'testnet-v2.json'), e1: E1, e4: E4 });
+  assert.equal(repo.live, 'v3');
+  assert.equal(repo.v2.main.version, 'v2');
 });
 
 test('a run is read on its own deployment, found from its subgraph ids (v3 ids carry the 3,000,000 offset)', () => {

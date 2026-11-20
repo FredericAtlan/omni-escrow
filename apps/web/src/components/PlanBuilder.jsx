@@ -3,7 +3,7 @@ import TopBar from './TopBar.jsx';
 import WalletHistory from './WalletHistory.jsx';
 import { runRecord, runsOf, walletHistory } from '../logic/wallet-history.js';
 import { walletRunAudit } from '../logic/wallet-run-audit.js';
-import DEPLOYMENT from '../../../../deployments/testnet.json';
+import { WALLET_DEPLOYMENTS } from '../hooks/stack-contracts.js';
 import { t } from '../copy/en.js';
 import { usePlanWallet } from '../hooks/usePlanWallet.js';
 import {
@@ -16,7 +16,8 @@ import { lockFeeNote } from '../logic/lock-fee.js';
 import '../plan.css';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
-const STACKS = Object.freeze({ main: DEPLOYMENT });
+// Past runs: each one audited on its own deployment (v2 before phase 2, v3 after).
+const STACKS = WALLET_DEPLOYMENTS;
 const auditOf = (r) => walletRunAudit(r, STACKS);
 
 /** Initial form: the preset of a catalog scenario (P1, the visitor's own address in every role) or an empty plan. */

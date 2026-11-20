@@ -52,6 +52,8 @@ test('each declared escrow appears in deployments/testnet.json (proofs or liveSc
   // stack ("stack"), offset only on the subgraph side. A stack id is looked up in ITS stack, never in the main one.
   const byStack = {};
   for (const [name, { deployment }] of Object.entries(main.subgraph.stacks ?? {})) {
+    // v3 (phase 2): an offset only, no deployment file of its own — the live registry above is that stack.
+    if (!deployment) continue;
     const dep = JSON.parse(read(...deployment.split('/')));
     byStack[name] = new Set();
     for (const run of Object.values(dep.liveScenarios ?? {})) {

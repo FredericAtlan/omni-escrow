@@ -9,8 +9,10 @@ import { runAudit, whoGroupsOf } from '../apps/web/src/logic/run-audit.js';
 import { addressesOf } from '../apps/web/src/pool3d/run-data.js';
 import { ROLE_WALLETS_NOTE } from '../apps/web/src/pool3d/plan-view.js';
 import { t } from '../apps/web/src/copy/en.js';
+import { recordedRegistryOf } from '../apps/web/src/data/recorded-registry.js';
 
-const deployment = JSON.parse(readFileSync(join(ROOT, 'deployments', 'testnet.json'), 'utf8'));
+// The registry the recorded runs were made on (v2 archive once testnet.json is v3, phase 2).
+const deployment = recordedRegistryOf('P1');
 
 for (const sc of ['P1', 'P4']) {
   test(`${sc}: the cockpit audit lists every address of the 3D page, contracts then wallets, with the role note`, () => {

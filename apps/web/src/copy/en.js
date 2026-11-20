@@ -1015,7 +1015,7 @@ export const COPY = Object.freeze({
   'jury.lead': '{clicks} clicks from here to a real transaction on its block explorer.',
   'jury.aria': 'Check a real run without a wallet',
   'jury.step1.title': 'Open a recorded run',
-  'jury.step1.body': 'Press “Real run” on either card above: the pool project, run for real on Ethereum Sepolia and Reactive Lasna.',
+  'jury.step1.body': 'Press “Real run” on either card below: the pool project, run for real on Ethereum Sepolia and Reactive Lasna.',
   'jury.step2.title': 'Play it step by step',
   'jury.step2.body': 'Each payment, refund or pause appears in the order the chain recorded it.',
   'jury.step3.title': 'Open any transaction',

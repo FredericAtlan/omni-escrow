@@ -10,6 +10,7 @@ import { ROOT } from './abi-utils.mjs';
 import { recordEscrowIds, takeSnapshot } from '../scripts/subgraph-snapshot.mjs';
 import { COPY, t } from '../apps/web/src/copy/en.js';
 import { escrowIdsFor } from '../apps/web/src/logic/live-scenarios.js';
+import { recordedIndexStack } from '../apps/web/src/data/recorded-registry.js';
 import { proofLink, txUrl } from '../apps/web/src/logic/explorers.js';
 import {
   deploymentBlock, isSnapshotAvailable, recordedDate, SNAPSHOT_DEPLOYMENT_FIELDS, snapshotResponse,
@@ -20,6 +21,9 @@ import { P1_IDS, p1LiveResponse } from './cockpit-plan-live-p1.mjs';
 
 const read = (...p) => readFileSync(join(ROOT, ...p), 'utf8');
 const DEPLOYMENT = JSON.parse(read('deployments', 'testnet.json'));
+// The recorded snapshot carries the deployment block of the registry it was taken with: retaken on the v2 + v3 subgraph
+// (v0.5.0, runbook step O, 20/11), it is the live registry.
+const SNAPSHOT_REGISTRY = DEPLOYMENT;
 const LIVE = JSON.parse(read('config', 'live-scenarios.json'));
 const TEST_URL = ['http', '://subgraph.test/query'].join('');
 
@@ -68,8 +72,9 @@ test('the script stops with a message when SUBGRAPH_URL is absent, writes nothin
   // Every escrow of the record (scenarios and the pool plan) is asked, under its subgraph id: a dedicated stack's
   // escrows (E1, E4) carry its offset, never the bare id (the main stack's escrow with the same number).
   const ids = recordEscrowIds(LIVE);
-  const offset = { E1: 1_000_000, E4: 2_000_000 };
-  for (const key of Object.keys(LIVE)) for (const id of escrowIdsFor(key, LIVE) ?? []) assert.ok(ids.includes(Number(id) + (offset[key] ?? 0)), `${key}: ${id}`);
+  // A run replayed on the v3 main stack carries the v3 offset (v3 proof run, 20/11: S1 and S2).
+  const offset = { e1: 1_000_000, e4: 2_000_000, v3: 3_000_000 };
+  for (const key of Object.keys(LIVE)) for (const id of escrowIdsFor(key, LIVE) ?? []) assert.ok(ids.includes(Number(id) + (offset[recordedIndexStack(key)] ?? 0)), `${key}: ${id}`);
   for (const id of [4, 8, 9]) assert.ok(!ids.includes(id), `bare id ${id} of a dedicated stack not asked`);
 });
 
@@ -147,7 +152,7 @@ test('recorded snapshot consistent with deployments/testnet.json and config/live
   const snap = JSON.parse(readFileSync(SNAPSHOT_FILE, 'utf8'));
   assert.equal(snap.recordedFrom, 'subgraph');
   assert.ok(!Number.isNaN(Date.parse(snap.recordedAt)), 'ISO-8601 date');
-  assert.deepEqual(snap.deployment, deploymentBlock(DEPLOYMENT));
+  assert.deepEqual(snap.deployment, deploymentBlock(SNAPSHOT_REGISTRY));
   for (const id of recordEscrowIds(LIVE)) assert.ok(snap.escrowIds.includes(id), `escrow ${id} asked`);
   const hashFields = ['lockTxHash', 'proofTxHash', 'verifyTxHash', 'releaseTxHash', 'refundTxHash', 'proofHash'];
   for (const e of snap.responses.escrows.escrows) {

@@ -4,7 +4,7 @@ import { juryPath } from '../logic/jury-path.js';
 
 /**
  * Home: the path without a wallet (logic/jury-path.js). Three numbered steps, the first one pointing to the 'Real run'
- * button of the cards above (no link of its own); then, set apart as a bonus, 'Try to break it': the negative proofs, each named as such,
+ * button of the cards below (no link of its own); then, set apart as a bonus, 'Try to break it': the negative proofs, each named as such,
  * and 'More scenarios', which scrolls down to the 'What if…?' list (a button: the address bar keeps the app's route). Nothing when the pool project has no recorded run.
  */
 function scrollToList(id) {

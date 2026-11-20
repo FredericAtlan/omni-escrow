@@ -113,7 +113,12 @@ test('run-data.js is pure: no three, no DOM', () => {
   const src = readFileSync(join(ROOT, 'apps', 'web', 'src', 'pool3d', 'run-data.js'), 'utf8');
   assert.doesNotMatch(src, /from 'three|import\('three/);
   assert.doesNotMatch(src, /\b(document|window|navigator)\./);
-  assert.match(src, /deployments\/testnet\.json' with \{ type: 'json' \}/);
+  // The recorded runs' registry comes from data/recorded-registry.js (v2 archive once v3 is live), itself plain JSON imports.
+  assert.match(src, /from '\.\.\/data\/recorded-registry\.js'/);
+  const reg = readFileSync(join(ROOT, 'apps', 'web', 'src', 'data', 'recorded-registry.js'), 'utf8');
+  assert.match(reg, /deployments\/testnet\.json' with \{ type: 'json' \}/);
+  assert.match(reg, /deployments\/archive\/testnet-v2\.json' with \{ type: 'json' \}/);
+  assert.doesNotMatch(reg, /\b(document|window|navigator)\./);
   assert.match(src, /config\/live-scenarios\.json' with \{ type: 'json' \}/);
   assert.match(src, /from '\.\.\/logic\/explorers\.js'/);
   assert.match(src, /from '\.\.\/logic\/token-amount\.js'/);

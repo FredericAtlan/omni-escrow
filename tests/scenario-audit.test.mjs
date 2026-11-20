@@ -4,12 +4,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { scenarioAudit } from '../apps/web/src/logic/scenario-audit.js';
+import { recordedIndexStack, recordedRegistryOf } from '../apps/web/src/data/recorded-registry.js';
 
 const J = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'));
-const DEPLOYMENTS = { main: J('deployments/testnet.json'), e1: J('deployments/testnet-outage.json'), e4: J('deployments/testnet-dry.json') };
+// main: the registry the recorded 'What if…?' runs were made on (v2 archive once testnet.json is v3, phase 2).
+const DEPLOYMENTS = { main: recordedRegistryOf('S3'), e1: J('deployments/testnet-outage.json'), e4: J('deployments/testnet-dry.json') };
 const SNAPSHOT = J('config/subgraph-snapshot.json');
 const MAPPING = J('config/live-scenarios.json');
-const audit = (scenarioId) => scenarioAudit({ deployments: DEPLOYMENTS, snapshot: SNAPSHOT, mapping: MAPPING, scenarioId });
+// Each scenario on the registry its run was made on, as RunAudit.jsx does (v3 proof run, 20/11: S1 and S2 replayed on v3).
+const deploymentsOf = (scenarioId) => ({ ...DEPLOYMENTS, main: recordedRegistryOf(scenarioId) });
+const audit = (scenarioId) => scenarioAudit({ deployments: deploymentsOf(scenarioId), snapshot: SNAPSHOT, mapping: MAPPING, scenarioId });
 const roles = (s) => s.links.map((l) => l.role);
 
 test('every live scenario has an audit, every link opens an explorer', () => {
@@ -24,7 +28,7 @@ test('every live scenario has an audit, every link opens an explorer', () => {
 test('S1 released by Reactive (decision on Lasna), S2 refunded by the cron, S5 refunded by hand', () => {
   const s1 = audit('S1').steps[0];
   assert.deepEqual(roles(s1), ['Locked', 'Proof submitted', 'Release decided', 'Released (Reactive callback)']);
-  assert.equal(s1.links[2].hash, DEPLOYMENTS.main.proofs.success.reactiveReleaseRequestedTx);
+  assert.equal(s1.links[2].hash, recordedRegistryOf('S1').proofs.success.reactiveReleaseRequestedTx);
   assert.equal(s1.links[2].chain, 'lasna');
   assert.deepEqual(roles(audit('S2').steps[0]), ['Locked', 'Refund decided', 'Refunded (Reactive cron)']);
   const s5 = audit('S5').steps[0];
@@ -72,7 +76,7 @@ test('cockpit: the Real run screen offers the audit of the scenario', () => {
   const screen = readFileSync(new URL('../apps/web/src/components/ScenarioScreen.jsx', import.meta.url), 'utf8');
   assert.match(screen, /view\.mode === 'live' && plan\.status === 'mapped' && !tour && <div className="run-audit-bar live-cutoff"><RunAudit scenarioId=\{scenario\.id\} \/><\/div>/);
   const comp = readFileSync(new URL('../apps/web/src/components/RunAudit.jsx', import.meta.url), 'utf8');
-  assert.match(comp, /scenarioAudit\(\{\n\s*deployments: \{ main: TESTNET_DEPLOYMENT, e1: OUTAGE_DEPLOYMENT, e4: DRY_DEPLOYMENT \}/);
+  assert.match(comp, /scenarioAudit\(\{\n\s*deployments: \{ main: recordedRegistryOf\(scenarioId\), e1: OUTAGE_DEPLOYMENT, e4: DRY_DEPLOYMENT \}/);
 });
 
 test('Real run of E1 and E4: the subgraph is read under the ids of their own stack', async () => {
@@ -83,7 +87,10 @@ test('Real run of E1 and E4: the subgraph is read under the ids of their own sta
   const s3 = resolveLiveEscrow('S3', MAPPING);
   assert.equal(indexedPlan(s3, null), s3, 'main stack unchanged');
   const screen = readFileSync(new URL('../apps/web/src/components/ScenarioScreen.jsx', import.meta.url), 'utf8');
-  assert.match(screen, /indexedPlan\(liveRunPlan\(scenario, liveScenarios\), stackOf\(scenario\.id\)\)/);
+  // The stack of the recorded run: its dedicated stack (E1, E4), or 'v3' for a run replayed on the v3 main stack.
+  assert.match(screen, /indexedPlan\(liveRunPlan\(scenario, liveScenarios\), recordedIndexStack\(scenario\.id\)\)/);
+  assert.equal(recordedIndexStack('E1'), 'e1');
+  assert.equal(recordedIndexStack('E4'), 'e4');
 });
 
 test('display: an escrow of a dedicated stack shows its own id (E1 #4, E4 #8 #9), queries keep the indexed one', async () => {

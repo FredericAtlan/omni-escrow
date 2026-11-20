@@ -19,14 +19,14 @@ test('negative proofs: the scenarios that show a refusal or a refund that does n
   assert.equal(isNegativeProof(null), false);
 });
 
-test('path: three clicks, the first one is the "Real run" button of a card above, no link in the path', () => {
+test('path: three clicks, the first one is the "Real run" button of a card below, no link in the path', () => {
   const path = juryPath(LIVE);
   assert.ok(path, 'P1 ran on testnet');
   assert.equal(JURY_CLICKS, 3);
   assert.equal(path.steps.length, JURY_CLICKS);
   // 20/11: no link of its own (it repeated the cards); step 1 sends to the 'Real run' button of the cards, which exists.
   assert.ok(path.steps.every((s) => !s.href && !s.links), 'no link in the three steps');
-  assert.match(path.steps[0].body, /“Real run” on either card above/);
+  assert.match(path.steps[0].body, /“Real run” on either card below/);
   const real = heroCards(LIVE).find((c) => c.id === JURY_PLAN_ID).links.find((l) => l.key === 'proofs');
   assert.equal(real?.label, 'Real run');
   assert.equal(real.href, `#/scenario/${JURY_PLAN_ID}/real-run?audit=1`);

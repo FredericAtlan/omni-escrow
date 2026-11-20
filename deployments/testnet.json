@@ -1,14 +1,15 @@
 {
+  "version": "v3",
   "originChainId": 11155111,
   "reactiveChainId": 5318007,
-  "deployedAt": "2026-11-14T10:38:14Z",
+  "deployedAt": "2026-11-20T19:13:25Z",
   "sepoliaDeployer": "0x911f2f7457cA964C3903332539B44D6734C468b2",
   "lasnaDeployer": "0x911f2f7457cA964C3903332539B44D6734C468b2",
-  "proofVerifier": "0x7aDb81Da9Bee4aC04e65f506501a887e89482B17",
-  "proofVerifierStartBlock": "12132557",
-  "daoEscrow": "0x63b300d8EB4a8DF52DaD3f2715297897d3a0d69A",
-  "escrowStartBlock": "12132558",
-  "reactiveContract": "0x0dC37369338B249b4c30D3edc86c1887D1C3DCc1",
+  "proofVerifier": "0x6F3ABfa7ca696b09ab6437B7e43C2Ea816fC64a5",
+  "proofVerifierStartBlock": "12177074",
+  "daoEscrow": "0x4625d07fD20c4325D80E54A8d38E4De93915c6De",
+  "escrowStartBlock": "12177075",
+  "reactiveContract": "0xb4B2Fe9dDd0232284FACcb1FA17Fe38D233dC0e9",
   "usdc": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
   "callbackProxy": "0xAa14d9Cd0f788Ca23d11805986C1d8bd035D23b4",
   "reactiveCron": "100",
@@ -16,10 +17,33 @@
   "fallbackDelay": "300",
   "callbackDeposit": {
     "amountWei": "20000000000000000",
-    "tx": "0xd698ee03798b10caae0417c8085f4f3dba2660fd5ef1816a7acec89b3c644a0e"
+    "tx": "0x7742652c71eda527a65630e4a51f6a4667b15ab1faba02ea38f12dae9f0079e8",
+    "method": "depositGas"
   },
-  "setFallbackDelayTx": "0xf672e52e16c4865f8b2be6c0fd6cd9799ee6237f2a3e5a2e6d66803d6f3a30c5",
-  "version": "v2",
+  "setFallbackDelayTx": "0x031ea067d15a179dafb9297850d77e782757311c0ef1c523ade855347a3676bf",
+  "subgraph": {
+    "studioSlug": "omni-escrow-sepolia",
+    "versionLabel": "v0.4.0",
+    "deploymentId": "QmYndh3u86M9YJCSuVWvzwyToZQfLgSk25n4MGZjfdhKsj",
+    "queryUrl": "https://api.studio.thegraph.com/query/1764239/omni-escrow-sepolia/v0.5.0",
+    "network": "sepolia",
+    "deployedAt": "2026-11-14",
+    "sources": "main stack, E1 (testnet-outage.json), E4 (testnet-dry.json), v2 contracts",
+    "hasIndexingErrors": false,
+    "stacks": {
+      "e1": {
+        "escrowIdOffset": 1000000,
+        "deployment": "deployments/testnet-outage.json"
+      },
+      "e4": {
+        "escrowIdOffset": 2000000,
+        "deployment": "deployments/testnet-dry.json"
+      },
+      "v3": {
+        "escrowIdOffset": 3000000
+      }
+    }
+  },
   "orphans": {
     "note": "earlier runs of 11/14, superseded by the last one: unused contracts (no escrow opened, v1.5 CRON inactive, hence no consumption). The first run stopped at step 5 (forge created a reactive contract at an unpredicted address); the second one completed on 0x0EEF… (recorded in deployments/archive/testnet-20261113T234502Z.json).",
     "sepolia": [
@@ -92,104 +116,102 @@
       "faucetTx": "0x868333833751cecb7b626b3e791a3e361e4d8d9b1a76ba651b7dfb0260cff348",
       "faucetEth": "0.195",
       "lreactReceived": "20.475"
+    },
+    {
+      "date": "2026-11-20",
+      "target": "reactiveContract",
+      "depositToTx": "0xa156f3fc3fd1c0157b9fc1164d9d48b6e3c443906e002f50b762f037ada1ffb3",
+      "depositedLreact": "20",
+      "faucetTx": "0x5c2654a7ad7eb8042f64a7ab9d8fcf55dabbc6a378478f668a195f64841bb476",
+      "faucetEth": "0.186",
+      "lreactReceived": "18.6"
+    },
+    {
+      "date": "2026-11-20",
+      "target": "streams.streamReactiveRelay",
+      "depositToTx": "0xec6114d60f41b089c067781599fc6c5f7e7891c164e0f579e40f3124292f79d3",
+      "depositedLreact": "20",
+      "faucetTx": "0x1e057e44833ad5cc973eb9e3fa2e7c20e74da89725d2b6a88856592547255b6b",
+      "faucetEth": "0.191",
+      "lreactReceived": "19.1"
     }
   ],
-  "subgraph": {
-    "studioSlug": "omni-escrow-sepolia",
-    "versionLabel": "v0.4.0",
-    "deploymentId": "QmYndh3u86M9YJCSuVWvzwyToZQfLgSk25n4MGZjfdhKsj",
-    "queryUrl": "https://api.studio.thegraph.com/query/1764239/omni-escrow-sepolia/v0.4.0",
-    "network": "sepolia",
-    "deployedAt": "2026-11-14",
-    "sources": "main stack, E1 (testnet-outage.json), E4 (testnet-dry.json), v2 contracts",
-    "hasIndexingErrors": false,
-    "stacks": {
-      "e1": {
-        "escrowIdOffset": 1000000,
-        "deployment": "deployments/testnet-outage.json"
-      },
-      "e4": {
-        "escrowIdOffset": 2000000,
-        "deployment": "deployments/testnet-dry.json"
-      }
-    }
-  },
   "proofs": {
-    "date": "2026-11-14",
+    "date": "2026-11-20",
     "beneficiary": "0x911f2f7457cA964C3903332539B44D6734C468b2",
     "success": {
-      "escrowId": 159,
+      "escrowId": 1,
       "amountUsdc": "5",
-      "proofHash": "0x8f42317f62aa41b8228fec5ccfca106cd2cedd008b7fac149286a1db61a97b67",
-      "lockTx": "0x3f651c38ff7034a46e0bc4054897f7b4ee6058a78cc4fe1b3cb75f230b6f33f8",
-      "originSubmitProofTx": "0xe8b87c9f8fe7b0a5903507e9fce2e61888dcdd0095cc5f1e11bfdf3dc31e2113",
-      "reactiveReleaseRequestedTx": "0xfe8919651d1b8738091ea9771583e5d9ba2198e78ba4fdc542bb7443b865ac3d",
-      "callbackFundsReleasedTx": "0x3136ef973003087a5838297a2526b679a970f17c27fd72e492f53f4e49e3181e"
+      "proofHash": "0xf1b2b035948a843f9ad659a8cdffaeca2d541489e18f8d8c33ee5576b98b4817",
+      "lockTx": "0xb4c9efe2005fd696c066cd50fffc264939b732001f77b6fa91fc4324903d260f",
+      "originSubmitProofTx": "0x9d1b23405513befb55aa91241b3bfcf34e5918d247b98cd118955393af23b7d4",
+      "reactiveReleaseRequestedTx": "0xfef5c367b1bac6b0a7b6a95f46a42594d72bb945b15aeee40a3da311f96d18e4",
+      "callbackFundsReleasedTx": "0xa5b2c5085f47d346d2b5c6ba2cb743b141f555f21b0c4325d2691754b0f35166"
     },
     "cronRefund": {
-      "escrowId": 160,
+      "escrowId": 2,
       "amountUsdc": "5",
-      "lockTx": "0xc40155b45d7ec428bd221dc827749fa3975bcb9926b00d98df2612523c4b46c2",
-      "reactiveRefundRequestedTx": "0xa2c96696eaf68af852bbf682f92ae8870fae446f30d092d822c9b07de0571aaa",
-      "callbackFundsRefundedTx": "0xddc2677f8e5f0d40c222455f02d0513d457d2526e8e6f7220a930321deba9960"
+      "lockTx": "0x629502121e3fbd06a5d2fa51a582eeb0689e4568db5c5a46d790a1c30ac1b24d",
+      "reactiveRefundRequestedTx": "0x5a30f8c5c6b9428109f85c0383464b248edb3cadb6d3612e21bf3c5bf47af6b6",
+      "callbackFundsRefundedTx": "0x85543bf4e369c0f43e4ed41a733ea6d9a9a44d3d3ba6fbd5e25ab6dd65878268"
     }
   },
   "liveScenarios": {
     "S3": {
-      "date": "2026-11-14",
-      "until": 1794675996,
-      "escrowId": 162,
-      "lockTx": "0x361b99439c1bf33c3776d0f5710e9ea3878304951e009eca93aecf060950bded",
+      "date": "2026-11-20",
+      "until": 1795206336,
+      "escrowId": 3,
+      "lockTx": "0xa20178f5ad54878cc645de86654678a8b0836ec41c0fa0d1f4026180cb74952b",
       "rejected": {
         "step": "S3.forged",
         "reason": "InvalidSignature",
-        "tx": "0x967002b2acc89ad3071b97c1ea32117b9839e776421dbf0657e8afd9d95cee00"
+        "tx": "0x73b8c862f72fb0b1958d1366e74d87efa25bc341a5f48235f014c34cdbbd146b"
       }
     },
     "S4": {
-      "date": "2026-11-14",
-      "until": 1794670932,
-      "escrowId": 127,
-      "lockTx": "0x714884e3709daa68f79c4374b43788e08c2208986fb210af1bf139126a9aabc0",
-      "extendTx": "0xe9ccbcf1491d63841aafb55024f2f5e0bb450b4187c2881d4e7bcf623343e964",
-      "oldDeadline": 1794670795,
-      "newDeadline": 1794671649
+      "date": "2026-11-20",
+      "until": 1795206720,
+      "escrowId": 4,
+      "lockTx": "0x0727dfc9fee81bb6831bb9729fc84766a4c8388add9e9503258302f15079cd71",
+      "extendTx": "0xcb8a304425f84b7b31233c962fc450f1053dbc7b7c7191f15b199a4c36c4d104",
+      "oldDeadline": 1795206578,
+      "newDeadline": 1795207445
     },
     "S5": {
-      "date": "2026-11-14",
-      "until": 1794676248,
-      "escrowId": 163,
-      "lockTx": "0xd6b7eea945f2bca848dcd013f4d6adffbb2c8ddfe542e9299f757939e0096ecd",
-      "refundTx": "0x2bae0f60d45e20a2c9ace301d8cd798e23b06b0e1141cd82b153af30a2fc8fd4"
+      "date": "2026-11-20",
+      "until": 1795206948,
+      "escrowId": 5,
+      "lockTx": "0xaa2dda6d74dfd3601adc2de8b966f82ba19c75f2fafa73873fb88d58c651e05a",
+      "refundTx": "0x12afaae4a11fa0bce458dad93ba8f2250d5d20af914fb9f9031f32aeec51fe6b"
     },
     "E2": {
-      "date": "2026-11-14",
-      "until": 1794673644,
+      "date": "2026-11-20",
+      "until": 1795207332,
       "escrowIds": [
-        157,
-        158
+        6,
+        7
       ],
-      "lockTx": "0xb974505d8b7f4151c0fb0391c7fae868137859ce7cbc20a3c67b939b75ad7a3a",
-      "proofHash": "0xb83fc934ab42405b12aa306f9fe6ac1be03550e05fa382be955c1981729fc140",
-      "submitProofTx": "0xfd611b311df0ec47c0f2e45aef4a025312ce366c471e50596d5803abfafa4391",
+      "lockTx": "0x8211b4fa59a05d53c550f06ba825873e5194be1d022060add10075a6e2897c96",
+      "proofHash": "0x32027eeeb92da62e6e0ef31f4f0a6976ea87fe46d3072013779665d9ddfd9a16",
+      "submitProofTx": "0xaa846c5798da05a03c91c9107b5950b29d7088f2c1366ee548e494fa7fccdf1a",
       "e2b": {
-        "escrowId": 158,
-        "lockTx": "0xfeb95f39284deebd072dbd72091e8fbe5ce86784385b2c128ba0dc10ac98e5ab",
+        "escrowId": 7,
+        "lockTx": "0xe66c5c54c286e4e960f0d68da4230787336b13d9462b852518a45a163e4404bb",
         "rejected": {
           "step": "E2b.proof",
           "reason": "ProofAfterDeadline",
-          "tx": "0xc6f7f23a54f933942d50223e27c21c5f49f59a0f0b1be7e2f0f68626ab6d6729"
+          "tx": "0x1fa66bfaf823230b799c441b61712edc573814b4cf7ada25c80dc3dd0a5ef21d"
         }
       }
     },
     "E3": {
-      "date": "2026-11-14",
-      "until": 1794672288,
-      "escrowId": 153,
-      "lockTx": "0xcaf12d4892f545a82fa2ecdff85b732081c35193acd1067acee8004ad5ff5f86",
-      "extendTx": "0x5a8b53dffdd3c6fe76d17d99b791e3d470bf7ea79e491f8d1410a105a5800c9e",
-      "proofHash": "0xa7640cabc7f0731e66311fa16c0cf641876b23001f3b3d67ea49f18c188917bf",
-      "submitProofTx": "0x9d64686ec68836a85ff3d568765e15c2361ed17a0c1b5f0606b67ac488e72a2b"
+      "date": "2026-11-20",
+      "until": 1795207752,
+      "escrowId": 8,
+      "lockTx": "0x68bbcf1d36ca210d49bf6c0f6560e6eef006d60bf61cb1f804c6220efb588ac3",
+      "extendTx": "0x36406d9708de075309c706d75a18b7e7735ce563dd14731f86f9249586013ac7",
+      "proofHash": "0xea1a4ad27b3012e20380be3238541e25d988c8e6446358508f74ecf0b4d489f0",
+      "submitProofTx": "0x9d657ad9f4a0f6d2fcb8b39017b665df3910415fac681203aed1f1e5830742cb"
     },
     "E5": {
       "date": "2026-11-14",
@@ -251,17 +273,17 @@
       ]
     },
     "E6": {
-      "date": "2026-11-14",
-      "until": 1794672396,
-      "escrowId": 154,
-      "lockTx": "0x9e5dd4f810adc721df23f81baea3e1ad5ec7ceb61517e1d07a98213ea751c427",
+      "date": "2026-11-20",
+      "until": 1795207812,
+      "escrowId": 9,
+      "lockTx": "0x1978cd114b9042ccf300d80fb8f22fd677ac15fc615a6051bf4501b07e071e73",
       "rejected": {
         "step": "E6.forged",
         "reason": "InvalidSignature",
-        "tx": "0xe89eaa0e2fbe6cf8375c9f1553c1d13c7148ae56b0873a40ac364dabac15f6b3"
+        "tx": "0xfc260b754de16cc6764212f4eff1c0543006694fb8c92dd82bfab910e8102b90"
       },
-      "proofHash": "0x34766d76638d2f9e23de05e75a4159113ef7162bed1b366c405a4bd722d23922",
-      "submitProofTx": "0xc1f280216f9ecd338cbe4467066f50202ecf5cca0811ecae52431b1c23750ba9"
+      "proofHash": "0xf4d76e004fe84c399d94ea5be9371ba2e704ff3515f7322442e704d3a06be5c7",
+      "submitProofTx": "0x3c2e6ecb0906a3bf0d87fc9600560e38c2d84d783b6780980f02b171a57c5c2b"
     },
     "P1": {
       "date": "2026-11-15",
@@ -784,13 +806,34 @@
         "reactiveRefundRequestedTx": "0xe02b6eec9a0bc194de404090fdc1a9aa33b49738a4148fa2bd09edafce0247e6",
         "callbackFundsRefundedTx": "0x53102b0891f2a13cda3be48e98769181ded811a97b0a0b6696bbd224c862f124"
       }
+    },
+    {
+      "date": "2026-11-14",
+      "beneficiary": "0x911f2f7457cA964C3903332539B44D6734C468b2",
+      "success": {
+        "escrowId": 159,
+        "amountUsdc": "5",
+        "proofHash": "0x8f42317f62aa41b8228fec5ccfca106cd2cedd008b7fac149286a1db61a97b67",
+        "lockTx": "0x3f651c38ff7034a46e0bc4054897f7b4ee6058a78cc4fe1b3cb75f230b6f33f8",
+        "originSubmitProofTx": "0xe8b87c9f8fe7b0a5903507e9fce2e61888dcdd0095cc5f1e11bfdf3dc31e2113",
+        "reactiveReleaseRequestedTx": "0xfe8919651d1b8738091ea9771583e5d9ba2198e78ba4fdc542bb7443b865ac3d",
+        "callbackFundsReleasedTx": "0x3136ef973003087a5838297a2526b679a970f17c27fd72e492f53f4e49e3181e"
+      },
+      "cronRefund": {
+        "escrowId": 160,
+        "amountUsdc": "5",
+        "lockTx": "0xc40155b45d7ec428bd221dc827749fa3975bcb9926b00d98df2612523c4b46c2",
+        "reactiveRefundRequestedTx": "0xa2c96696eaf68af852bbf682f92ae8870fae446f30d092d822c9b07de0571aaa",
+        "callbackFundsRefundedTx": "0xddc2677f8e5f0d40c222455f02d0513d457d2526e8e6f7220a930321deba9960"
+      }
     }
   ],
   "streams": {
-    "streamEscrow": "0xf17648042d10175a2b8f50ead7eff7cca28d6abd",
-    "streamEscrowTx": "0x3a582c9f6ac5f16ed93685878d33fdab7838c6c128bbf7b309fc7e8d2e5ce14b",
-    "predictedRelay": "0x6699f21B6b1dFD242AF6AcA37b8D1CD10B9EB1a3",
-    "streamReactiveRelay": "0x6699f21b6b1dfd242af6aca37b8d1cd10b9eb1a3",
-    "streamReactiveRelayTx": "0x6f153e8bf04e18311706de186f664ac0ee29b6a30408e3cfd6b0427394526a3e"
+    "streamEscrow": "0x953a298a36a97bd11068de8514e033ef3872750d",
+    "streamEscrowTx": "0x2d61e9f097862e80800e3548aeec8b8c7b3a789411d9a07ed30b5cd635cb00c2",
+    "predictedRelay": "0xD470363297223DAD59B5BC8e96a5B0Ac76B9AF22",
+    "streamReactiveRelay": "0xd470363297223dad59b5bc8e96a5b0ac76b9af22",
+    "streamReactiveRelayTx": "0x499a4bcd859fad1500642a50cbbf18b8d7d9da97c8ee3640fae0a5fc38f50f5e",
+    "streamEscrowStartBlock": 12177219
   }
 }

@@ -2,7 +2,7 @@
 // from both sides, the homeowner's phone on the left and the trade's on the right. Pure module (no three, no DOM):
 // it builds the screens drawn by phone.js (kind 'card') and the end card, from the recorded runs only (run-data.js,
 // deployments/testnet.json). node --test reads it.
-import TESTNET_DEPLOYMENT from '../../../../deployments/testnet.json' with { type: 'json' };
+import { recordedRegistryOf } from '../data/recorded-registry.js';
 import LIVE_SCENARIOS from '../../../../config/live-scenarios.json' with { type: 'json' };
 import { p4RecordOf } from '../logic/p4-real-run.js';
 import { p4StateAt, p4Summary } from '../logic/p4-replay.js';
@@ -79,7 +79,7 @@ export function p1Summary(run) {
 // ——— Kit + trades (P4, per task and continuous): the recorded run liveScenarios.P4R. ———
 
 /** Figures of P4's recorded run used by the duos: first purchase, streams (rate, cap, retention), summary. Null without a record. */
-export function p4DuoData({ deployments = TESTNET_DEPLOYMENT, scenarios = LIVE_SCENARIOS } = {}) {
+export function p4DuoData({ deployments = recordedRegistryOf('P4'), scenarios = LIVE_SCENARIOS } = {}) {
   const record = p4RecordOf(deployments, scenarios);
   if (!record) return null;
   const end = p4StateAt(record, Infinity);

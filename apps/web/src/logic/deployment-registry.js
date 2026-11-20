@@ -74,3 +74,29 @@ export function playTarget(regs, stack) {
   const registry = deployment === 'v3' ? regs.v3.main : regs.v2.main;
   return Object.freeze({ deployment, registry, stack: null, indexStack: subgraphStack(null, deployment) });
 }
+
+/**
+ * Deployment a recorded run was made on (an entry of liveScenarios, or the proofs block of S1/S2): its own
+ * "deployment" field when it has one; else, once the live registry is v3, 'v2' for a run dated before the day the
+ * v3 stack was deployed (deployedAt) and 'v3' from that day on. Recorded ids are raw contract ids (no offset), so the
+ * date is what tells them apart. Phase 2 (20/11): every v2 run is dated 18/11 or before.
+ */
+export function recordDeployment(live, record) {
+  if (record?.deployment === 'v2' || record?.deployment === 'v3') return record.deployment;
+  if (registryVersion(live) !== 'v3') return 'v2';
+  const day = String(record?.date ?? '').slice(0, 10);
+  const v3Day = String(live?.deployedAt ?? '').slice(0, 10);
+  return day && v3Day && day < v3Day ? 'v2' : 'v3';
+}
+
+/**
+ * Registry a recorded run is read on (its contracts, and the run itself as recorded then): the archived v2 registry
+ * for a v2 run once the live one is v3, the live registry otherwise. Never another deployment's contracts.
+ */
+export function recordRegistry(live, archivedV2, record) {
+  if (recordDeployment(live, record) === 'v2' && registryVersion(live) === 'v3') {
+    if (!archivedV2 || registryVersion(archivedV2) !== 'v2') throw new TypeError('the live registry is v3: deployments/archive/testnet-v2.json is required');
+    return archivedV2;
+  }
+  return live;
+}

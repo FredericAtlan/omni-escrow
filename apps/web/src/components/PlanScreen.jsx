@@ -20,6 +20,7 @@ import { NOT_RUN_ON_TESTNET } from '../logic/live-availability.js';
 import { escrowIdsFor, liveRunStages } from '../logic/live-scenarios.js';
 import { MAIN_PLAN_ID } from '../logic/scenarios.js';
 import DEPLOYMENT from '../../../../deployments/testnet.json';
+import { WALLET_DEPLOYMENTS } from '../hooks/stack-contracts.js';
 import {
   compressedTimeline, createPlanLiveSource, cursorTime, isSettled, narrationAt, planEscrows, planEscrowsFromFixture,
   planRealTimeline, planView, replayTimeLabel,
@@ -129,7 +130,7 @@ function YourPlan({ yours, liveUrl, onBack }) {
   useEffect(() => {
     if ((kept || mine) && runNow) walletHistory.save(runNow);
   }, [kept, mine, runNow]);
-  const audit = useMemo(() => (runNow ? walletRunAudit({ ...runNow, n: kept?.n ?? 1 }, { main: DEPLOYMENT }) : null), [runNow, kept?.n]);
+  const audit = useMemo(() => (runNow ? walletRunAudit({ ...runNow, n: kept?.n ?? 1 }, WALLET_DEPLOYMENTS) : null), [runNow, kept?.n]);
 
   if (relock) {
     return (

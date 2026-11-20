@@ -15,7 +15,10 @@ import { createReplay, replayReducer } from '../logic/replay.js';
 import { formatTokenAmount, readToken, TEST_UNIT } from '../logic/token-amount.js';
 import { t } from '../copy/en.js';
 import { streamPlanDuration, streamPlanShown, streamPlanView } from '../logic/stream-plan.js';
-import TESTNET_DEPLOYMENT from '../../../../deployments/testnet.json';
+import { recordedRegistryOf } from '../data/recorded-registry.js';
+
+// The recorded run P4R and its stream contracts, read on the deployment it was made on (v2 archive once v3 is live).
+const P4_REGISTRY = recordedRegistryOf('P4');
 import LIVE_SCENARIOS from '../../../../config/live-scenarios.json';
 import ProjectTrio from './ProjectTrio.jsx';
 import { p4CursorForStep } from '../logic/step-cursor.js';
@@ -118,7 +121,7 @@ export function StreamPlanRecorded({ record, view, onBack, title, initialStep = 
   // Three columns (audit of 18 Nov, part 7 ter), as for the pool project: the homeowner, the rule, one trade at a
   // time; the trade shown follows the replay until a pill is clicked, Play gives it back to the replay.
   const ledger = useMemo(() => p4TradeLedger(at, record), [at, record]);
-  const wallets = useMemo(() => walletLinks(TESTNET_DEPLOYMENT, 'P4'), []);
+  const wallets = useMemo(() => walletLinks(P4_REGISTRY, 'P4'), []);
   const [pinnedTrade, setPinnedTrade] = useState(null);
   const [pane, setPane] = useState('rule');
   const shownTrade = pinnedTrade ?? p4TradeAtCursor(at) ?? ledger[0]?.trade ?? null;
@@ -274,7 +277,7 @@ export function StreamPlanRecorded({ record, view, onBack, title, initialStep = 
  * Screen of a stream plan (P4 'I buy the kit and hire the trades'): the recorded run (StreamPlanRecorded) as soon as
  * liveScenarios.P4R is recorded and declared, otherwise the simulation below.
  */
-export default function StreamPlanScreen({ plan, onBack, initialStep = null, initialAudit = false, deployment = TESTNET_DEPLOYMENT, config = LIVE_SCENARIOS }) {
+export default function StreamPlanScreen({ plan, onBack, initialStep = null, initialAudit = false, deployment = P4_REGISTRY, config = LIVE_SCENARIOS }) {
   // One decision for the mode, the badge and the simulated flag (logic/stream-plan.js streamPlanShown).
   const shown = useMemo(() => streamPlanShown({ deployment, config }), [deployment, config]);
   if (!shown.simulated) return <StreamPlanRecorded record={shown.record} view={shown.view} onBack={onBack} title={t('plan.P4.name')} initialStep={initialStep} initialAudit={initialAudit} />;

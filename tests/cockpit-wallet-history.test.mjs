@@ -3,17 +3,23 @@
 // downloaded as JSON under a clear name; every new run is added to the list.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './abi-utils.mjs';
 import {
   createWalletHistory, HISTORY_KEY, MAX_RUNS_PER_SCENARIO, parseHistory, runFileName, runLabel, runOutcome, runRecord, runsOf, upsertRun,
 } from '../apps/web/src/logic/wallet-history.js';
 import { walletRunAudit } from '../apps/web/src/logic/wallet-run-audit.js';
+import { deploymentRegistries, walletStacks } from '../apps/web/src/logic/deployment-registry.js';
 
 const read = (...p) => readFileSync(join(ROOT, ...p), 'utf8');
 const json = (...p) => JSON.parse(read(...p));
-const STACKS = { main: json('deployments', 'testnet.json'), e1: json('deployments', 'testnet-outage.json'), e4: json('deployments', 'testnet-dry.json') };
+// The map the app gives the audit (hooks/stack-contracts.js WALLET_DEPLOYMENTS): main = v2 main registry (the archive
+// once testnet.json is v3, phase 2), E1, E4, and v3 when deployed. Each run is audited on its own deployment.
+const ARCHIVED_V2 = existsSync(join(ROOT, 'deployments', 'archive', 'testnet-v2.json')) ? json('deployments', 'archive', 'testnet-v2.json') : null;
+const STACKS = walletStacks(deploymentRegistries({
+  live: json('deployments', 'testnet.json'), archivedV2: ARCHIVED_V2, e1: json('deployments', 'testnet-outage.json'), e4: json('deployments', 'testnet-dry.json'),
+}));
 const h = (n) => `0x${n.toString(16).padStart(64, '0')}`;
 const ME = '0x00000000000000000000000000000000000a11ce';
 const ev = (name, escrowId, n, time, args = {}) => ({ id: `${h(n)}-${name}-${escrowId}`, name, contract: 'DAOEscrow', chain: 'sepolia', escrowId, txHash: h(n), blockTimestamp: time, args });
@@ -332,4 +338,12 @@ test('S4 read again: the check after the old deadline is rebuilt from the chain 
   assert.equal(rec.events[1].args.oldDeadline, '1795039230');
   const screen = read('apps', 'web', 'src', 'components', 'ScenarioScreen.jsx');
   assert.match(screen, /\.\.\.reviewRun\.attempts\.filter\(\(a\) => !a\.checkpoint\), \.\.\.chainCheckpoints\(walletScript,/);
+});
+
+test('the screens audit the runs with WALLET_DEPLOYMENTS (v2 and v3 contracts), never testnet.json alone', () => {
+  for (const f of ['ScenarioScreen.jsx', 'PlanBuilder.jsx', 'PlanScreen.jsx']) {
+    const src = read('apps', 'web', 'src', 'components', f);
+    assert.match(src, /import \{ WALLET_DEPLOYMENTS \} from '\.\.\/hooks\/stack-contracts\.js';/, f);
+    assert.doesNotMatch(src, /walletRunAudit\([^)]*\{ main: /, f);
+  }
 });

@@ -11,6 +11,7 @@
 import { addressUrl, isAddress, isTxHash, txUrl } from './explorers.js';
 import { testAmount } from './token-amount.js';
 import { indexedEscrowId } from './stacks.js';
+import { registryVersion } from '../../../../packages/subgraph/shared/stacks.mjs';
 
 const EXPLORER = Object.freeze({ sepolia: 'Etherscan', lasna: 'Reactscan' });
 const link = (role, actor, chain, hash) => {
@@ -140,7 +141,9 @@ export function scenarioAudit({ deployments, snapshot = null, mapping, scenarioI
     steps = stackSteps(scenarioId, rec, indexed);
   } else {
     const all = snapshot?.responses?.escrows?.escrows ?? [];
-    escrows = map.ids.map((id) => all.find((e) => String(e.escrowId) === String(id))).filter(Boolean);
+    // A run replayed on the v3 main stack is indexed with the v3 offset (3,000,000 + n), as the subgraph stores it.
+    const indexStack = registryVersion(dep) === 'v3' ? 'v3' : null;
+    escrows = map.ids.map((id) => all.find((e) => String(e.escrowId) === indexedEscrowId(id, indexStack))).filter(Boolean);
     if (escrows.length === 0) return null;
     steps = escrows.map((e, i) => snapshotStep(e, i + 1, rec, scenarioId));
     const extra = [rejectedLink(rec?.rejected), rejectedLink(rec?.e2b?.rejected)].filter(Boolean);

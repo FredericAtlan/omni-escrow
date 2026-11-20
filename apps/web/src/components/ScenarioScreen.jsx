@@ -7,6 +7,7 @@ import { RecordedNote } from './LiveUnavailable.jsx';
 import { observationsAtCursor, replayReducer } from '../logic/replay.js';
 import { recordedDate } from '../logic/subgraph-snapshot.js';
 import { indexedPlan, stackOf } from '../logic/stacks.js';
+import { recordedIndexStack } from '../data/recorded-registry.js';
 import RunAudit from './RunAudit.jsx';
 import { RECORDED_SNAPSHOT } from '../data/recorded-snapshot.js';
 import StepsLevel from './StepsLevel.jsx';
@@ -17,9 +18,7 @@ import WalletPanel from './WalletPanel.jsx';
 import WalletHistory, { WalletRunActions } from './WalletHistory.jsx';
 import { runOpen, runRecord, runsOf, walletHistory } from '../logic/wallet-history.js';
 import { walletRunAudit } from '../logic/wallet-run-audit.js';
-import TESTNET_DEPLOYMENT from '../../../../deployments/testnet.json' with { type: 'json' };
-import OUTAGE_DEPLOYMENT from '../../../../deployments/testnet-outage.json' with { type: 'json' };
-import DRY_DEPLOYMENT from '../../../../deployments/testnet-dry.json' with { type: 'json' };
+import { WALLET_DEPLOYMENTS } from '../hooks/stack-contracts.js';
 import { t } from '../copy/en.js';
 import { signatureOf } from '../logic/abi.js';
 import { initialState, reducer } from '../logic/cockpit-reducer.js';
@@ -52,7 +51,8 @@ import { useWalletRun } from '../hooks/useWalletRun.js';
 
 
 // Contract stacks of the 'Your wallet' runs, for their audit (logic/wallet-run-audit.js): public records only.
-const WALLET_STACKS = Object.freeze({ main: TESTNET_DEPLOYMENT, e1: OUTAGE_DEPLOYMENT, e4: DRY_DEPLOYMENT });
+// Each run audited on the contracts of its own deployment: v2 main (archive once v3 is live), E1, E4, and v3 (phase 2).
+const WALLET_STACKS = WALLET_DEPLOYMENTS;
 const clock = () => performance.now();
 const schedule = (fn, ms) => {
   const id = setTimeout(fn, ms);
@@ -135,7 +135,7 @@ export default function ScenarioScreen({
   const prove = useMemo(() => proveLine(scenario.id, scenarioTests), [scenario.id, scenarioTests]);
   // Testnet escrow of this scenario (config/live-scenarios.json): resolved once per scenario, never per frame.
   // Ids as the subgraph indexes them: a dedicated stack's escrows (E1, E4) carry its offset (logic/stacks.js).
-  const plan = useMemo(() => indexedPlan(liveRunPlan(scenario, liveScenarios), stackOf(scenario.id)), [scenario, liveScenarios]);
+  const plan = useMemo(() => indexedPlan(liveRunPlan(scenario, liveScenarios), recordedIndexStack(scenario.id)), [scenario, liveScenarios]);
   const notRunOnTestnet = plan.status === 'not-run';
   // In the tour, the next chapter opens at the reading level left by the previous one (steps shown or not).
   const [view, viewDispatch] = useReducer(viewReducer, undefined, () => {

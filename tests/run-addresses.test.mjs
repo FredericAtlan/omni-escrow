@@ -4,8 +4,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runAddresses, shortAddress } from '../apps/web/src/logic/run-addresses.js';
 import { renderPlanView } from '../apps/web/src/pool3d/plan-view.js';
+import { recordedRegistryOf } from '../apps/web/src/data/recorded-registry.js';
 
-const DEP = JSON.parse(readFileSync(new URL('../deployments/testnet.json', import.meta.url), 'utf8'));
+// Phase 2 (v3 redeploy, 20/11): the recorded runs P1R and P4R were made on v2; once testnet.json is v3 they are read on the
+// archived v2 registry (data/recorded-registry.js), so the expected addresses come from the same registry.
+const DEP = recordedRegistryOf('P1');
+assert.equal(recordedRegistryOf('P4'), DEP, 'P1R and P4R share their deployment (v2)');
 
 test('P1: contracts of the main stack and one wallet per role (lot R, 18/11), each under its own name', () => {
   const a = runAddresses(DEP, 'P1');

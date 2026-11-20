@@ -19,20 +19,17 @@ test('negative proofs: the scenarios that show a refusal or a refund that does n
   assert.equal(isNegativeProof(null), false);
 });
 
-test('path: three clicks, the first one opens a recorded run with its audit window, one link per card of the hero', () => {
+test('path: three clicks, the first one is the "Real run" button of a card above, no link in the path', () => {
   const path = juryPath(LIVE);
   assert.ok(path, 'P1 ran on testnet');
   assert.equal(JURY_CLICKS, 3);
   assert.equal(path.steps.length, JURY_CLICKS);
-  // 20/11: PAY PER TASK (P1) and CONTINUOUS PAYMENT (P4), the words and the 'Real run' links of the two cards.
-  const cards = heroCards(LIVE);
-  const real = (id) => cards.find((c) => c.id === id).links.find((l) => l.key === 'proofs')?.href;
-  assert.deepEqual(path.steps[0].links.map((l) => [l.id, l.kind, l.label, l.href]), [
-    ['P1', 'task', '⏹ PAY PER TASK', `#/scenario/${JURY_PLAN_ID}/real-run?audit=1`],
-    ...(real('P4') ? [['P4', 'stream', '⏱ CONTINUOUS PAYMENT', real('P4')]] : []),
-  ]);
-  assert.equal(path.steps[0].links[0].href, real('P1'));
-  assert.ok(path.steps.slice(1).every((s) => !s.links), 'steps 2 and 3 happen on the run screen');
+  // 20/11: no link of its own (it repeated the cards); step 1 sends to the 'Real run' button of the cards, which exists.
+  assert.ok(path.steps.every((s) => !s.href && !s.links), 'no link in the three steps');
+  assert.match(path.steps[0].body, /“Real run” on either card above/);
+  const real = heroCards(LIVE).find((c) => c.id === JURY_PLAN_ID).links.find((l) => l.key === 'proofs');
+  assert.equal(real?.label, 'Real run');
+  assert.equal(real.href, `#/scenario/${JURY_PLAN_ID}/real-run?audit=1`);
   assert.match(path.lead, /3 clicks/);
   assert.match(path.title, /no wallet/i);
 });

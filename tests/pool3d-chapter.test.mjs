@@ -45,13 +45,20 @@ test('page: the story in a full-width cream footer, the frieze of steps on its t
   const html = web('pool-3d.html');
   assert.match(html, /data-fold="Story">Story ▾<\/button><ol id="chapter" class="chapter" aria-label="Steps of the story" hidden><\/ol><span class="fold-body chapter-step" id="chapter-step" hidden><\/span><span class="fold-body" id="narr"/);
   assert.match(html, /\.chapter \{ position:absolute; top:0; left:50%; transform:translate\(-50%, -50%\);/);
-  assert.match(html, /\.narr\.foldable:not\(\.folded\) \{ position:fixed !important; left:0 !important; right:0; bottom:0 !important;[^}]*background:var\(--story-paper\);[^}]*border-top:3px solid var\(--story-ink\);[^}]*font-size:20px/);
+  assert.match(html, /\.narr\.foldable:not\(\.folded\) \{ position:fixed !important; left:0 !important; right:0; bottom:0 !important;[^}]*background:var\(--story-paper\);[^}]*border-top:3px solid var\(--story-ink\);[^}]*font-size:16px/);
   // The vault, the dock and the Plan panel stand above the footer.
   assert.match(html, /\.vault \{ bottom:calc\(var\(--story-h\) \+ 16px\); \}/);
+  // Folded, the footer stays a thin band and the Story button sits at its right end, never under the dots.
+  assert.match(html, /\.narr\.foldable\.folded \.fold \{ position:absolute; top:50%; right:16px; transform:translateY\(-50%\); \}/);
+  assert.match(html, /\.narr\.foldable\.folded \.chapter \{ top:auto; bottom:100%; transform:translate\(-50%, -8px\); \}/);
   assert.match(html, /#planpanel \{ max-height:calc\(100vh - 76px - var\(--story-h\)\); \}/);
   assert.match(html, /body:not\(\[data-journey="animation"\]\) \.chapter \{ display:none; \}/);
   const replay = web('src', 'pool3d', 'replay.js');
   assert.match(replay, /updateReadable\(camera\);\n\s*updateChapter\(\);/);
+  // The best view and every framing are centred in the space above the story footer, folded or not.
+  assert.match(replay, /camera\.setViewOffset\(innerWidth, innerHeight, 0, h \/ 2, innerWidth, innerHeight\)/);
+  assert.match(replay, /new ResizeObserver\(frameAboveFooter\)\.observe\(narrBox\)/);
+  assert.match(replay, /attributeFilter: \['data-journey'\]/);
 });
 
 test('phones and bubbles: closer camera on a phone moment, the logo in the app header, the trade named in its bubble', () => {

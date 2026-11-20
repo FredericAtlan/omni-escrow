@@ -232,12 +232,19 @@
       /* From 761px the story is a real footer: a full-width band glued to the bottom, which separates the story from the
          3D; the vault, the dock and the Plan panel stand above it (--story-h). */
       @media (min-width:761px) {
-        body[data-screen="scene"][data-journey="animation"] { --story-h:118px; }
-        body[data-screen="scene"][data-journey="animation"] .narr.foldable:not(.folded) { position:fixed !important; left:0 !important; right:0; bottom:0 !important; width:auto !important; transform:none !important; min-height:var(--story-h); box-sizing:border-box; display:flex; flex-direction:column; justify-content:center; background:var(--story-paper); color:var(--story-ink); border:0; border-top:3px solid var(--story-ink); border-radius:0; padding:26px max(24px, calc((100% - 860px) / 2)) 12px; font-size:20px; font-weight:600; line-height:1.35; text-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:0 -6px 18px #0003; }
-        body[data-screen="scene"][data-journey="animation"]:has(.narr.foldable:not(.folded)) .vault { bottom:calc(var(--story-h) + 16px); }
-        body[data-screen="scene"][data-journey="animation"]:has(.narr.foldable:not(.folded)) .dock { bottom:calc(var(--story-h) + 16px); }
-        body[data-screen="scene"][data-journey="animation"]:has(.narr.foldable:not(.folded)) #planpanel { max-height:calc(100vh - 76px - var(--story-h)); }
+        body[data-screen="scene"][data-journey="animation"] { --story-h:96px; }
+        body[data-screen="scene"][data-journey="animation"] .narr.foldable:not(.folded) { position:fixed !important; left:0 !important; right:0; bottom:0 !important; width:auto !important; transform:none !important; min-height:var(--story-h); box-sizing:border-box; display:flex; flex-direction:column; justify-content:center; background:var(--story-paper); color:var(--story-ink); border:0; border-top:3px solid var(--story-ink); border-radius:0; padding:24px max(24px, calc((100% - 860px) / 2)) 10px; font-size:16px; font-weight:600; line-height:1.35; text-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:0 -6px 18px #0003; }
+        /* Folded, the footer stays as a thin band (the dots keep their place on its edge) and Story ▸ moves to its right end,
+           never under the dots (20/11). */
+        body[data-screen="scene"][data-journey="animation"]:has(.narr.foldable.folded) { --story-h:44px; }
+        body[data-screen="scene"][data-journey="animation"] .narr.foldable.folded { position:fixed !important; left:0 !important; right:0; bottom:0 !important; width:auto !important; transform:none !important; min-height:var(--story-h); box-sizing:border-box; background:var(--story-paper) !important; border:0; border-top:3px solid var(--story-ink); border-radius:0; }
+        body[data-screen="scene"][data-journey="animation"] .narr.foldable.folded .fold { position:absolute; top:50%; right:16px; transform:translateY(-50%); }
+        body[data-screen="scene"][data-journey="animation"] .vault { bottom:calc(var(--story-h) + 16px); }
+        body[data-screen="scene"][data-journey="animation"] .dock { bottom:calc(var(--story-h) + 16px); }
+        body[data-screen="scene"][data-journey="animation"] #planpanel { max-height:calc(100vh - 76px - var(--story-h)); }
       }
+      /* On a phone the folded story is a small button: the dots go above it instead of on it. */
+      @media (max-width:760px) { .narr.foldable.folded .chapter { top:auto; bottom:100%; transform:translate(-50%, -8px); } }
       @media (max-width:760px) { .chapter { gap:8px; padding:3px 8px; } .ch-dot { width:22px; height:22px; font-size:11px; } .ch-dot + .ch-dot::before { width:8px; } }
     </style>
   </head>

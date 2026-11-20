@@ -752,8 +752,22 @@ export async function startReplay(ui) {
   });
 
   // ---------- loop ----------
-  const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.fov = innerWidth < innerHeight ? 62 : 45; camera.updateProjectionMatrix(); };
+  // The story footer covers the bottom of the screen while the 3D plays: the centre of the projection moves to the middle
+  // of the space above it, so the best view and every framing stay clear of the footer, folded or not (20/11).
+  const narrBox = document.getElementById('narr-box');
+  let footerShift = -1;
+  const frameAboveFooter = () => {
+    const top = narrBox && innerWidth >= 761 && document.body.dataset.journey === 'animation' ? narrBox.getBoundingClientRect().top : innerHeight;
+    const h = Math.max(0, Math.min(innerHeight / 2, Math.round(innerHeight - top)));
+    if (h === footerShift) return;
+    footerShift = h;
+    if (h) camera.setViewOffset(innerWidth, innerHeight, 0, h / 2, innerWidth, innerHeight); else camera.clearViewOffset();
+  };
+  const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.fov = innerWidth < innerHeight ? 62 : 45; footerShift = -1; frameAboveFooter(); camera.updateProjectionMatrix(); };
   addEventListener('resize', resize); resize();
+  if (narrBox && globalThis.ResizeObserver) new ResizeObserver(frameAboveFooter).observe(narrBox);
+  new MutationObserver(frameAboveFooter).observe(document.body, { attributes: true, attributeFilter: ['data-journey'] });
+  narrBox?.addEventListener('transitionend', frameAboveFooter);
   buildSite();
   const clock = new THREE.Clock(); let t = 0, puffClock = 0, realT = 0;
   let firstFrame = true;

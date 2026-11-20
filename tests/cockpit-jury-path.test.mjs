@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { ROOT } from './abi-utils.mjs';
 import { isNegativeProof, JURY_CLICKS, JURY_PLAN_ID, juryPath } from '../apps/web/src/logic/jury-path.js';
 import { whatIfModel } from '../apps/web/src/logic/what-if.js';
+import { heroCards } from '../apps/web/src/logic/hero-routes.js';
 import { SCENARIOS, scenarioById } from '../apps/web/src/logic/scenarios.js';
 
 const LIVE = JSON.parse(readFileSync(new URL('../config/live-scenarios.json', import.meta.url), 'utf8'));
@@ -18,13 +19,20 @@ test('negative proofs: the scenarios that show a refusal or a refund that does n
   assert.equal(isNegativeProof(null), false);
 });
 
-test('path: three clicks, the first one opens our recorded run with its audit window', () => {
+test('path: three clicks, the first one opens a recorded run with its audit window, one link per card of the hero', () => {
   const path = juryPath(LIVE);
   assert.ok(path, 'P1 ran on testnet');
   assert.equal(JURY_CLICKS, 3);
   assert.equal(path.steps.length, JURY_CLICKS);
-  assert.equal(path.steps[0].href, `#/scenario/${JURY_PLAN_ID}/real-run?audit=1`);
-  assert.ok(path.steps.slice(1).every((s) => !s.href), 'steps 2 and 3 happen on the run screen');
+  // 20/11: PAY PER TASK (P1) and CONTINUOUS PAYMENT (P4), the words and the 'Real run' links of the two cards.
+  const cards = heroCards(LIVE);
+  const real = (id) => cards.find((c) => c.id === id).links.find((l) => l.key === 'proofs')?.href;
+  assert.deepEqual(path.steps[0].links.map((l) => [l.id, l.kind, l.label, l.href]), [
+    ['P1', 'task', '⏹ PAY PER TASK', `#/scenario/${JURY_PLAN_ID}/real-run?audit=1`],
+    ...(real('P4') ? [['P4', 'stream', '⏱ CONTINUOUS PAYMENT', real('P4')]] : []),
+  ]);
+  assert.equal(path.steps[0].links[0].href, real('P1'));
+  assert.ok(path.steps.slice(1).every((s) => !s.links), 'steps 2 and 3 happen on the run screen');
   assert.match(path.lead, /3 clicks/);
   assert.match(path.title, /no wallet/i);
 });

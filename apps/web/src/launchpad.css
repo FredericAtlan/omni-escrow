@@ -550,7 +550,9 @@
 .jury-path-n { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--oe-radius-pill); background: var(--oe-accent); color: var(--oe-accent-contrast); font-weight: 700; font-size: 13px; }
 .jury-path-text { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--oe-text-muted); }
 .jury-path-text strong { color: var(--oe-text); font-size: 14px; }
-.jury-path-cta { margin-top: var(--oe-space-1); color: var(--oe-accent); font-weight: 600; font-size: 14px; }
+.jury-path-runs { display: flex; flex-wrap: wrap; gap: var(--oe-space-1) var(--oe-space-3); margin-top: var(--oe-space-1); }
+.jury-path-cta { color: var(--oe-accent); font-family: var(--oe-font-mono); font-weight: 700; font-size: 13px; letter-spacing: 0.06em; }
+.jury-path-cta.is-stream { color: var(--oe-state-released); }
 .jury-path-proofs { margin: 0 0 var(--oe-space-2); padding: 0; list-style: none; display: grid; gap: var(--oe-space-1); font-size: 13px; }
 .jury-path-proofs a, .jury-path-more { color: var(--oe-accent); }
 .jury-path-more { font: inherit; font-size: 13px; font-weight: 600; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }

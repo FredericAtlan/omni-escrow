@@ -3,8 +3,8 @@ import { t } from '../copy/en.js';
 import { juryPath } from '../logic/jury-path.js';
 
 /**
- * Home: the path without a wallet (logic/jury-path.js). Three numbered steps, the first one a link to our recorded run
- * with its audit window open; then, set apart as a bonus, 'Try to break it': the negative proofs, each named as such,
+ * Home: the path without a wallet (logic/jury-path.js). Three numbered steps, the first one with a link per card of the
+ * hero (PAY PER TASK, CONTINUOUS PAYMENT) to its recorded run, audit window open; then, set apart as a bonus, 'Try to break it': the negative proofs, each named as such,
  * and 'More scenarios', which scrolls down to the 'What if…?' list (a button: the address bar keeps the app's route). Nothing when the pool project has no recorded run.
  */
 function scrollToList(id) {
@@ -29,7 +29,11 @@ function JuryPath({ liveScenarios }) {
               <span className="jury-path-text">
                 <strong>{s.title}</strong>
                 <span>{s.body}</span>
-                {s.href && <a className="jury-path-cta" href={s.href}>{t('jury.step1.cta')} →</a>}
+                {s.links?.length > 0 && (
+                  <span className="jury-path-runs">
+                    {s.links.map((l) => <a key={l.id} className={`jury-path-cta is-${l.kind}`} href={l.href}>{l.label} →</a>)}
+                  </span>
+                )}
               </span>
             </li>
           ))}

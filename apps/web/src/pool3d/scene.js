@@ -101,12 +101,26 @@ export function createScene({ container, mobile, speed, steps, titleOf, signRang
   const cyl = (rt, rb, h, m, parent, x, y, z, seg = 16) => mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m, parent, x, y, z);
   const taper = (geo, k, axis = 'x') => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) if ((axis === 'x' ? p.getX(i) : p.getY(i)) > 0) { if (axis === 'x') p.setY(i, p.getY(i) * k); else { p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } } geo.computeVertexNormals(); return geo; };
   const label = (text, bg = '#0b7a5a') => {
-    const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d');
+    // Drawn at twice its layout size (512 × 128) so the text stays sharp up close.
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d'); g.scale(2, 2);
     g.fillStyle = bg; g.beginPath(); g.roundRect(4, 4, 504, 120, 60); g.fill();
     g.fillStyle = '#fff'; let fs = 50; do { g.font = `bold ${fs}px system-ui, sans-serif`; fs -= 2; } while (g.measureText(text).width > 450 && fs > 20);
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 66);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false })); s.scale.set(2.6, 0.65, 1); s.renderOrder = 10; return s;
+  };
+  // Bubbles above people: when the camera is far, they grow (up to 2.4 times) so their text stays readable on screen.
+  const readable = new Set();
+  const keepReadable = (s) => { s.userData.baseScale = s.scale.clone(); readable.add(s); return s; };
+  const readableAt = new Vector3();
+  const updateReadable = (cam) => {
+    for (const s of readable) {
+      if (!s.visible) continue;
+      s.getWorldPosition(readableAt);
+      const f = Math.min(2.4, Math.max(1, readableAt.distanceTo(cam.position) / 13));
+      // It grows upwards: its bottom edge stays where it was, above the head.
+      s.scale.copy(s.userData.baseScale).multiplyScalar(f); s.center.y = 0.5 / f;
+    }
   };
   const ease = k => k < .5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
   const back = k => { const c = 1.7; return 1 + (c + 1) * (k - 1) ** 3 + c * (k - 1) ** 2; };
@@ -631,7 +645,7 @@ export function createScene({ container, mobile, speed, steps, titleOf, signRang
 
   setDusk(0);
   return {
-    THREE, V, renderer, scene, camera, controls, HOME, tex, rnd, M, mat, mesh, box, rbox, cyl, label,
+    THREE, V, renderer, scene, camera, controls, HOME, tex, rnd, M, mat, mesh, box, rbox, cyl, label, keepReadable, updateReadable,
     ease, back, lerp, tweens, tween, wait, particles, spawn, stepParticles, windU, trees, clouds, birds, falling,
     dropLeaf, streaks, puffs, puff, vaultPos, ingotGeo, posts, setLamp, person, peopleReady, partyReady, syncPeople, walk, face, dance, stopDance, setBeat, buildSite, setPose, pose,
     pop, dust, drive, rippleTex, PW, PD, DEPTH, buildTruck, materials, sun, sign, wheel, setDusk,

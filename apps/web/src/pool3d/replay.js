@@ -58,7 +58,7 @@ export async function startReplay(ui) {
   const p4Duo = duos.p4DuoData();
   // P1: a small bubble above the trade while the work waits for its approval (lot 4b).
   const waitBubble = world.label('⏳ Waiting for approval · money locked', '#1e3a5f');
-  waitBubble.scale.set(3.2, .8, 1); waitBubble.visible = false; scene.add(waitBubble);
+  waitBubble.scale.set(3.2, .8, 1); waitBubble.visible = false; scene.add(waitBubble); world.keepReadable(waitBubble);
   let bubbleOn = null;
   const bubble = (p) => { bubbleOn = p; waitBubble.visible = Boolean(p); };
   // End of the animation (part 6 bis): what happened, the homeowner's summary, then the cockpit to check it.
@@ -213,7 +213,15 @@ export async function startReplay(ui) {
   }
   // d.pair (a duo, duos.js): the other side of the moment, { kind, d } or a 'card' screen, drawn on the second phone
   // at the right of the first one; the camera steps back to frame both.
+  // d.pairAt (a person on the site): the other side is shown next to that person instead, right after the first phone,
+  // so each phone opens beside whoever holds it. Without it (or if that person is not on the site), the duo as above.
   async function phoneMoment(p, kind, d, hold = 1100, after = null) {
+    if (d.pair && d.pairAt && d.pairAt !== p && d.pairAt.g.visible) {
+      const { pair: other, pairAt, ...first } = d;
+      await phoneMoment(p, kind, first, hold, after);
+      const o = other.kind ? other : { kind: 'card', d: other };
+      return phoneMoment(pairAt, o.kind, o.d, hold);
+    }
     drawPhone(kind, d);
     const pair = d.pair ? (d.pair.kind ? d.pair : { kind: 'card', d: d.pair }) : null;
     if (pair) drawPhone2(pair.kind, pair.d);
@@ -240,6 +248,8 @@ export async function startReplay(ui) {
     hidden.forEach((o) => { o.visible = true; });
     await shot(bestView.pos, bestView.target, 700, false);
   }
+  // The person of a P1 trade on the site.
+  const tradePerson = (trade) => ({ 'Pool builder': site.builder, 'Excavation crew': site.crew, 'New heating installer': site.installer2, 'Heating installer': site.installer }[trade] ?? site.builder);
   async function approveAndPay(s, who) {
     bubble(null);
     // Who signs: read from the recorded run (Who approves, a wallet apart from the homeowner, or the homeowner).
@@ -250,14 +260,14 @@ export async function startReplay(ui) {
     wallets[s.trade] = (wallets[s.trade] || 0) + s.amount;
     narr.textContent = `The ${s.trade.toLowerCase()}'s wallet is credited: +${usdc(s.amount)} test USDC. The homeowner did nothing else.`;
     const duo = duos.p1PaidDuo(s, wallets[s.trade]);
-    await phoneMoment(site.owner, 'card', { ...duo.home, id: s.id, pair: duo.trade }, 1500);
+    await phoneMoment(site.owner, 'card', { ...duo.home, id: s.id, pair: duo.trade, pairAt: who }, 1500);
   }
   // The refunded stage is locked again for a new heating installer, who installs the equipment.
   async function relock(S, s) {
     S.owner.mode = S.builder.mode = 'idle';
     narr.textContent = `The homeowner hires a new heating installer and locks the ${usdc(s.amount)} again from their phone: escrow #${s.id}.`;
     await shot(V(-4, 6, 4), V(-9.5, 1, -4.6));
-    await phoneMoment(S.owner, 'lock', { ...s, pair: duos.p1RelockDuo(s).trade }, 1000, 'locked');
+    await phoneMoment(S.owner, 'lock', s, 1000, 'locked');
     const from = S.owner.g.position.clone().setY(1.3);
     const n = Math.max(1, Math.round(s.amount / ingotUnit));
     await Promise.all(Array.from({ length: n }, (_, i) => i).map(i => { const o = mesh(ingotGeo, mat.gold, S.root, from.x, from.y, from.z); o.rotation.y = Math.PI / 2; S.ingots.push(o);
@@ -267,7 +277,10 @@ export async function startReplay(ui) {
     narr.textContent = 'The new heating installer comes and fits the filtration, the pump and the heat pump.';
     await shot(V(13, 6, 4.5), V(6.4, .8, -3.4));
     S.installer2.g.visible = true;
-    await walk(S.installer2, V(8.7, 0, -2.4), 2600); face(S.installer2, 6.8, -4); S.installer2.mode = 'work';
+    await walk(S.installer2, V(8.7, 0, -2.4), 2600);
+    // On arrival, the new installer's phone: the amount locked again is reserved for them.
+    await phoneMoment(S.installer2, 'card', { ...duos.p1RelockDuo(s).trade, id: s.id }, 1300);
+    face(S.installer2, 6.8, -4); S.installer2.mode = 'work';
     for (const e of S.equip) { e.visible = true; spawn(e, V(0, 0, 0), { floor: .1, bounce: .3 }); await wait(380); }
     for (const pp of S.pipes) { pp.visible = true; await tween(650, k => { pp.scale.z = Math.max(.001, ease(k)); }); }
     await wait(700); S.installer2.mode = 'idle'; S.fanOn = true;
@@ -455,7 +468,7 @@ export async function startReplay(ui) {
       narr.textContent = open
         ? `A continuous payment opens for the ${rs.label.toLowerCase()}: ${duo.trade.big} test USDC reserved for them at most, paid by the day while they check in.`
         : `Warranty over: Reactive releases the ${rs.retentionBps / 100} % held back to the ${rs.label.toLowerCase()} (+${duos.duoAmount(rs.retentionReleased)} test USDC).`;
-      await phoneMoment(site.owner, 'card', { ...duo.home, ref: `${open ? 'stream' : 'warranty'} ${rs.id}`, pair: duo.trade }, 1500);
+      await phoneMoment(site.owner, 'card', { ...duo.home, ref: `${open ? 'stream' : 'warranty'} ${rs.id}`, pair: duo.trade, pairAt: streams.person(rs.label) }, 1500);
       return;
     }
     if (ev.kind === 'pause') {
@@ -465,7 +478,7 @@ export async function startReplay(ui) {
       const rs = recordStream(step);
       const kept = Number(rs?.paid ?? step.paid ?? c.paid);
       const pair = rs ? duos.p4PausedTrade(rs, step.title) : null;
-      await phoneMoment(site.owner, 'paused', { ref: c.ref, stage: step.title, trade: step.artisan, amount: kept, back: Number(c.amount) - kept, amountText: duos.duoAmount(kept), backText: duos.duoAmount(Number(c.amount) - kept), pair }, 1300, 'stopped');
+      await phoneMoment(site.owner, 'paused', { ref: c.ref, stage: step.title, trade: step.artisan, amount: kept, back: Number(c.amount) - kept, amountText: duos.duoAmount(kept), backText: duos.duoAmount(Number(c.amount) - kept), pair, pairAt: streams.person(step.artisan) }, 1300, 'stopped');
       return;
     }
     const replaced = Boolean(step.replacedBy);
@@ -588,10 +601,10 @@ export async function startReplay(ui) {
     // 1 · Lock, seen from both sides: the homeowner's budget locked, the first trade's money reserved before the work.
     const lockDuo = duos.p1LockDuo(RUN, budget);
     narr.textContent = `Locked before any work: the ${lockDuo.trade.who.toLowerCase()} sees ${lockDuo.trade.big} test USDC reserved for them. Nobody can take it back.`;
-    await phoneMoment(site.owner, 'card', { ...lockDuo.home, id: 'lock', pair: lockDuo.trade }, 1800);
+    await phoneMoment(site.owner, 'card', { ...lockDuo.home, id: 'lock', pair: lockDuo.trade, pairAt: tradePerson(lockDuo.trade.who) }, 1800);
     for (const [i, s] of RUN.entries()) {
       window.__progress = s.stage; p1Index = i; chips.forEach((c, j) => c.classList.toggle('active', i === j)); lightP1(i);
-      const who = { 'Pool builder': site.builder, 'Excavation crew': site.crew, 'New heating installer': site.installer2, 'Heating installer': site.installer }[s.trade] ?? site.builder;
+      const who = tradePerson(s.trade);
       if (s.outcome === 'RELEASED') bubble(who);
       if (s.replaces) await relock(site, s); else if (STAGES[s.stage]) await STAGES[s.stage](site, s);
       if (s.outcome === 'RELEASED') {
@@ -600,10 +613,12 @@ export async function startReplay(ui) {
       } else if (s.outcome === 'REFUNDED') {
         await pay(site, s.amount, V(-10, 1.2, -4.6), 4);
         setLamp(posts[i], 0xe08a3c); chips[i].classList.add('refunded');
-        await tween(500, k => site.clock.scale.setScalar(Math.max(.001, 1 - k))); site.ghost.visible = false; site.installer.g.visible = false;
+        await tween(500, k => site.clock.scale.setScalar(Math.max(.001, 1 - k))); site.ghost.visible = false;
         wallets.Homeowner = (wallets.Homeowner || 0) + s.amount;
         narr.textContent = `The homeowner's wallet gets ${usdc(s.amount)} back. No reminder, no action.`;
-        await phoneMoment(site.owner, 'refund', { ...s, who: 'Homeowner', balance: wallets.Homeowner, pair: duos.p1RefundDuo(s, wallets.Homeowner).trade }, 1500);
+        // The late installer sees why on their own phone, then leaves the site.
+        await phoneMoment(site.owner, 'refund', { ...s, who: 'Homeowner', balance: wallets.Homeowner, pair: duos.p1RefundDuo(s, wallets.Homeowner).trade, pairAt: site.installer }, 1500);
+        site.installer.g.visible = false;
       }
       await wait(700);
     }
@@ -789,6 +804,7 @@ export async function startReplay(ui) {
     site.truck.beacon.material.emissiveIntensity = blink; site.ex.beacon.material.emissiveIntensity = blink;
     if (site.mixerOn) site.drum.rotation.y += dt * 4;
     if (site.fanOn) site.fan.rotation.z += dt * 14;
+    world.updateReadable(camera);
     if (phone.visible) phone.lookAt(camera.position);
     if (phone2.visible) phone2.lookAt(camera.position);
     if (bubbleOn) { if (bubbleOn.g.visible) waitBubble.position.set(bubbleOn.g.position.x, 2.7, bubbleOn.g.position.z); waitBubble.visible = bubbleOn.g.visible && !phone.visible; }

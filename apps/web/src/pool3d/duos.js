@@ -16,6 +16,9 @@ export function duoAmount(raw) {
   return s.endsWith('0') ? s.slice(0, -1) : s;
 }
 
+/** Money leaving the homeowner (a lock, a payment): '−0.30', as '+0.30' marks money received. */
+export const spent = (amount) => `\u2212${amount}`;
+
 // Who signs the approvals: read from the recorded run's wallets (run-data.js approverOfRun), never assumed.
 const P1_APPROVER = approverOfRun('P1');
 const escrowOf = (s) => `Escrow #${s.id} · ${s.stage}`;
@@ -27,7 +30,7 @@ export function p1LockDuo(run, budget, approver = P1_APPROVER) {
   const first = run.find((s) => !s.replaces) ?? run[0];
   const escrows = run.filter((s) => !s.replaces).length;
   return Object.freeze({
-    home: { side: 'home', big: duoAmount(budget), tone: 'ok', sub: 'test USDC locked', from: `${escrows} escrows, one per stage`,
+    home: { side: 'home', big: spent(duoAmount(budget)), tone: 'ok', sub: 'test USDC locked', from: `${escrows} escrows, one per stage`,
       note: 'Released when the step is approved. Refunded by the Reactive cron if its deadline passes.', foot: 'No invoice to pay later.' },
     trade: { side: 'trade', who: first.trade, big: duoAmount(first.amount), tone: 'info', sub: 'test USDC reserved for you', from: escrowOf(first),
       note: `Nobody can take it back before the deadline. ${approver.note}`, foot: 'Paid by Reactive on approval.' },
@@ -37,7 +40,7 @@ export function p1LockDuo(run, budget, approver = P1_APPROVER) {
 /** 4 · Payment: the homeowner did nothing more; the trade's wallet is credited (phone.js kind 'received'). */
 export function p1PaidDuo(s, balance) {
   return Object.freeze({
-    home: { side: 'home', big: duoAmount(s.amount), tone: 'ok', sub: `paid to the ${s.trade.toLowerCase()}`, from: escrowOf(s),
+    home: { side: 'home', big: spent(duoAmount(s.amount)), tone: 'ok', sub: `paid to the ${s.trade.toLowerCase()}`, from: escrowOf(s),
       note: 'Paid by Reactive. You did nothing else: Reactive saw the approval on Lasna and paid on Sepolia.' },
     trade: { kind: 'received', d: { ...s, who: s.trade, balance } },
   });
@@ -91,7 +94,7 @@ export function p4DuoData({ deployments = TESTNET_DEPLOYMENT, scenarios = LIVE_S
 /** 1 · First direct purchase: the homeowner pays the supplier from the vault; the supplier is credited. */
 export function p4PurchaseDuo(p) {
   return Object.freeze({
-    home: { side: 'home', big: duoAmount(p.paid ?? p.amount), tone: 'ok', sub: 'paid to the supplier', from: p.label,
+    home: { side: 'home', big: spent(duoAmount(p.paid ?? p.amount)), tone: 'ok', sub: 'paid to the supplier', from: p.label,
       note: 'Bought directly from the vault, on delivery. No trade in between.' },
     trade: { side: 'trade', who: 'Supplier', big: `+${duoAmount(p.paid ?? p.amount)}`, tone: 'ok', sub: 'test USDC received', from: p.label,
       note: 'Paid on delivery, from the homeowner’s vault.' },
@@ -102,7 +105,7 @@ export function p4PurchaseDuo(p) {
 export function p4StreamDuo(s, stage) {
   const rate = duoAmount(s.rate), cap = duoAmount(s.cap);
   return Object.freeze({
-    home: { side: 'home', big: `${rate}/day`, tone: 'info', sub: `up to ${cap} test USDC`, from: `Stream ${s.id} · ${stage}`,
+    home: { side: 'home', big: spent(`${rate}/day`), tone: 'info', sub: `up to ${cap} test USDC`, from: `Stream ${s.id} · ${stage}`,
       note: `Paying ${rate} per day, up to ${cap}, only while the ${s.label.toLowerCase()} checks in.`, foot: 'Reactive pauses it without a check-in.' },
     trade: { side: 'trade', who: s.label, big: cap, tone: 'info', sub: 'test USDC reserved for you, at most', from: `Stream ${s.id} · ${stage}`,
       note: `Up to ${cap} reserved for you · ${rate} per day, while you check in.`, foot: 'You earn by the second.' },
@@ -121,7 +124,7 @@ export function p4PausedTrade(s, stage) {
 export function p4RetentionDuo(s, stage) {
   const amount = duoAmount(s.retentionReleased);
   return Object.freeze({
-    home: { side: 'home', big: amount, tone: 'ok', sub: `warranty released to the ${s.label.toLowerCase()}`, from: `Stream ${s.id} · ${stage}`,
+    home: { side: 'home', big: spent(amount), tone: 'ok', sub: `warranty released to the ${s.label.toLowerCase()}`, from: `Stream ${s.id} · ${stage}`,
       note: `Warranty over: Reactive released the ${s.retentionBps / 100} % held back. You did nothing.` },
     trade: { side: 'trade', who: s.label, big: `+${amount}`, tone: 'ok', sub: 'warranty released by Reactive', from: `Stream ${s.id} · ${stage}`,
       note: `The ${s.retentionBps / 100} % held back during the warranty is yours now.` },

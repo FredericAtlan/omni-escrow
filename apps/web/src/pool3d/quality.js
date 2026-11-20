@@ -9,8 +9,9 @@ export const LEVELS = Object.freeze(['high', 'medium', 'low']);
 /** Settings of each level, read by the scene (pixel ratio cap, shadow map size, particle share, shadows on). */
 export const LEVEL_SETTINGS = Object.freeze({
   high: Object.freeze({ pixelRatio: 2, shadowMap: 2048, particles: 1, shadows: true }),
-  medium: Object.freeze({ pixelRatio: 1.5, shadowMap: 1024, particles: 0.6, shadows: true }),
-  low: Object.freeze({ pixelRatio: 1, shadowMap: 512, particles: 0.3, shadows: false }),
+  // A slow machine loses shadows and particles first; the picture itself stays sharp (texts on phones and bubbles).
+  medium: Object.freeze({ pixelRatio: 2, shadowMap: 1024, particles: 0.6, shadows: true }),
+  low: Object.freeze({ pixelRatio: 1.5, shadowMap: 512, particles: 0.3, shadows: false }),
 });
 
 /**

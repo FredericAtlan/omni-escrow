@@ -174,7 +174,7 @@ const dropSpot = (i) => [-11.5 + i * 2.6, 7.2];
  * @param {{ sound: { coin(): void }, narr: HTMLElement, onStep: (groups: string[], done: string[], title: string) => void, getSite: () => object }} o
  */
 export function createStreams3D(world, { sound, narr, onStep, getSite }) {
-  const { THREE, scene, mesh, box, cyl, M, mat, label, person, dance, stopDance, buildTruck, vaultPos, V, rnd } = world;
+  const { THREE, scene, mesh, box, cyl, M, mat, label, keepReadable, person, dance, stopDance, buildTruck, vaultPos, V, rnd } = world;
   const root = new THREE.Group();
   root.userData.container = true; // replay.js hides what is inside, never the whole scenario
   root.visible = false;
@@ -321,8 +321,9 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
   const counters = {};
   // The bubble above a trade paid continuously (lot 4b): what it earned so far, and under it whether it checked in today.
   const counterCanvas = (text, paused, line2 = '') => {
-    const c = document.createElement('canvas'); c.width = 640; c.height = 192;
-    const g = c.getContext('2d');
+    // Twice its layout size (640 × 192): sharp up close.
+    const c = document.createElement('canvas'); c.width = 1280; c.height = 384;
+    const g = c.getContext('2d'); g.scale(2, 2);
     g.fillStyle = paused ? '#b5541b' : '#14231b'; g.beginPath(); g.roundRect(4, 4, 632, line2 ? 184 : 120, 40); g.fill();
     g.fillStyle = '#ffd24a'; g.textAlign = 'center'; g.textBaseline = 'middle';
     let fs = 46; do { g.font = `bold ${fs}px system-ui, sans-serif`; fs -= 2; } while (g.measureText(text).width > 590 && fs > 24);
@@ -332,11 +333,11 @@ export function createStreams3D(world, { sound, narr, onStep, getSite }) {
   };
   for (const s of P4.steps.filter((x) => x.mode === 'by-the-day')) {
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: counterCanvas(counterText(0, 1), false), depthTest: false }));
-    sprite.scale.set(3, 0.9, 1); sprite.renderOrder = 11; sprite.visible = false; root.add(sprite);
+    sprite.scale.set(3, 0.9, 1); sprite.renderOrder = 11; sprite.visible = false; root.add(sprite); keepReadable(sprite);
     counters[s.id] = { sprite, text: '' };
   }
   const pauseSign = label(pauseLabel(), '#b5541b');
-  pauseSign.scale.set(4.2, 1.05, 1); pauseSign.visible = false; root.add(pauseSign);
+  pauseSign.scale.set(4.2, 1.05, 1); pauseSign.visible = false; root.add(pauseSign); keepReadable(pauseSign);
 
   let t = 0;
   let dep = DEPOSIT_SECONDS; // step 0 'Deposit' clock: replayed from 0 by restart()

@@ -30,7 +30,8 @@ test('amounts: two decimals, three when the third one counts', () => {
 test('P1 duos: lock, payment, deadline refund and reassignment, each seen by the homeowner and by the trade', () => {
   const lock = p1LockDuo(RUN, BUDGET);
   assert.equal(lock.home.side, 'home');
-  assert.equal(lock.home.big, '1.00');
+  // 20/11: money leaving the homeowner carries a minus sign, as money received carries a plus.
+  assert.equal(lock.home.big, '\u22121.00');
   assert.equal(lock.trade.side, 'trade');
   assert.equal(lock.trade.who, RUN[0].trade);
   assert.equal(lock.trade.big, duoAmount(RUN[0].amount));

@@ -10,8 +10,10 @@ import * as THREE from 'three';
 export function createPhone(world, usdc) {
   const { scene, M, rbox, mesh, box } = world;
   const { Group } = THREE;
-  const phoneCanvas = document.createElement('canvas'); phoneCanvas.width = 400; phoneCanvas.height = 800;
-  const phoneTex = new THREE.CanvasTexture(phoneCanvas); phoneTex.colorSpace = THREE.SRGBColorSpace; phoneTex.anisotropy = 4;
+  // Drawn at twice its layout size (400 × 800): the screen stays sharp when the camera zooms on the phone.
+  const SHARP = 2;
+  const phoneCanvas = document.createElement('canvas'); phoneCanvas.width = 400 * SHARP; phoneCanvas.height = 800 * SHARP;
+  const phoneTex = new THREE.CanvasTexture(phoneCanvas); phoneTex.colorSpace = THREE.SRGBColorSpace; phoneTex.anisotropy = 8;
   const phone = new Group(); phone.visible = false; scene.add(phone);
   rbox(1.0, 1.98, .09, .1, M(0x1c1f24, { roughness: .35, metalness: .4 }), phone, 0, 0, 0);
   mesh(new THREE.PlaneGeometry(.9, 1.8), new THREE.MeshBasicMaterial({ map: phoneTex, toneMapped: false }), phone, 0, 0, .047).castShadow = false;
@@ -24,6 +26,7 @@ export function createPhone(world, usdc) {
    */
   function drawPhone(kind, d, tap = false) {
     const g = phoneCanvas.getContext('2d'), W = 400, H = 800;
+    g.setTransform(SHARP, 0, 0, SHARP, 0, 0);
     const wrap = (text, x, y, maxW, lh) => { let line = ''; for (const w of text.split(' ')) { const tst = line ? line + ' ' + w : w; if (g.measureText(tst).width > maxW && line) { g.fillText(line, x, y); line = w; y += lh; } else line = tst; } g.fillText(line, x, y); return y + lh; };
     const card = (y, h, fill = '#ffffff') => { g.fillStyle = fill; g.beginPath(); g.roundRect(20, y, W - 40, h, 20); g.fill(); g.strokeStyle = '#d5ded8'; g.lineWidth = 2; g.stroke(); };
     // P4 (recorded run): an escrow '#202' or a stream 'stream 9'; P1: the escrow id.

@@ -552,8 +552,8 @@
 .jury-path-text strong { color: var(--oe-text); font-size: 14px; }
 .jury-path-cta { margin-top: var(--oe-space-1); color: var(--oe-accent); font-weight: 600; font-size: 14px; }
 .jury-path-proofs { margin: 0 0 var(--oe-space-2); padding: 0; list-style: none; display: grid; gap: var(--oe-space-1); font-size: 13px; }
-.jury-path-proofs a, .jury-path-wallet { color: var(--oe-accent); }
-.jury-path-wallet { font-size: 13px; font-weight: 600; }
+.jury-path-proofs a, .jury-path-more { color: var(--oe-accent); }
+.jury-path-more { font: inherit; font-size: 13px; font-weight: 600; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .what-if-negative { margin-left: var(--oe-space-1); padding: 0 var(--oe-space-1); border: 1px solid var(--oe-danger); border-radius: var(--oe-radius-pill); color: var(--oe-danger); font-size: 11px; white-space: nowrap; }
 @media (max-width: 760px) {
   .jury-path { grid-template-columns: minmax(0, 1fr); }

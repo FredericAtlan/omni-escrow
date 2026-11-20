@@ -1,14 +1,17 @@
 // Jury path, no wallet: three clicks from the home page to a transaction of our recorded run on its explorer.
 // 1) open the recorded run of the pool project (Real run, audit window open), 2) play it step by step, 3) open any
 // transaction on its explorer. Then, as a bonus, 'Try to break it': the negative proofs (what the escrow refuses,
-// each named as such) and the visitor's own wallet. Pure module (node --test): no JSX, no DOM.
+// each named as such) and 'More scenarios', down to the 'What if…?' list (20/11: the wallet link, a repeat of the
+// P1 card, is gone). Pure module (node --test): no JSX, no DOM.
 import { t } from '../copy/en.js';
 import { hasLiveRun } from './live-scenarios.js';
-import { planNewRoute, planRoute, routeHash, scenarioRoute } from './routes.js';
+import { planRoute, routeHash, scenarioRoute } from './routes.js';
 import { SCENARIOS, STEP_TYPES } from './scenarios.js';
 
 /** Plan of the recorded run the path opens: the pool project. */
 export const JURY_PLAN_ID = 'P1';
+/** Where 'More scenarios' leads: the 'What if…?' list further down the home page (its heading's id). */
+export const MORE_TARGET = 'what-if-title';
 /** Clicks from the home page to an explorer page: open the run, play it, open a transaction. */
 export const JURY_CLICKS = 3;
 
@@ -27,7 +30,7 @@ export function isNegativeProof(scenario) {
 
 /**
  * Model of the jury path: null when the pool project has no recorded run (nothing to replay without a wallet).
- * { steps: [{ n, title, body, href? }], bonus: { title, lead, proofs: [{ id, label, href }], wallet: { label, href } } }
+ * { steps: [{ n, title, body, href? }], bonus: { title, lead, proofs: [{ id, label, href }], more: { label, target } } }
  * The negative proofs open their Real run when it ran on testnet, else their simulation (said by the label).
  */
 export function juryPath(liveScenarios = null, scenarios = SCENARIOS) {
@@ -53,7 +56,7 @@ export function juryPath(liveScenarios = null, scenarios = SCENARIOS) {
       title: t('jury.bonus.title'),
       lead: t('jury.bonus.lead'),
       proofs: Object.freeze(proofs),
-      wallet: Object.freeze({ label: t('jury.bonus.wallet'), href: routeHash(planNewRoute(JURY_PLAN_ID)) }),
+      more: Object.freeze({ label: t('jury.bonus.more'), target: MORE_TARGET }),
     }),
   });
 }

@@ -5,8 +5,15 @@ import { juryPath } from '../logic/jury-path.js';
 /**
  * Home: the path without a wallet (logic/jury-path.js). Three numbered steps, the first one a link to our recorded run
  * with its audit window open; then, set apart as a bonus, 'Try to break it': the negative proofs, each named as such,
- * and the visitor's own wallet. Nothing when the pool project has no recorded run.
+ * and 'More scenarios', which scrolls down to the 'What if…?' list (a button: the address bar keeps the app's route). Nothing when the pool project has no recorded run.
  */
+function scrollToList(id) {
+  const heading = document.getElementById(id);
+  if (!heading) return;
+  const reduce = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  (heading.closest('section') ?? heading).scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+}
+
 function JuryPath({ liveScenarios }) {
   const path = useMemo(() => juryPath(liveScenarios), [liveScenarios]);
   if (!path) return null;
@@ -36,7 +43,7 @@ function JuryPath({ liveScenarios }) {
             <li key={p.id}><a href={p.href}>{p.label}</a></li>
           ))}
         </ul>
-        <a className="jury-path-wallet" href={path.bonus.wallet.href}>{path.bonus.wallet.label} →</a>
+        <button type="button" className="jury-path-more" onClick={() => scrollToList(path.bonus.more.target)}>{path.bonus.more.label} ↓</button>
       </section>
     </section>
   );

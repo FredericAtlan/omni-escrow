@@ -3,6 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ROOT } from './abi-utils.mjs';
 import { isNegativeProof, JURY_CLICKS, JURY_PLAN_ID, juryPath } from '../apps/web/src/logic/jury-path.js';
 import { whatIfModel } from '../apps/web/src/logic/what-if.js';
 import { SCENARIOS, scenarioById } from '../apps/web/src/logic/scenarios.js';
@@ -27,13 +29,19 @@ test('path: three clicks, the first one opens our recorded run with its audit wi
   assert.match(path.title, /no wallet/i);
 });
 
-test('bonus: "Try to break it" with every negative proof named as such, then the wallet', () => {
+test('bonus: "Try to break it" with every negative proof named as such, then "More scenarios" down to the list', () => {
   const { bonus } = juryPath(LIVE);
   assert.match(bonus.title, /^Bonus: try to break it$/);
   assert.deepEqual(bonus.proofs.map((p) => p.id), ['S3', 'S4', 'E2', 'E6']);
   for (const p of bonus.proofs) assert.match(p.label, /^Negative proof · /);
-  assert.equal(bonus.wallet.label, 'Try with your wallet');
-  assert.equal(bonus.wallet.href, '#/plan/new?preset=P1');
+  // 20/11: the wallet link (a repeat of the P1 card) gives way to 'More scenarios', down to the 'What if…?' list.
+  assert.equal(bonus.wallet, undefined);
+  assert.equal(bonus.more.label, 'More scenarios');
+  assert.equal(bonus.more.target, 'what-if-title');
+  assert.doesNotMatch(bonus.lead, /wallet/i);
+  const read = (...p) => readFileSync(join(ROOT, 'apps', 'web', 'src', ...p), 'utf8');
+  assert.match(read('components', 'WhatIfSection.jsx'), /<h2 id="what-if-title"/);
+  assert.match(read('components', 'JuryPath.jsx'), /<button type="button" className="jury-path-more" onClick=\{\(\) => scrollToList\(path\.bonus\.more\.target\)\}>/);
 });
 
 test('path: absent without a recorded run of the pool project', () => {

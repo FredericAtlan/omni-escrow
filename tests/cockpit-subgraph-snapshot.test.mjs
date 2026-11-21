@@ -75,7 +75,7 @@ test('the script stops with a message when SUBGRAPH_URL is absent, writes nothin
   // A run replayed on the v3 main stack carries the v3 offset (v3 proof run, 20/11: S1 and S2).
   const offset = { e1: 1_000_000, e4: 2_000_000, v3: 3_000_000 };
   for (const key of Object.keys(LIVE)) for (const id of escrowIdsFor(key, LIVE) ?? []) assert.ok(ids.includes(Number(id) + (offset[recordedIndexStack(key)] ?? 0)), `${key}: ${id}`);
-  for (const id of [4, 8, 9]) assert.ok(!ids.includes(id), `bare id ${id} of a dedicated stack not asked`);
+  for (const id of [1, 10, 11]) assert.ok(!ids.includes(id), `bare id ${id} of a dedicated stack not asked`);
 });
 
 test('fallback: a failed read (rejected fetch, HTTP error, GraphQL errors) serves the snapshot with origin "recorded"', async () => {

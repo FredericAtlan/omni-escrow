@@ -30,14 +30,14 @@ const SECOND = String(RUN.stages.find((s) => s.replaces !== undefined).escrowId)
 const liveAt = (events, at = null) => planView(PLAN_P1, planEscrows(events, IDS, { until: at, stages: STAGES }), at ?? AT.end);
 
 test('the recorded run gives the stage facts: the second heating escrow replaces the first, refund by the cron', () => {
-  assert.deepEqual([...IDS], ['214', '215', '216', '217', '219', '218']);
-  assert.equal(FIRST, '217');
-  assert.equal(SECOND, '219');
+  assert.deepEqual([...IDS], ['40', '41', '42', '43', '45', '44']);
+  assert.equal(FIRST, '43');
+  assert.equal(SECOND, '45');
   assert.equal(STAGES[SECOND].replaces, FIRST);
   assert.equal(STAGES[SECOND].trade, 'new-heating-installer');
   assert.equal(STAGES[FIRST].refundedBy, 'cron');
   assert.equal(t(`plan.trade.${STAGES[SECOND].trade}`), 'New heating installer');
-  assert.equal(liveRunStages(DEPLOYMENT, ['214', '215']), null, 'no recorded run with these escrows');
+  assert.equal(liveRunStages(DEPLOYMENT, ['40', '41']), null, 'no recorded run with these escrows');
 });
 
 test('Real run: five steps, six escrows; the heating step is LOCKED, then REFUNDED by the cron, then re-locked and PAID', async () => {

@@ -22,13 +22,12 @@ flowchart TD
 
 - **Fallback** (E1): `recordVerification` then `claimFallback`, with no Reactive at all.
 - **Recovery after a dry relay** (E4, found on testnet): a relay in debt misses events. A top-up alone does not bring
-  those escrows back: in the deployed version a party calls `resyncTerms` once per escrow, with a cooldown and no fund
-  movement, so the relay picks it up again. On the E4 stack a refund waited up to 85 minutes this way. The fixed code
-  revives exhausted escrows on its own after a top-up; it is not deployed yet (redeploy on 24–26 November).
+  those escrows back in the second version: a party calls `resyncTerms` once per escrow, with a cooldown and no fund
+  movement, so the relay picks it up again. On the E4 stack (second version) a refund waited up to 85 minutes this way.
+  The third version, deployed on 20 November, revives exhausted escrows on its own after a top-up.
 - **Bounded work** (E5): a tick handles a bounded number of escrows, so a burst never runs out of gas.
 - **Always** a manual exit: after the deadline the homeowner can call `refund` itself.
 
-Automatic while the relay is funded; otherwise the manual exits above stay open. Measured on the main stack
-(`node scripts/loop-metrics.mjs`, 20 November): release 12 s median, 48 s at worst; CRON refund 149 s median after the
-deadline, 425 s at worst. What the deployed contracts still lack is listed in the README, "Deployed today vs. fixed in
-code".
+Automatic while the relay is funded; otherwise the manual exits above stay open. Measured on the main stacks v2 and v3
+(`node scripts/loop-metrics.mjs`, 21 November): release 12 s median, 48 s at worst; CRON refund 149 s median after the
+deadline, 425 s at worst. What the November review changed is listed in the README, "Fixed after the November review".

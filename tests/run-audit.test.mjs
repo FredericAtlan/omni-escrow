@@ -6,10 +6,10 @@ import { runAudit } from '../apps/web/src/logic/run-audit.js';
 import { renderAudit, renderPlanView } from '../apps/web/src/pool3d/plan-view.js';
 import { recordedRegistryOf } from '../apps/web/src/data/recorded-registry.js';
 
-// Phase 2 (v3 redeploy, 20/11): the recorded runs P1R and P4R were made on v2; once testnet.json is v3 they are read on the
-// archived v2 registry (data/recorded-registry.js), so the expected addresses come from the same registry.
+// Phase 2 (v3 redeploy, 20/11): the recorded runs P1R and P4R are read on the registry of their deployment
+// (data/recorded-registry.js); both were replayed on v3, so the expected addresses come from that same registry.
 const DEP = recordedRegistryOf('P1');
-assert.equal(recordedRegistryOf('P4'), DEP, 'P1R and P4R share their deployment (v2)');
+assert.equal(recordedRegistryOf('P4'), DEP, 'P1R and P4R share their deployment (v3)');
 const SRC = (...p) => readFileSync(new URL(`../apps/web/${p.join('/')}`, import.meta.url), 'utf8');
 
 test('P1 audit: six steps, lock → approval → Reactive decision on Lasna; the refunded one goes back home', () => {

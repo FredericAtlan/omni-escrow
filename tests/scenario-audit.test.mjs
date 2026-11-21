@@ -60,10 +60,10 @@ test('E1 and E4 come from their own stack, never from the snapshot (same ids, ot
   const e4 = audit('E4');
   assert.equal(e4.who[0].address, DEPLOYMENTS.e4.daoEscrow);
   assert.equal(e4.steps.at(-1).links[0].chain, 'lasna', 'the top-up is on Lasna');
-  // The snapshot is read under the stack's subgraph ids (2000008, 2000009), never the bare 8 and 9.
-  assert.deepEqual(e4.file.data.escrows.map((e) => String(e.escrowId)), ['2000008', '2000009']);
+  // The snapshot is read under the stack's subgraph ids (2000010, 2000011; replayed 20/11), never the bare 10 and 11.
+  assert.deepEqual(e4.file.data.escrows.map((e) => String(e.escrowId)), ['2000010', '2000011']);
   assert.ok(e4.steps.slice(0, 2).every((s) => s.outcome === 'refunded' && s.links.at(-1).role === 'Refunded (Reactive cron)'));
-  assert.ok(SNAPSHOT.responses.escrows.escrows.every((e) => !['4', '8', '9'].includes(String(e.escrowId))), 'no main-stack escrow under E1/E4 ids');
+  assert.ok(SNAPSHOT.responses.escrows.escrows.every((e) => !['1', '10', '11'].includes(String(e.escrowId))), 'no main-stack escrow under E1/E4 ids');
 });
 
 test('E5: the 25 escrows of the deadline avalanche, each refunded by the cron', () => {
@@ -83,7 +83,7 @@ test('Real run of E1 and E4: the subgraph is read under the ids of their own sta
   const { indexedPlan } = await import('../apps/web/src/logic/stacks.js');
   const { resolveLiveEscrow } = await import('../apps/web/src/logic/live-scenarios.js');
   assert.deepEqual([...indexedPlan(resolveLiveEscrow('E1', MAPPING), 'e1').escrowIds], ['1000001']);
-  assert.deepEqual([...indexedPlan(resolveLiveEscrow('E4', MAPPING), 'e4').escrowIds], ['2000008', '2000009']);
+  assert.deepEqual([...indexedPlan(resolveLiveEscrow('E4', MAPPING), 'e4').escrowIds], ['2000010', '2000011']);
   const s3 = resolveLiveEscrow('S3', MAPPING);
   assert.equal(indexedPlan(s3, null), s3, 'main stack unchanged');
   const screen = readFileSync(new URL('../apps/web/src/components/ScenarioScreen.jsx', import.meta.url), 'utf8');
@@ -135,7 +135,9 @@ test('E5 Real run: each CRON tick step points to a refund of its own tick (10, 1
   const all = [];
   const walk = (o, d = 0) => { if (d > 6 || !o || typeof o !== 'object') return; if (Array.isArray(o)) o.forEach((x) => (x && x.escrowId && x.lockTxHash ? all.push(x) : walk(x, d + 1))); else Object.values(o).forEach((v) => walk(v, d + 1)); };
   walk(SNAPSHOT);
-  const ids = MAPPING.E5.escrows.map(String);
+  // Subgraph ids of the record (v3 offset once E5 is replayed on v3).
+  const { indexedEscrowId } = await import('../apps/web/src/logic/stacks.js');
+  const ids = MAPPING.E5.escrows.map((id) => indexedEscrowId(id, recordedIndexStack('E5')));
   const escrows = all.filter((e) => ids.includes(String(e.escrowId)));
   assert.equal(escrows.length, 25);
   // Same path as the cockpit's Real run (live-source.js liveObservations).

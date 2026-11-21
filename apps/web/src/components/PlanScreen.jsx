@@ -3,6 +3,7 @@ import BudgetVault from './BudgetVault.jsx';
 import Icon from './Icon.jsx';
 import LiveUnavailable, { RecordedNote } from './LiveUnavailable.jsx';
 import { RECORDED_SNAPSHOT } from '../data/recorded-snapshot.js';
+import { recordedIndexStack } from '../data/recorded-registry.js';
 import { recordedDate } from '../logic/subgraph-snapshot.js';
 import ModeSwitch from './ModeSwitch.jsx';
 import PlanGraph from './PlanGraph.jsx';
@@ -238,7 +239,7 @@ function CatalogPlan({ plan, liveUrl, liveScenarios, initialMode = 'simulate', i
     setLiveError(null);
     const source = createPlanLiveSource(plan.id, liveScenarios, {
       url: liveUrl, fetch: (...args) => window.fetch(...args), intervalMs: POLL_MS, schedule, snapshot: RECORDED_SNAPSHOT,
-      snapshotWithoutUrl: true,
+      snapshotWithoutUrl: true, indexStack: recordedIndexStack(plan.id),
     });
     // A recorded run is closed: one read is enough, the reads stop once every escrow is closed (Studio quota).
     const seen = [];

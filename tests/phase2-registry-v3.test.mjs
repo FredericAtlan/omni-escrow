@@ -116,17 +116,14 @@ test('recorded runs are read on the deployment they were made on: every v2 run o
   const root = join(dirname(new URL(import.meta.url).pathname), '..');
   const live = JSON.parse(readFileSync(join(root, 'deployments/testnet.json'), 'utf8'));
   const v2 = JSON.parse(readFileSync(join(root, 'deployments/archive/testnet-v2.json'), 'utf8'));
-  // Not replayed on v3 yet: read on the v2 contracts, bare ids in the subgraph.
   const { recordedIndexStack } = await import('../apps/web/src/data/recorded-registry.js');
-  for (const id of ['P1', 'P4', 'E5']) {
-    assert.equal(recordedRegistryOf(id).daoEscrow, v2.daoEscrow, `${id} read on the v2 contracts`);
-    assert.equal(recordedIndexStack(id), null, id);
-  }
-  // Replayed on v3 (proof run: S1, S2; scenario replays: S3, S4, S5, E2, E3, E6; 20/11): live registry, v3 offset in the subgraph.
-  for (const id of ['S1', 'S2', 'S3', 'S4', 'S5', 'E2', 'E3', 'E6']) {
+  // Replayed on v3 (proof run: S1, S2; scenario replays: S3, S4, S5, E2, E3, E5, E6; plan runs P1R, P4R; 20/11): live
+  // registry, v3 offset in the subgraph. Nothing of the main stack is read on the v2 contracts any more.
+  for (const id of ['S1', 'S2', 'S3', 'S4', 'S5', 'E2', 'E3', 'E5', 'E6', 'P1', 'P4']) {
     assert.equal(recordedRegistryOf(id).daoEscrow, live.daoEscrow, `${id} read on the v3 contracts`);
     assert.equal(recordedIndexStack(id), 'v3', id);
   }
+  assert.notEqual(live.daoEscrow, v2.daoEscrow);
   const day = live.deployedAt.slice(0, 10);
   assert.equal(recordDeployment(live, { date: '2026-11-18' }), 'v2');
   assert.equal(recordDeployment(live, { date: day }), 'v3', 'a replay of the v3 day is v3');

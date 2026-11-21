@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { ROOT } from './abi-utils.mjs';
 import { createPlanLiveSource } from '../apps/web/src/logic/plan.js';
 import { MISSING_SUBGRAPH_URL } from '../apps/web/src/logic/sources/live-source.js';
+import { recordedIndexStack } from '../apps/web/src/data/recorded-registry.js';
 
 const SNAPSHOT = JSON.parse(readFileSync(join(ROOT, 'config', 'subgraph-snapshot.json'), 'utf8'));
 const CONFIG = JSON.parse(readFileSync(join(ROOT, 'config', 'live-scenarios.json'), 'utf8'));
@@ -22,11 +23,14 @@ async function run(options) {
 }
 
 test('no URL, snapshot holding the P1 escrows: the recorded events, origin recorded, no fetch', async () => {
-  const { events, errors, polls } = await run({ snapshot: SNAPSHOT, snapshotWithoutUrl: true });
+  // P1 replayed on the v3 main stack (20/11): the snapshot holds its escrows under the v3 offset, the events come back
+  // under the contract ids of the record.
+  assert.equal(recordedIndexStack('P1'), 'v3');
+  const { events, errors, polls } = await run({ snapshot: SNAPSHOT, snapshotWithoutUrl: true, indexStack: recordedIndexStack('P1') });
   assert.deepEqual(errors, []);
   assert.ok(events.length > 0, 'the recorded run replays');
   const ids = new Set(events.map((e) => String(e.escrowId)));
-  assert.ok([...ids].every((id) => ['214', '215', '216', '217', '218', '219'].includes(id)), [...ids].join(','));
+  assert.ok([...ids].every((id) => ['40', '41', '42', '43', '44', '45'].includes(id)), [...ids].join(','));
   assert.equal(polls.at(-1).origin, 'recorded');
 });
 
@@ -43,4 +47,20 @@ test('PlanScreen asks for the snapshot without URL and keeps Live unavailable on
   assert.match(screen, /if \(!live \|\| liveIds === null\) return undefined;/);
   assert.match(screen, /snapshotWithoutUrl: true/);
   assert.match(screen, /live && !liveUrl && liveError/);
+});
+
+test('a plan replayed on the v3 main stack is read under the offset ids, never under the bare ids of the v2 stack', async () => {
+  const asked = [];
+  const fetch = async (_url, init) => {
+    asked.push(JSON.parse(init.body).query);
+    return { ok: true, status: 200, json: async () => ({ data: { escrows: [] } }) };
+  };
+  const source = createPlanLiveSource('P1', CONFIG, { url: 'subgraph.test', fetch, schedule: null, visibility: null, indexStack: 'v3' });
+  await source.start(() => {}, () => {}, () => {});
+  source.stop();
+  assert.equal(asked.length, 1);
+  for (const id of CONFIG.P1.escrowIds) {
+    assert.match(asked[0], new RegExp(`"${3_000_000 + id}"`), `#${id} under the v3 offset`);
+    assert.doesNotMatch(asked[0], new RegExp(`"${id}"`), `#${id} never bare`);
+  }
 });

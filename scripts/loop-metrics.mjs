@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Measured figures of the Omni-Escrow loop on testnet (v2 contracts, three stacks), read-only:
+// Measured figures of the Omni-Escrow loop on testnet (v2 and v3 contracts, four stacks), read-only:
 // public subgraph (deployments/testnet.json → subgraph.queryUrl) and public Sepolia RPC. No key, no transaction.
 //
-//   node scripts/loop-metrics.mjs                text table
+//   node scripts/loop-metrics.mjs                text table (SEPOLIA_RPC_URL, SEPOLIA_ARCHIVE_RPC_URL: optional)
 //   node scripts/loop-metrics.mjs --json         same figures as JSON
 //   node scripts/loop-metrics.mjs --md [path]    writes docs/METRICS.md or the given path
 //   node scripts/loop-metrics.mjs --app          writes apps/web/src/data/loop-metrics.json (cockpit): numbers and
@@ -18,18 +18,27 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { registryVersion, subgraphStack, V3_ESCROW_ID_OFFSET } from '../packages/subgraph/shared/stacks.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SEPOLIA_RPC = process.env.SEPOLIA_RPC_URL || 'https://ethereum-sepolia-rpc.publicnode.com';
+// Optional archive RPC, asked only for a receipt the main RPC no longer serves (old v2 transactions, pruned history).
+const SEPOLIA_ARCHIVE_RPC = process.env.SEPOLIA_ARCHIVE_RPC_URL || null;
 export const DEFAULT_MD = 'docs/METRICS.md';
 export const APP_JSON = 'apps/web/src/data/loop-metrics.json';
 
-/** v2 stacks: key, label, record, value of the escrows' `stack` field in the subgraph, escrowId offset. */
+/**
+ * Stacks: key, label, record, value of the escrows' `stack` field in the subgraph, escrowId offset. The v2 main stack
+ * is read on its archived record since the v3 redeploy (20/11); the live record (deployments/testnet.json) is v3.
+ */
 export const STACKS = Object.freeze([
-  { key: 'main', label: 'main stack', file: 'deployments/testnet.json', subgraphStack: null, idOffset: 0 },
+  { key: 'main', label: 'v2 main stack', file: 'deployments/archive/testnet-v2.json', subgraphStack: null, idOffset: 0 },
   { key: 'e1', label: 'E1 (Reactive down)', file: 'deployments/testnet-outage.json', subgraphStack: 'e1', idOffset: 1_000_000 },
   { key: 'e4', label: 'E4 (Reactive out of funds)', file: 'deployments/testnet-dry.json', subgraphStack: 'e4', idOffset: 2_000_000 },
+  { key: 'v3', label: 'v3 main stack', file: 'deployments/testnet.json', subgraphStack: 'v3', idOffset: V3_ESCROW_ID_OFFSET },
 ]);
+/** The live record: subgraph URL and deployment id, stack of the runs that name none. */
+export const LIVE_STACK_KEY = 'v3';
 
 const lower = (s) => (typeof s === 'string' ? s.toLowerCase() : s);
 const num = (v) => (v === null || v === undefined ? null : Number(v));
@@ -63,13 +72,16 @@ export function collectRejected(node, scenario = null, out = []) {
   return out;
 }
 
-/** Escrow (subgraph id) → scenarios that played it, from config/live-scenarios.json (S1/S2: bare number). */
-export function scenarioIndex(liveMap) {
+/**
+ * Escrow (subgraph id) → scenarios that played it, from config/live-scenarios.json (S1/S2: bare number). A run that
+ * names no stack was played on the live record: `liveStack` is its subgraph stack (null: the v2 main stack).
+ */
+export function scenarioIndex(liveMap, liveStack = null) {
   const idx = new Map();
   for (const [scenario, entry] of Object.entries(liveMap || {})) {
     if (scenario.startsWith('_')) continue;
     const ids = typeof entry === 'number' ? [entry] : Array.isArray(entry?.escrows) ? entry.escrows : [];
-    const stack = STACKS.find((s) => s.subgraphStack === (entry?.stack || null)) || STACKS[0];
+    const stack = STACKS.find((s) => s.subgraphStack === (entry?.stack || liveStack || null)) || STACKS[0];
     for (const id of ids) {
       const key = String(stack.idOffset + Number(id));
       idx.set(key, [...(idx.get(key) || []), scenario]);
@@ -88,8 +100,8 @@ export function scenarioIndex(liveMap) {
  *   liveMap: config/live-scenarios.json, meta: { block, timestamp, deployment, hasIndexingErrors } }
  */
 export function computeMetrics(input) {
-  const { escrows = [], txs = {}, callbackProxies = {}, rejected = [], receipts = {}, liveMap = {}, meta = {} } = input;
-  const scen = scenarioIndex(liveMap);
+  const { escrows = [], txs = {}, callbackProxies = {}, rejected = [], receipts = {}, liveMap = {}, meta = {}, liveStack = null } = input;
+  const scen = scenarioIndex(liveMap, liveStack);
   const blocks = [];
   const perStack = {};
   const all = { releases: [], refunds: [] };
@@ -209,7 +221,7 @@ export function renderMarkdown(m, generatedAt) {
   L.push('');
   L.push('**Method.** Every duration is the difference between two on-chain block timestamps indexed by the subgraph: a reactive release runs from the block that accepted the signed proof (`MilestoneVerified`) to the block of `FundsReleased` executed by the Reactive callback; a CRON refund runs from the escrow deadline (after any extension) to the block of `FundsRefunded`; a refund counts as "no human signer" when its Sepolia transaction was sent to the Reactive Callback Proxy rather than to the escrow by a person; a fraudulent attempt counts as rejected when its transaction was mined as failed.');
   L.push('');
-  L.push(`Subgraph block ${m.subgraph.block ?? '?'}${m.subgraph.deployment ? ` (deployment \`${m.subgraph.deployment}\`)` : ''}${m.blockRange ? ` · measured transactions in Sepolia blocks ${m.blockRange.min}–${m.blockRange.max}` : ''}. Contracts v2, three stacks.`);
+  L.push(`Subgraph block ${m.subgraph.block ?? '?'}${m.subgraph.deployment ? ` (deployment \`${m.subgraph.deployment}\`)` : ''}${m.blockRange ? ` · measured transactions in Sepolia blocks ${m.blockRange.min}–${m.blockRange.max}` : ''}. Contracts v2 and v3, four stacks.`);
   L.push('');
   L.push('## Headline');
   L.push('');
@@ -292,7 +304,8 @@ async function inBatches(items, size, fn) {
 export async function readAll(fetchFn = fetch) {
   const deps = Object.fromEntries(STACKS.map((s) => [s.key, JSON.parse(readFileSync(join(ROOT, s.file), 'utf8'))]));
   const liveMap = JSON.parse(readFileSync(join(ROOT, 'config', 'live-scenarios.json'), 'utf8'));
-  const url = deps.main.subgraph.queryUrl;
+  const live = deps[LIVE_STACK_KEY];
+  const url = live.subgraph.queryUrl;
   const fields = 'id escrowId stack status deadline lockedAt verifiedAt closedAt releasePath releaseTxHash refundTxHash';
   const escrows = [];
   let lastId = '';
@@ -321,12 +334,14 @@ export async function readAll(fetchFn = fetch) {
   const uniqRejected = [...new Map(rejected.map((r) => [lower(r.tx), r])).values()];
   const receipts = {};
   await inBatches(uniqRejected, 5, async (r) => {
-    const rc = await rpc(SEPOLIA_RPC, 'eth_getTransactionReceipt', [r.tx], fetchFn);
+    let rc = await rpc(SEPOLIA_RPC, 'eth_getTransactionReceipt', [r.tx], fetchFn);
+    if (!rc && SEPOLIA_ARCHIVE_RPC) rc = await rpc(SEPOLIA_ARCHIVE_RPC, 'eth_getTransactionReceipt', [r.tx], fetchFn).catch(() => null);
     if (rc) receipts[lower(r.tx)] = { status: Number(BigInt(rc.status)), blockNumber: Number(BigInt(rc.blockNumber)) };
   });
 
   const callbackProxies = Object.fromEntries(STACKS.map((s) => [s.key, deps[s.key].callbackProxy]));
-  return { escrows, txs, callbackProxies, rejected: uniqRejected, receipts, liveMap, meta, expectedDeployment: deps.main.subgraph.deploymentId };
+  const liveStack = subgraphStack(null, registryVersion(live) ?? 'v2');
+  return { escrows, txs, callbackProxies, rejected: uniqRejected, receipts, liveMap, meta, liveStack, expectedDeployment: live.subgraph.deploymentId };
 }
 
 async function main() {

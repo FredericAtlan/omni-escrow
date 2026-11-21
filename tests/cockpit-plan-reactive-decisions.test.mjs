@@ -42,12 +42,12 @@ test('reactiveDecisionsFor(P1) reads the recorded run P1R, whose escrows are the
 
 test('reactiveDecisionsFor(P1) without a P1R record reads the five Lasna transactions of liveScenarios.P1', () => {
   const map = reactiveDecisionsFor('P1', { liveScenarios: { P1: DEPLOYMENT.liveScenarios.P1 } });
-  assert.deepEqual([...map.keys()].sort(), [165, 166, 167, 168, 169]);
+  assert.deepEqual([...map.keys()].sort(), [35, 36, 37, 38, 39]);
   for (const stage of STAGES) {
     assert.equal(map.get(stage.escrowId).hash, stage.reactiveTx, `#${stage.escrowId}`);
   }
-  assert.equal(map.get(168).event, 'RefundRequested');
-  for (const id of [165, 166, 167, 169]) assert.equal(map.get(id).event, 'ReleaseRequested', `#${id}`);
+  assert.equal(map.get(38).event, 'RefundRequested');
+  for (const id of [35, 36, 37, 39]) assert.equal(map.get(id).event, 'ReleaseRequested', `#${id}`);
   assert.deepEqual(P1_REACTIVE, map);
   // Injected record: missing scenario or stages → empty map; object form { hash, event } accepted.
   assert.equal(reactiveDecisionsFor('S1').size, 0);
@@ -75,9 +75,9 @@ test('Real run: five "Reactive decision on Lasna" rows with their lasna.reactsca
     assert.ok(row.url.includes(stage.reactiveTx));
     assert.equal(row.note, null);
   }
-  assert.equal(decisions.find((r) => r.escrowId === '168').event, 'RefundRequested');
-  assert.equal(decisions.find((r) => r.escrowId === '168').decision, 'refund');
-  for (const r of decisions.filter((d) => d.escrowId !== '168')) assert.equal(r.decision, 'pay', `#${r.escrowId}`);
+  assert.equal(decisions.find((r) => r.escrowId === '38').event, 'RefundRequested');
+  assert.equal(decisions.find((r) => r.escrowId === '38').decision, 'refund');
+  for (const r of decisions.filter((d) => d.escrowId !== '38')) assert.equal(r.decision, 'pay', `#${r.escrowId}`);
   for (const r of rows.filter((x) => x.kind !== 'reactive')) assert.equal(r.decision, null);
   for (const r of rows) assert.doesNotMatch(JSON.stringify(r), NOT_INDEXED);
   assert.ok(!Object.values(COPY).some((text) => NOT_INDEXED.test(text)), 'the wording is gone from the copy');
@@ -85,10 +85,10 @@ test('Real run: five "Reactive decision on Lasna" rows with their lasna.reactsca
 
 test('a missing reactiveTx gives the exact note and no link; Sepolia rows are unchanged', async () => {
   const escrows = await liveEscrows();
-  const stages = STAGES.map((s) => (s.escrowId === 167 ? { ...s, reactiveTx: undefined } : s));
+  const stages = STAGES.map((s) => (s.escrowId === 37 ? { ...s, reactiveTx: undefined } : s));
   const reactive = reactiveDecisionsFor('P1', { liveScenarios: { P1: { stages } } });
   const rows = planProofRows(PLAN_P1, escrows, { reactive });
-  const row = rows.find((r) => r.escrowId === '167' && r.kind === 'reactive');
+  const row = rows.find((r) => r.escrowId === '37' && r.kind === 'reactive');
   assert.equal(row.url, null);
   assert.equal(row.hash, null);
   assert.equal(row.note, 'recorded on Lasna, not in the subgraph');
@@ -102,8 +102,8 @@ test('a missing reactiveTx gives the exact note and no link; Sepolia rows are un
   const sepolia = (list) => list.filter((r) => r.chain === 'sepolia').map((r) => `${r.escrowId}:${r.kind}:${r.url}`);
   assert.deepEqual(sepolia(rows), sepolia(planProofRows(PLAN_P1, escrows)));
   // Without any recorded event, the decision still reads from the final state of the escrow.
-  assert.equal(none.find((r) => r.escrowId === '168').decision, 'refund');
-  assert.ok(none.filter((r) => r.escrowId !== '168').every((r) => r.decision === 'pay'));
+  assert.equal(none.find((r) => r.escrowId === '38').decision, 'refund');
+  assert.ok(none.filter((r) => r.escrowId !== '38').every((r) => r.decision === 'pay'));
 });
 
 test('the five decisions of the reactive contract: one per event, each named and explained in copy/en.js', () => {

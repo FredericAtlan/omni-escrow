@@ -8,7 +8,7 @@ import { reactiveTxOf } from './reactive-tx.js';
 import { runAddresses } from './run-addresses.js';
 import { testAmount } from './token-amount.js';
 import { RUN_KEYS } from './reactive-decisions.js';
-import { indexedEscrows } from './run-balance.js';
+import { runIndexedEscrows } from './run-balance.js';
 import { t } from '../copy/en.js';
 
 const EXPLORER = Object.freeze({ sepolia: 'Etherscan', lasna: 'Reactscan' });
@@ -158,7 +158,7 @@ export function runAudit(deployment, scenarioId, snapshot = null) {
   const run = key ? deployment?.liveScenarios?.[key] : null;
   if (!run) return null;
   const who = runAddresses(deployment, scenarioId);
-  const steps = scenarioId === 'P4' ? p4Steps(run, key) : p1Steps(run, key, indexedEscrows(snapshot));
+  const steps = scenarioId === 'P4' ? p4Steps(run, key) : p1Steps(run, key, runIndexedEscrows(snapshot, deployment));
   const purchases = (run.purchases ?? []).map((p) => Object.freeze({
     label: p.label, amount: amountOf(p.amount), link: link('Bought', 'Homeowner', 'sepolia', p.tx),
   }));

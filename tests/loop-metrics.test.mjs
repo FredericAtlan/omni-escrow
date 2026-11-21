@@ -11,7 +11,7 @@ const addr = (c) => `0x${c.repeat(40)}`;
 const hash = (c) => `0x${c.repeat(64)}`;
 const PROXY = addr('a');
 const ESCROW = addr('b');
-const proxies = { main: PROXY, e1: PROXY, e4: PROXY };
+const proxies = { main: PROXY, e1: PROXY, e4: PROXY, v3: PROXY };
 
 const fixture = () => ({
   escrows: [
@@ -22,6 +22,7 @@ const fixture = () => ({
     { id: '4', stack: null, status: 'LOCKED', deadline: '9999' },
     { id: '1000001', stack: 'e1', status: 'RELEASED', releasePath: 'FALLBACK', verifiedAt: '100', closedAt: '500', releaseTxHash: hash('6') },
     { id: '2000001', stack: 'e4', status: 'REFUNDED', deadline: '7000', closedAt: '7600', refundTxHash: hash('7') },
+    { id: '3000009', stack: 'v3', status: 'RELEASED', releasePath: 'REACTIVE', verifiedAt: '8000', closedAt: '8014', releaseTxHash: hash('d') },
   ],
   txs: {
     [hash('1')]: { to: PROXY.toUpperCase().replace('0X', '0x'), blockNumber: 10 },
@@ -30,6 +31,7 @@ const fixture = () => ({
     [hash('5')]: { to: ESCROW, blockNumber: 30 },
     [hash('6')]: { to: ESCROW, blockNumber: 40 },
     [hash('7')]: { to: PROXY, blockNumber: 50 },
+    [hash('d')]: { to: PROXY, blockNumber: 55 },
   },
   callbackProxies: proxies,
   rejected: [
@@ -62,7 +64,11 @@ test('loop: reactive releases and CRON refunds separated from human paths', () =
   assert.equal(m.stacks.e1.fallbackReleases, 1);
   assert.equal(m.stacks.e1.reactiveRelease.n, 0, 'claimFallback is not a reactive release');
   assert.equal(m.stacks.e4.cronRefund.median, 600);
-  assert.equal(m.total.escrows, 7);
+  // The v3 main stack (20/11) is measured apart and counts in the total.
+  assert.deepEqual(m.stacks.v3.reactiveRelease, { n: 1, median: 14, p90: 14, min: 14, max: 14 });
+  assert.equal(m.stacks.v3.label, 'v3 main stack');
+  assert.equal(m.total.reactiveRelease.n, 3);
+  assert.equal(m.total.escrows, 8);
   assert.equal(m.total.refundsWithoutHumanSigner, 2);
   assert.deepEqual(m.total.cronRefund, { n: 2, median: 321, p90: 600, min: 42, max: 600 });
   assert.deepEqual(m.blockRange, { min: 10, max: 61 });
@@ -94,6 +100,12 @@ test('records: rejected at any depth (nested E2b), scenario index with stack off
   assert.deepEqual(idx.get('1'), ['S1']);
   assert.deepEqual(idx.get('1000001'), ['E1']);
   assert.deepEqual(idx.get('2000001'), ['E4']);
+  // Runs without a stack were played on the live record: on v3 they carry its offset, E1/E4 keep their own stack.
+  const v3 = scenarioIndex({ S1: 9, E1: { escrows: [1], stack: 'e1' } }, 'v3');
+  assert.deepEqual(v3.get('3000009'), ['S1']);
+  assert.equal(v3.get('9'), undefined);
+  assert.deepEqual(v3.get('1000001'), ['E1']);
+  assert.deepEqual(computeMetrics({ ...fixture(), liveMap: { S1: 9 }, liveStack: 'v3' }).escrows.find((e) => e.id === '3000009').scenarios, ['S1']);
   const m = computeMetrics(fixture());
   assert.deepEqual(m.escrows.find((e) => e.id === '3').scenarios, ['S3']);
 });
@@ -109,7 +121,7 @@ test('renderings: text table and METRICS.md (English, method, timestamp, blocks)
   assert.match(md, /Generated 2026-11-14T12:00:00\.000Z/);
   assert.match(md, /Subgraph block 70/);
   assert.match(md, /Sepolia blocks 10–61/);
-  assert.match(md, /\| Reactive release \(proof → FundsReleased\) \| 2 \| 21 s \| 30 s \| 12 s \| 30 s \|/);
+  assert.match(md, /\| Reactive release \(proof → FundsReleased\) \| 3 \| 14 s \| 30 s \| 12 s \| 30 s \|/);
   assert.match(md, /Fraudulent attempts rejected on-chain: \*\*2\/3\*\*/);
   assert.doesNotMatch(md, /[àéèêç]/, 'English only');
 });

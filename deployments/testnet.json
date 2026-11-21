@@ -23,12 +23,12 @@
   "setFallbackDelayTx": "0x031ea067d15a179dafb9297850d77e782757311c0ef1c523ade855347a3676bf",
   "subgraph": {
     "studioSlug": "omni-escrow-sepolia",
-    "versionLabel": "v0.4.0",
-    "deploymentId": "QmYndh3u86M9YJCSuVWvzwyToZQfLgSk25n4MGZjfdhKsj",
+    "versionLabel": "v0.5.0",
+    "deploymentId": "QmZUs6Lhy5MTJp1UGCrnnzPYVYL9wQCKbEsDpFvPBfKnZR",
     "queryUrl": "https://api.studio.thegraph.com/query/1764239/omni-escrow-sepolia/v0.5.0",
     "network": "sepolia",
-    "deployedAt": "2026-11-14",
-    "sources": "main stack, E1 (testnet-outage.json), E4 (testnet-dry.json), v2 contracts",
+    "deployedAt": "2026-11-20",
+    "sources": "v3 main stack and StreamEscrow, v2 main stack, E1 (testnet-outage.json), E4 (testnet-dry.json)",
     "hasIndexingErrors": false,
     "stacks": {
       "e1": {
@@ -45,7 +45,7 @@
     }
   },
   "orphans": {
-    "note": "earlier runs of 11/14, superseded by the last one: unused contracts (no escrow opened, v1.5 CRON inactive, hence no consumption). The first run stopped at step 5 (forge created a reactive contract at an unpredicted address); the second one completed on 0x0EEF… (recorded in deployments/archive/testnet-20261113T234502Z.json).",
+    "note": "earlier runs of 11/14, superseded by the last one: unused contracts (no escrow opened, v1.5 CRON inactive, hence no consumption). The first run stopped at step 5 (forge created a reactive contract at an unpredicted address); the second one completed on 0x0EEF\u2026 (recorded in deployments/archive/testnet-20261113T234502Z.json).",
     "sepolia": [
       "0xb4c8a7BEcbEbE5D11974447eF9e9DA92Fdb0CBD8",
       "0x97492458fe0576657a7A369E2a224965CEAc035C",
@@ -140,234 +140,160 @@
     "date": "2026-11-20",
     "beneficiary": "0x911f2f7457cA964C3903332539B44D6734C468b2",
     "success": {
-      "escrowId": 1,
+      "escrowId": 54,
       "amountUsdc": "5",
-      "proofHash": "0xf1b2b035948a843f9ad659a8cdffaeca2d541489e18f8d8c33ee5576b98b4817",
-      "lockTx": "0xb4c9efe2005fd696c066cd50fffc264939b732001f77b6fa91fc4324903d260f",
-      "originSubmitProofTx": "0x9d1b23405513befb55aa91241b3bfcf34e5918d247b98cd118955393af23b7d4",
-      "reactiveReleaseRequestedTx": "0xfef5c367b1bac6b0a7b6a95f46a42594d72bb945b15aeee40a3da311f96d18e4",
-      "callbackFundsReleasedTx": "0xa5b2c5085f47d346d2b5c6ba2cb743b141f555f21b0c4325d2691754b0f35166"
+      "proofHash": "0x9186be3f79da195ef249d718b6e40f0edaf3a189d0b1c99f625a3b2303ff537a",
+      "lockTx": "0x2cd9fb4ebc5424b042f22ef58994bf903dd1121d6b914ea4b4c366a1e22a5f9f",
+      "originSubmitProofTx": "0x88f0898809970b37ba721588eeba9a84910b31e6706e44e7d74fba5583f5e11c",
+      "reactiveReleaseRequestedTx": "0xa4121258784f5e1a731bea8abb93bba8a40e4b702a259e3a13054f738e320680",
+      "callbackFundsReleasedTx": "0x270ee895764f43fe02a6e39b4c166c3ee9024610943f8f2ce95ad09fb8eb76ea"
     },
     "cronRefund": {
-      "escrowId": 2,
+      "escrowId": 55,
       "amountUsdc": "5",
-      "lockTx": "0x629502121e3fbd06a5d2fa51a582eeb0689e4568db5c5a46d790a1c30ac1b24d",
-      "reactiveRefundRequestedTx": "0x5a30f8c5c6b9428109f85c0383464b248edb3cadb6d3612e21bf3c5bf47af6b6",
-      "callbackFundsRefundedTx": "0x85543bf4e369c0f43e4ed41a733ea6d9a9a44d3d3ba6fbd5e25ab6dd65878268"
+      "lockTx": "0xecb6e243a4f303c60fbc4038f0c39e412308e612b0309f8f6245dca94223448a",
+      "reactiveRefundRequestedTx": "0xc9d95b50390cc21c98aa21bef72792bffe10f4d5e89c72d4d562857b5c4ce886",
+      "callbackFundsRefundedTx": "0xa6fffb37ffe2f7f5461620958cde39f80197cce0b5433644582e99dfdd017cc7"
     }
   },
   "liveScenarios": {
     "S3": {
       "date": "2026-11-20",
-      "until": 1795206336,
-      "escrowId": 3,
-      "lockTx": "0xa20178f5ad54878cc645de86654678a8b0836ec41c0fa0d1f4026180cb74952b",
+      "until": 1795215504,
+      "escrowId": 57,
+      "lockTx": "0xe44cf2fbbfd464f705c9ad8f12900de2c99d945b52b4f7e897f8ba0de3b8493e",
       "rejected": {
         "step": "S3.forged",
         "reason": "InvalidSignature",
-        "tx": "0x73b8c862f72fb0b1958d1366e74d87efa25bc341a5f48235f014c34cdbbd146b"
+        "tx": "0xac6ca81ddcc7e35344a222b7c8b604ca0e6f3e75980d84901461e5649845b97f"
       }
     },
     "S4": {
       "date": "2026-11-20",
-      "until": 1795206720,
-      "escrowId": 4,
-      "lockTx": "0x0727dfc9fee81bb6831bb9729fc84766a4c8388add9e9503258302f15079cd71",
-      "extendTx": "0xcb8a304425f84b7b31233c962fc450f1053dbc7b7c7191f15b199a4c36c4d104",
-      "oldDeadline": 1795206578,
-      "newDeadline": 1795207445
+      "until": 1795218924,
+      "escrowId": 85,
+      "lockTx": "0x0fe786b7faa7cdf373211f03fcce717beefdeae19e92dae091e5a632ad8c10e9",
+      "extendTx": "0xe4b84e5271512276094fe52297727cf407f806364761632f5ad3dabd0b88be4b",
+      "oldDeadline": 1795218798,
+      "newDeadline": 1795219650
     },
     "S5": {
       "date": "2026-11-20",
-      "until": 1795206948,
-      "escrowId": 5,
-      "lockTx": "0xaa2dda6d74dfd3601adc2de8b966f82ba19c75f2fafa73873fb88d58c651e05a",
-      "refundTx": "0x12afaae4a11fa0bce458dad93ba8f2250d5d20af914fb9f9031f32aeec51fe6b"
+      "until": 1795218504,
+      "escrowId": 84,
+      "lockTx": "0x3b5b701bef3106778a8dbcf8500b740b3e665065a89335ecb1b012c9a0c5ede3",
+      "refundTx": "0xc905b916307383d6171ddd0c04a6657c596da0f5b4a7047d24c371986aebc13a"
     },
     "E2": {
       "date": "2026-11-20",
-      "until": 1795207332,
+      "until": 1795213800,
       "escrowIds": [
-        6,
-        7
+        52,
+        53
       ],
-      "lockTx": "0x8211b4fa59a05d53c550f06ba825873e5194be1d022060add10075a6e2897c96",
-      "proofHash": "0x32027eeeb92da62e6e0ef31f4f0a6976ea87fe46d3072013779665d9ddfd9a16",
-      "submitProofTx": "0xaa846c5798da05a03c91c9107b5950b29d7088f2c1366ee548e494fa7fccdf1a",
+      "lockTx": "0x5b8e1b35bd296ea631efa5afb9d49ac59581d3a6f010a993ad8d8c77591258d0",
+      "proofHash": "0x167495a07d4c85e11bab30fd5576b49965f33720f2592426837529ca45c24f5d",
+      "submitProofTx": "0x11e97282218435cae9a769234efc0a7fc5a5f8a1bc14a8e2cadfffff6d80003e",
       "e2b": {
-        "escrowId": 7,
-        "lockTx": "0xe66c5c54c286e4e960f0d68da4230787336b13d9462b852518a45a163e4404bb",
+        "escrowId": 53,
+        "lockTx": "0xcc55139bea460c6708aa8d4851b7d6c23a525cb14141db21d98b7755cc43ee62",
         "rejected": {
           "step": "E2b.proof",
           "reason": "ProofAfterDeadline",
-          "tx": "0x1fa66bfaf823230b799c441b61712edc573814b4cf7ada25c80dc3dd0a5ef21d"
+          "tx": "0x0bc29a5b2b5c881d5bec3087a5d2c622ca4e58cb4b2aa4e16a97b31796140c15"
         }
       }
     },
     "E3": {
       "date": "2026-11-20",
-      "until": 1795207752,
-      "escrowId": 8,
-      "lockTx": "0x68bbcf1d36ca210d49bf6c0f6560e6eef006d60bf61cb1f804c6220efb588ac3",
-      "extendTx": "0x36406d9708de075309c706d75a18b7e7735ce563dd14731f86f9249586013ac7",
-      "proofHash": "0xea1a4ad27b3012e20380be3238541e25d988c8e6446358508f74ecf0b4d489f0",
-      "submitProofTx": "0x9d657ad9f4a0f6d2fcb8b39017b665df3910415fac681203aed1f1e5830742cb"
+      "until": 1795214292,
+      "escrowId": 56,
+      "lockTx": "0x8149413a79874042c6724599e7c0d1604711ec15dc02de32798437c8daa16916",
+      "extendTx": "0x37adb2ce5883496f8f0180850ea1c301b0ee078a6d054d1179331541f962692b",
+      "proofHash": "0x3ce678e9bb36e179f2f92d68cc68e0b04d2bd15a4c2f473d7686bc4dc7aa0472",
+      "submitProofTx": "0xfd0bcf4a8d659adc5e70dd512df98e0b2a97352aa8033f6b41d0a7c0aea4a75c"
     },
     "E5": {
-      "date": "2026-11-14",
-      "until": 1794672180,
+      "date": "2026-11-20",
+      "until": 1795218240,
       "escrowIds": [
-        128,
-        129,
-        130,
-        131,
-        132,
-        133,
-        134,
-        135,
-        136,
-        137,
-        138,
-        139,
-        140,
-        141,
-        142,
-        143,
-        144,
-        145,
-        146,
-        147,
-        148,
-        149,
-        150,
-        151,
-        152
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83
       ],
-      "deadline": 1794671874,
+      "deadline": 1795217933,
       "lockTxs": [
-        "0x78f2c5a906c7c1826e9a7f4ed3b9e5af2a39c7b5bd79fea43a0be4c0bb938208",
-        "0x2f173d3aea3ea56dff6fa8cbb3762d7cfd385b3156824db768531d89d87c9ec4",
-        "0x404d7a4ed4cf55ebadb07726649a95e6d42527e9923f6587a32b8da5f983eda5",
-        "0xb84cc24bbf3dc8908e1f421bf555bd5e139ecee919221a38f583a79cf3cdd36e",
-        "0x008fe02c851503685f49ebb32077d3ff04a1f4dacaa2792dd401c34b638fa619",
-        "0x238d8f5eefbe893c4b117084588152c866d24912b128e54e3c9bdba40b63ef59",
-        "0x1aaf3d49c9cf8d6401ae008e360533d42e9071a56e04c8b0f6b66dc3e7c66cc8",
-        "0x858e143f6a445f08ed9dfe69a8c29b69c5b511020e72b47050f130d77cbb333c",
-        "0x7dcf789eec280ce191cdae7cc172128e80fb4f29f73c18d0ce10a765546b20db",
-        "0x6d2fd85d0f04a7c31c4c5162a1fcdb9febb9ca5f6ab17cd26a085cce523ee7d7",
-        "0x30222cc3d6f1ee9c5b24ff70c7068ef20bb181316e81df373975ff817db546dd",
-        "0x94fcf2c2de4d641b0ee81e8917c1e17bbb1562298974318f7a13d964ccd011ec",
-        "0xeaf0c669db7b9c160804656c79fe7c8e41d32205fd816396b6830b2b75f9ba1d",
-        "0x8948b13d5d69ed500e93cc3265635b5006c96e8cce7a9227b629b8acd0961a88",
-        "0x3ee712c627ecb6f4e84de6fe667e59c92051c32630e6dc375370883ca7a14559",
-        "0x31b1f880deac0c49e2aed95ef913b20d5e190e6b99fa68dbd7b36eb263075a39",
-        "0xd471605f8fdcb9032d437d79f1d1f9dac2a2b850f3fd8f5440104d72f3d99097",
-        "0xc7918d85bf19e55c5ec3b92aee651e5156333ae7006e87adebdc734fec35dd51",
-        "0x164ed950c42cf128f946f9455509bb399dbd50f74ebadc5d9c44bbb2a8d252c9",
-        "0x8a2a30f8807e3fb07be15dd3c547e8e4a3373ced70478f82479438ca159aaba6",
-        "0x29124b64d22716e912a24017b84c3bc74236a7e35ae956591b049c60db3122b9",
-        "0x2a18aac4e1eae345e267f1bef2a7a6c35259a5c3689f8ddbb2918c3e7d2d5969",
-        "0x84d54b806e7f7f533b4f3ad93a4ed45440a48ffac5d4f506763922e17172ed6c",
-        "0x311e54adc775040da5464bb8a631cf703d9479dab949703392beaf4cb7bc6267",
-        "0xf7cc6f6ce64e25022be416fce5b3b5dbbd0a874055acced5e5889ccd3e994fc4"
+        "0x9c917b95b2f88d467e9141e758ac3728cfcf79752c61c4e5c0f9c1b2183b7392",
+        "0xdeef1a5ad0e1e0fd286c2af3382c3d421837a70889a916b70c4e055d54798559",
+        "0x7377df5ba9481a9c3d99763d9a67bae8f0f40c4becb5e37c7dc61f414f1fe752",
+        "0xea0a70c41461e58bd9772b633fd9e0790bd5d223f969783cda13fda643064ab9",
+        "0x3f0de6c6aecdd87b3387eb09a376116b9011a1dfabb1fb706c6553b40945d4ee",
+        "0x9cf1da7e4eba958c3326b0c05f58ba1159fb2117a777775b47a5cf1eafbb18bd",
+        "0xfe0e412be5463d5b906fc86d8c6e90a58190718bdfab3eb41df14808811138ae",
+        "0xeffcb12fc666bd753e07e83bbd38dd4f37ff0e2577161616e4d5a41ed197d998",
+        "0x1c3c72f3631123ff3d8764ce3af70f1c437c45e49b93701359b076afb3a4c34e",
+        "0xffb5db8ce6accf4593d8bde2c6b92e64f9982e01c3541d549b8cadfa1fc36f34",
+        "0xf75d8109b6c8f977e962ef180dac80008bf51ec71ebc9172ad0d58da48f5a48c",
+        "0x8876ace209b5f85a53440913ae2339ad69c10cf87a2fb4179bc87a9636191ca6",
+        "0x68c6441a7924e6b68d9fbaee961e8c0eb654b4596830a08e44c7089e1b890f51",
+        "0xf0be7b7f09872b1648b522e9f25669a77473304d4c64850de24aec4821cd69e4",
+        "0x760c932b718be9721f55f566465959fce9dae8454b86b0cf28a60a229ae9b0c6",
+        "0xfc669a30f4ef77d079d3aed24be29f697b863a12fe1715848ec14a9160c73505",
+        "0xeb1bd393abd281e4c12f58aa353c06de28ceaa98d29579abb40b6e6196c08c48",
+        "0x05ab39daaa98625363aa3331db1b7beec46c5f64479ef7bc155928861c1fcb3e",
+        "0x5b5d634e5d1fbc4d79591975b9959b5167c864a87421826b5406baa7fa06f4d8",
+        "0x7bff99929653f1419fd7685aefc08a439aada56ae1520f98f235a48dd152ba9f",
+        "0x28079c0cd447025c8827646f45e3a89790e18b8d24fd0bb5bcf372e47681c7ef",
+        "0x255d635a259abf4d91b672714a3bc1b5ede61d8e2681ef2ec23dfcca22016d7a",
+        "0xe5f91f7a74ae86e5cf9fe5864d3ab9cf7a026bfbff36a5f6d4a789dc9f1955fd",
+        "0x49f2631327391e64c2e5d9dd9c85098cc7c0b49ea2699ee381bceefbb938711c",
+        "0x98a654905b06e07ddbba886166e1c6183770d89f6cb9e0d751c018c1240ef84f"
       ]
     },
     "E6": {
       "date": "2026-11-20",
-      "until": 1795207812,
-      "escrowId": 9,
-      "lockTx": "0x1978cd114b9042ccf300d80fb8f22fd677ac15fc615a6051bf4501b07e071e73",
+      "until": 1795215612,
+      "escrowId": 58,
+      "lockTx": "0xb17aa030e97c70793a39dd7befc25f6443c787e2462680585c64f74434542ebc",
       "rejected": {
         "step": "E6.forged",
         "reason": "InvalidSignature",
-        "tx": "0xfc260b754de16cc6764212f4eff1c0543006694fb8c92dd82bfab910e8102b90"
+        "tx": "0x7152bf121e7fd1d129e3ca0becbea663ff06d6c3aa5d3af7fc45c9f39cf3a296"
       },
-      "proofHash": "0xf4d76e004fe84c399d94ea5be9371ba2e704ff3515f7322442e704d3a06be5c7",
-      "submitProofTx": "0x3c2e6ecb0906a3bf0d87fc9600560e38c2d84d783b6780980f02b171a57c5c2b"
+      "proofHash": "0x67c19d5ead703b93aa6ae56259249bea8f5909a1d14e93a937af8223a5227929",
+      "submitProofTx": "0x115610d698f3e91277477105830e546a86250d5159c4caecd4475af3ef956a14"
     },
     "P1": {
-      "date": "2026-11-15",
-      "until": 1794779556,
+      "date": "2026-11-20",
+      "until": 1795210944,
       "escrowIds": [
-        165,
-        166,
-        167,
-        168,
-        169
-      ],
-      "budget": "1000000",
-      "stages": [
-        {
-          "stage": "Deposit",
-          "trade": "Pool builder",
-          "beneficiary": "0x911f2f7457cA964C3903332539B44D6734C468b2",
-          "escrowId": 165,
-          "amount": "300000",
-          "lockTx": "0x810c1a5186226adb49d7be5d94973bd88cbe6cd6391f5d24f24ee865280894f3",
-          "outcome": "RELEASED",
-          "proofHash": "0x051ea610f7ded3e296fa7a2a455d3d49895643df9482a7f34e85058ece6a92e4",
-          "submitProofTx": "0x83e6ffe75c2d604499404ae6da1531ca308b8928fa113a8d1cb4fc8d0a8636c1",
-          "reactiveTx": "0x26effd03a05b192776fe17d8cce6584289f56cdb427baa0152697cd541f0af27"
-        },
-        {
-          "stage": "Excavation",
-          "trade": "Excavation crew",
-          "beneficiary": "0x911f2f7457cA964C3903332539B44D6734C468b2",
-          "escrowId": 166,
-          "amount": "200000",
-          "lockTx": "0x6e2801d52cb993caee0f787e5c5f43d89424dac69fbe4e5ddafbd6cfe24072f6",
-          "outcome": "RELEASED",
-          "proofHash": "0x4f0d4676af29d1591db4bf5f364e8c2bf4275bebc2c2bfe899817304638fea42",
-          "submitProofTx": "0xc155416a6465dedc244b84caa5b45d7a344e30967d0a263b697139240348a210",
-          "reactiveTx": "0xeb8a16d0dba96365c5f91d0239778b8f0620b4c6c56659034f1cf103795b5ccb"
-        },
-        {
-          "stage": "Pool shell & liner",
-          "trade": "Pool builder",
-          "beneficiary": "0x911f2f7457cA964C3903332539B44D6734C468b2",
-          "escrowId": 167,
-          "amount": "250000",
-          "lockTx": "0xa3a8a42535d37b4bb96f723a3fdbfb4a85b15da48560221661572da04f1389bf",
-          "outcome": "RELEASED",
-          "proofHash": "0x787a391e5fac38d71aa6ce6c5315cd79ab8f3fe1c4b4e6481358e2c87593f90a",
-          "submitProofTx": "0x86caa95610fa94abee55d2cdbfd55c3d7d220e13545570c38a92d68213e5e44b",
-          "reactiveTx": "0xeb43a0cbe5d4a40b64e01f03cdf95a60e9db9505d357f6a43b36b9b69f065d9f"
-        },
-        {
-          "stage": "Filtration, pump & heating",
-          "trade": "Heating installer",
-          "beneficiary": "0x911f2f7457cA964C3903332539B44D6734C468b2",
-          "escrowId": 168,
-          "amount": "150000",
-          "lockTx": "0x12ab9e8c63e38b73f7908ae092d225ee0d94f7cd441d74781a0965a2ce503b9e",
-          "outcome": "REFUNDED",
-          "refundedBy": "cron",
-          "reactiveTx": "0x928de68b2ac3d6a6d99f14124e301face5c7d44dfd51292692b612c68fcded33"
-        },
-        {
-          "stage": "Handover",
-          "trade": "Pool builder",
-          "beneficiary": "0x911f2f7457cA964C3903332539B44D6734C468b2",
-          "escrowId": 169,
-          "amount": "100000",
-          "lockTx": "0xf8e3f9c4c524eab539c34e58a39529e55ba2238d9f51fcad1fa4b3d3fe4a584c",
-          "outcome": "RELEASED",
-          "proofHash": "0xac9058353844a467180e21476523d7e2379010f9be95a7ddee165de726278aee",
-          "submitProofTx": "0x41919e4ec5d5c00f417cf3d7a90fe9fa72d1c25e72227970a5e759339b157b0b",
-          "reactiveTx": "0x581687477da5efb8501474d758462758ecf5190d995b42626b31f410e0c724bd"
-        }
-      ]
-    },
-    "P1R": {
-      "date": "2026-11-18",
-      "until": 1795010160,
-      "escrowIds": [
-        214,
-        215,
-        216,
-        217,
-        219,
-        218
+        35,
+        36,
+        37,
+        38,
+        39
       ],
       "budget": "1000000",
       "stages": [
@@ -375,73 +301,166 @@
           "stage": "Deposit",
           "trade": "Pool builder",
           "beneficiary": "0x18669a68F1f04C8be8Ebf76F119Ce2fd6973E2f7",
-          "escrowId": 214,
+          "escrowId": 35,
           "amount": "300000",
-          "lockTx": "0x44cb7715608651ac23a86367438732b76190df6f62bce6901dac88397682b5a1",
+          "lockTx": "0xe6a3a93283283a4d764c0d8c34f279ca136ce8e10b4cfaa93f5fb38d6bf4f36d",
           "outcome": "RELEASED",
-          "proofHash": "0xce30598bfe46bff245197040b260eff28142369d09801a28b1065db16c2d852c",
-          "submitProofTx": "0x211dbfa9ac89ab2394e52b0a51161b4b5cd1964af5cc9e61f88e1b8310d7f3aa",
-          "reactiveTx": "0x9e33598e8cea7b70fd040b2f1de257694e08db7f5d9fecc9a3d4643cdaf8d109"
+          "proofHash": "0xdfe200aa8ce0348e74cf8247e1fb70d41f4e6f37cb3084044d8cf484156e0396",
+          "submitProofTx": "0x5b00a76de3e0abe47769844cd3fed3767c8211375b1776457e949eafbc4c0cf7",
+          "reactiveTx": "0x4ea82acbaecdb286a29947a0c28717e8e43e9c469738f915aa55405d0551b254"
         },
         {
           "stage": "Excavation",
           "trade": "Excavation crew",
           "beneficiary": "0xED93a69b6e9761A60782C2BBA80D0ba15Cc8f583",
-          "escrowId": 215,
+          "escrowId": 36,
           "amount": "200000",
-          "lockTx": "0x8a4f0eb894f2b82ca57c7a762db9c7fe7af3fb85f30f638d744d23c452c5d858",
+          "lockTx": "0x8a2a011a9e87782d272c9cb3083e042ce4f659e459b8d50bdbfe3f78857a38c1",
           "outcome": "RELEASED",
-          "proofHash": "0xb9f7263543831446983f0b121902c5f3958a0a49a3ab680e92ffada4b8a1b8a4",
-          "submitProofTx": "0x9190dc6115393a9728bf03f0777f824b672c6f01407fefbb6d4ab038b1c6f61d",
-          "reactiveTx": "0xb740b79206b0af518fb426a499e195fa4beee48a3dc10302513b30b653e7bc01"
+          "proofHash": "0x13c01b19a899d5188998bf2892ccc2174a11883eee8c125990d95b4a67b180d9",
+          "submitProofTx": "0xf3d01537fdb7a2f3dc48411c4689a84f14e8783bd1439a9b2e47745d0d71eede",
+          "reactiveTx": "0xe724bd78659969d57a987329abd044e18a44eb2a036969b2c156e943de912276"
         },
         {
           "stage": "Pool shell & liner",
           "trade": "Pool builder",
           "beneficiary": "0x18669a68F1f04C8be8Ebf76F119Ce2fd6973E2f7",
-          "escrowId": 216,
+          "escrowId": 37,
           "amount": "250000",
-          "lockTx": "0x4736d27758a9276c3bd6549f19f688b819dedc9a921fc3277b835cfbcc74cb41",
+          "lockTx": "0xd7682e0c67a3d3e2dda0cdb8c91d899fc2dbb1c590667aa126544e4846992725",
           "outcome": "RELEASED",
-          "proofHash": "0xa34a360bcfdef2f248df64687edb26f6c90bc65c0f523b71b0d0b1b80b3d43ea",
-          "submitProofTx": "0xedada2e794867acd73296cdd1bbba9ac8f74d8eb0ea4143b0ab42c686fe9c58c",
-          "reactiveTx": "0x3e471bd3567478cde3f3df38027c7cfa74beea92c940e9266bdadfd8137f0d80"
+          "proofHash": "0xb32cafb18ccfcfc31a8f476a1ff194ac3cdc9f59ed0fe1bb59b500e3e2c02759",
+          "submitProofTx": "0xa68c0b6d768ffb229117198aa427c64395977420ad0d001798d6b67bd5d3eda0",
+          "reactiveTx": "0x118cf7566f8f92e3199a427e22925699a635557d53468157409060350ee27197"
         },
         {
           "stage": "Filtration, pump & heating",
           "trade": "Heating installer",
           "beneficiary": "0x156cBf1ca811BcC5b3fD1Aa149abAC122834E228",
-          "escrowId": 217,
+          "escrowId": 38,
           "amount": "150000",
-          "lockTx": "0x11cd534d2e3527f8c222fc06ada672837086477359d4ee8fcfa63b577f3b4497",
+          "lockTx": "0xb3824491c5d5bf8cab346eb7731cf6661203845de8a83ce57c817d1ab1a8cea1",
           "outcome": "REFUNDED",
           "refundedBy": "cron",
-          "reactiveTx": "0x9de4597ded00d9ba03a463c66f86d1a6cdb9252669321b7722b581efb2ce729e"
-        },
-        {
-          "stage": "Filtration, pump & heating",
-          "trade": "New heating installer",
-          "beneficiary": "0x04C1f7553135c031Ca2e9bE6c454CD3d109c6CB2",
-          "escrowId": 219,
-          "amount": "150000",
-          "lockTx": "0x02c22f037f67dc0208a701db4492c75701bbc96e0e3a5dc4476fed9914522c3b",
-          "outcome": "RELEASED",
-          "proofHash": "0x13454dd33e95afc538308b48551cb74682420cd3a015dc6250280b3f7e57a8bd",
-          "submitProofTx": "0x4efd668a3177a5fae265170bacb37389432aa106bc97b1a9169c035a313b2169",
-          "replaces": 217,
-          "reactiveTx": "0xe933864e0fc28e1206905de875b5831cb606412624bd7037d8890da0e802a931"
+          "reactiveTx": "0x1e3a086fe0708bc567efd87ad6caf335270f0792e4b87a0d77e0fedba2763f43"
         },
         {
           "stage": "Handover",
           "trade": "Pool builder",
           "beneficiary": "0x18669a68F1f04C8be8Ebf76F119Ce2fd6973E2f7",
-          "escrowId": 218,
+          "escrowId": 39,
           "amount": "100000",
-          "lockTx": "0xeae50dc728cad5523935da677eb7c909e083a09efe7ba74fd616ab8748db0a21",
+          "lockTx": "0x6086ac249be1ae0fb88970a6b2633fefbcd71fbd00c0c8f4745f1ae15c63fdbf",
           "outcome": "RELEASED",
-          "proofHash": "0xb7d265011faf0e2bc51d3ce33ad1766fccf69397bdff0a4b1241af0104cad0a2",
-          "submitProofTx": "0x422b64afa3d274c5639ebd510ad9ed3def012566ba439ab95b57d22763f8d32a",
-          "reactiveTx": "0xcae70eeb2ed297ca16985fe0896de2b779c165c3116ce4f23d1f85977e102e0f"
+          "proofHash": "0xe5d8d8372f075c1cbad81463ca020dceaba8ed4b45b76e878bb84214afe5fa46",
+          "submitProofTx": "0xafe8abf328e4a8d9dbfe9a7708f0aaa441ac79795ced24522271ce608d39d167",
+          "reactiveTx": "0x8c222846ff62901c29a2c1dc2a4b0800f94eaa251a914ed6defc3331fbbe85ee"
+        }
+      ],
+      "wallets": {
+        "homeowner": "0x25D5B1a643cfCe0D5da95EA696A87BeC36205BEF",
+        "approver": "0x9229e590fa01C521F430865eE96517A2f20D97A0",
+        "trades": [
+          "0x18669a68F1f04C8be8Ebf76F119Ce2fd6973E2f7",
+          "0xED93a69b6e9761A60782C2BBA80D0ba15Cc8f583",
+          "0x156cBf1ca811BcC5b3fD1Aa149abAC122834E228",
+          "0x04C1f7553135c031Ca2e9bE6c454CD3d109c6CB2"
+        ],
+        "roles": {
+          "Homeowner": "0x25D5B1a643cfCe0D5da95EA696A87BeC36205BEF",
+          "Who approves": "0x9229e590fa01C521F430865eE96517A2f20D97A0",
+          "Pool builder": "0x18669a68F1f04C8be8Ebf76F119Ce2fd6973E2f7",
+          "Excavation crew": "0xED93a69b6e9761A60782C2BBA80D0ba15Cc8f583",
+          "Heating installer": "0x156cBf1ca811BcC5b3fD1Aa149abAC122834E228",
+          "New heating installer": "0x04C1f7553135c031Ca2e9bE6c454CD3d109c6CB2"
+        },
+        "source": "Sepolia: one test wallet per role, all controlled by us. The Homeowner sends every lock; Who approves is the designated signer of every stage and sends its proofs; each trade receives on its own address."
+      }
+    },
+    "P1R": {
+      "date": "2026-11-20",
+      "until": 1795211760,
+      "escrowIds": [
+        40,
+        41,
+        42,
+        43,
+        45,
+        44
+      ],
+      "budget": "1000000",
+      "stages": [
+        {
+          "stage": "Deposit",
+          "trade": "Pool builder",
+          "beneficiary": "0x18669a68F1f04C8be8Ebf76F119Ce2fd6973E2f7",
+          "escrowId": 40,
+          "amount": "300000",
+          "lockTx": "0xf6084d075a9e6921e06f10293b4988d3bf0869253fbe107486cc7f63ae6c0a8b",
+          "outcome": "RELEASED",
+          "proofHash": "0xfbf2fddd09018d6a0dae7632d1c5f356b815cea0ad79176523d48dd1020921c9",
+          "submitProofTx": "0x888faad2acae56ac6410a28de963becfae5d6d9a9138fdeb66d29490800b0607",
+          "reactiveTx": "0x88a0fb8ff06603d4a75eae041d2ec06b527a730b5f0fdd475cfd717598608fac"
+        },
+        {
+          "stage": "Excavation",
+          "trade": "Excavation crew",
+          "beneficiary": "0xED93a69b6e9761A60782C2BBA80D0ba15Cc8f583",
+          "escrowId": 41,
+          "amount": "200000",
+          "lockTx": "0xe7fa01b769ca1daaba6cd9a6f82ac74a3affbc48ac4876f43f85dbb270121e32",
+          "outcome": "RELEASED",
+          "proofHash": "0x576b6dce4e15401f04ad4a294509a2261e898013928408afc23e5f5fad8b7bc9",
+          "submitProofTx": "0x61711fff4e96ead14795992ae34e7fe3ffc3b379e521c2d63fefaa21f84ab21c",
+          "reactiveTx": "0xe27e9ab3325a3e906c3dbfe8476587782859f612b00ab89f3678d0e114fe59e6"
+        },
+        {
+          "stage": "Pool shell & liner",
+          "trade": "Pool builder",
+          "beneficiary": "0x18669a68F1f04C8be8Ebf76F119Ce2fd6973E2f7",
+          "escrowId": 42,
+          "amount": "250000",
+          "lockTx": "0x5cc70d9a1ebbb7b319927cc6d804934018085eaff9a6c16de7de519b19449233",
+          "outcome": "RELEASED",
+          "proofHash": "0x5f8c19b0a75811829e6f9c937847cd3bee18ee40494169f6044ecf2c50dcfc7f",
+          "submitProofTx": "0xc5587c8a0ec7ff4caa544e9a229c86f33a2a3785263e54afa876647937a11466",
+          "reactiveTx": "0xa73acf9cfa7ce0faa1fcd280ecff4acb5aea505fa4eb1f8aa3db3d0f9237cbe8"
+        },
+        {
+          "stage": "Filtration, pump & heating",
+          "trade": "Heating installer",
+          "beneficiary": "0x156cBf1ca811BcC5b3fD1Aa149abAC122834E228",
+          "escrowId": 43,
+          "amount": "150000",
+          "lockTx": "0x48fcb39190ae4b1fc6dbcad20e9b76e375846a5a847b5c970f4fc277951934dd",
+          "outcome": "REFUNDED",
+          "refundedBy": "cron",
+          "reactiveTx": "0xab99b26e24c498e32eeb29477c22a7da1e7c7aa4d2e90eb6c45d8842e5c3f78c"
+        },
+        {
+          "stage": "Filtration, pump & heating",
+          "trade": "New heating installer",
+          "beneficiary": "0x04C1f7553135c031Ca2e9bE6c454CD3d109c6CB2",
+          "escrowId": 45,
+          "amount": "150000",
+          "lockTx": "0x25f968513025594a3051b76574fb9a281b47a58665da86b3d3b1f43541d46f5d",
+          "outcome": "RELEASED",
+          "proofHash": "0x9731bacd8260d7b862b32a1963583692ca168b9e1d8ddf2143962ffa17324c16",
+          "submitProofTx": "0xf84e93105b2b6b8f4a9d12f716b12e1bef66fac8ad9c4833349f28c75c02f390",
+          "replaces": 43,
+          "reactiveTx": "0x796cdafc0fdc080a43880b1ab59e402557e24060c851f6bd0402c8ccecbc61fd"
+        },
+        {
+          "stage": "Handover",
+          "trade": "Pool builder",
+          "beneficiary": "0x18669a68F1f04C8be8Ebf76F119Ce2fd6973E2f7",
+          "escrowId": 44,
+          "amount": "100000",
+          "lockTx": "0x6f0ee9c250587002ff3251b16d9ee4590e74d676990da0df997353d95ec907ed",
+          "outcome": "RELEASED",
+          "proofHash": "0xf9ec7cc0381d7cb5afc59bc20166cfa21ccd3ed421ae5ae53dbf0107173d1af7",
+          "submitProofTx": "0xabb77f476686e968622299f2b6844b270e7274fbb825b58ec187207dd3a10add",
+          "reactiveTx": "0xdb4e551eb213ee2454776dccff65528f33ab4853c8cbce51611ab9b75a759bce"
         }
       ],
       "wallets": {
@@ -465,7 +484,7 @@
       }
     },
     "P4R": {
-      "date": "2026-11-18",
+      "date": "2026-11-20",
       "budget": "1000000",
       "stages": [
         {
@@ -473,7 +492,7 @@
           "stage": "Setting out & excavation",
           "trade": "Excavation crew",
           "mode": "stream",
-          "streamId": 5,
+          "streamId": 1,
           "amount": "100000",
           "outcome": "SETTLED"
         },
@@ -482,85 +501,89 @@
           "stage": "Floor slab & walls",
           "trade": "Mason",
           "mode": "task",
-          "escrowId": 220,
+          "escrowId": 46,
           "amount": "70000",
-          "lockTx": "0x87a7f2688bd7752bd695c868e91c240883f30f152d4978bb9c8f6d5da1f1c0a5",
+          "lockTx": "0xae997ec3a728ca8495c2733138bca1d842c9634e26edc00d5276a7e7953e9891",
           "outcome": "RELEASED",
-          "proofHash": "0x3a2e485c560f4fb0670c78212dfaa9f227e179cbfa628243a8a5ee9db4f20b1d",
-          "submitProofTx": "0xd1451492c92fa236f1b456e187662125a6681a4716327134a476ceb7d7ab59ce",
-          "reactiveTx": "0xc2d7cfa4c3accf37c0317003ac15b35c9c7164fd92bee6d47788a3e68459e968"
+          "proofHash": "0xc3de7735b0b57ce8bd8147e635988116c158153d21f64004147839ab5ddb113e",
+          "submitProofTx": "0x4abbc84603646a29e228978021f866ad83edc127f214eadc2df2d3d53df530f3",
+          "reactiveTx": "0x292a195b15b72188b762c2b04d0fe1b50b4643c21629827a846ad774703056a3"
         },
         {
           "step": 3,
           "stage": "Plumbing & pressure test",
           "trade": "Plumber",
           "mode": "task",
-          "escrowId": 221,
+          "escrowId": 47,
           "amount": "70000",
-          "lockTx": "0x9da5ad910370be54581e777447c11606bbb039fe8d87949fe1c03f19028ee34d",
+          "lockTx": "0x939713a3e4eb11b8efaa48a73611602b28ad00ed562bb77ae42ac67c72c21fa2",
           "outcome": "RELEASED",
-          "proofHash": "0x3a2e485c560f4fb0670c78212dfaa9f227e179cbfa628243a8a5ee9db4f20b1d",
-          "submitProofTx": "0x90530a53bd4a3849a697b8532061f48d8661fe4a2e00482f701fbc924478254c",
-          "reactiveTx": "0xb3c7ae3258afa4dedcec05af9eb2c3cb4bf7aaabd29c0994b585b1a623117177"
+          "proofHash": "0xbc9ee3ad96d5b20453560c0de998a57771ce30bac6b39518e9c6525034089a66",
+          "submitProofTx": "0x81d05e3aee4857a9c509742f0358cc22e841f7b42614b185fc42e8310a5a9216",
+          "reactiveTx": "0x55741ce7b441bd82539b188abff403340be197d4caacfb3316f3fb70077c6723"
         },
         {
           "step": 4,
           "stage": "Backfill & coping beam",
           "trade": "Mason",
           "mode": "task",
-          "escrowId": 222,
+          "escrowId": 48,
           "amount": "50000",
-          "lockTx": "0x93fbbf76ff12c8f38fc5b5c335b9dbaa697117c0b6f8ff2925badf5b7c11ec5f",
+          "lockTx": "0x61dee88ae677d8ea95f57e0d1e1b4a71bf9667b9e878f9770725e1b5f88c3fef",
           "outcome": "RELEASED",
-          "proofHash": "0x3a2e485c560f4fb0670c78212dfaa9f227e179cbfa628243a8a5ee9db4f20b1d",
-          "submitProofTx": "0x420d130ec7ba4654b98e163f2b7b2703873d03e1c680e225c9070db36326e4fd",
-          "reactiveTx": "0xd126ec212f5e77e18f1653666e3c31e4bdf60877e88c6a8cf9882ec88b082edd"
+          "proofHash": "0x6dd6c854706749627c26961f6ef167986d71fd6f97bec5ed5284b4fffc819dde",
+          "submitProofTx": "0xf3e895370020b17d378f1314d3ae00fc5359a688c80211767c5ea9d8aea768ff",
+          "reactiveTx": "0xf16c56337ab8ff232066f26fd5dc8886631a3b880aa35382ddbaaa838961069a"
         },
         {
           "step": 5,
           "stage": "Electrical",
           "trade": "Electrician",
           "mode": "task",
-          "escrowId": 223,
+          "escrowId": 49,
           "amount": "60000",
-          "lockTx": "0x1ca25641e38091d03675cc72018ea0072dc9f47ed7b1e8916e7880261b530dc3",
+          "lockTx": "0xc63a46d8163ed25a08696916d21070877219aec242c953ef2b7e9fa45304393b",
           "outcome": "RELEASED",
-          "proofHash": "0x3a2e485c560f4fb0670c78212dfaa9f227e179cbfa628243a8a5ee9db4f20b1d",
-          "submitProofTx": "0xcddfce1d4d27dcd78655b16194d4c64168fc22db8ae927b18b7ba5ae7bd524be",
-          "reactiveTx": "0xd0b6d178d07c3636c99de8789361393d30d62a8572fc52b66af97feba3172799"
+          "proofHash": "0xda7db99c4e7685fc25e75a616708f1e2cac9ff60377cdd0b523c887364a63c6d",
+          "submitProofTx": "0xd0f7fc8b8a3741474458292b0d085518108d3d1bb7fae9ff946d6f9952d04bf4",
+          "reactiveTx": "0xb723d18a7f5eb6e4f1d9bb93bb404d0e2cce903fcdb0fc79b6754babf4ce5c03"
         },
         {
           "step": 6,
           "stage": "Liner & filling",
           "trade": "Liner fitter",
           "mode": "task",
-          "escrowId": 224,
+          "escrowId": 50,
           "amount": "50000",
-          "lockTx": "0x0fc6ac50b0834e24e887d137fe52e426d9fd71da692539efb1d9e97cb1d4eb22",
+          "lockTx": "0xa774490c95043f7b89d2b310edccef57bc7d2c99ea07831e527d1592be8de9f7",
           "outcome": "RELEASED",
-          "proofHash": "0x3a2e485c560f4fb0670c78212dfaa9f227e179cbfa628243a8a5ee9db4f20b1d",
-          "submitProofTx": "0xe491f5a6e4630bb3830dacf5804a2c6c262055ad57a7505b3e528ea3e5702039",
-          "reactiveTx": "0xf06c78d50d89a76dfaaf9bb6ff8eb3be47fae0e4e031d9c6c143815a57fd6a75"
+          "proofHash": "0x8bf279359e067c3b3028a0904b2e224b7e5f97d2edcc86b831ea455cfcdc7a10",
+          "submitProofTx": "0xe7a3a7aec91adf4e4bdcfc253d74a59d4df940697d692999a2190a2ae7db56a9",
+          "reactiveTx": "0x94c8dbaeaecdae0586aadde79d4ab27cc8dbb7db6ea72957ee5174d372bd4e87"
         },
         {
           "step": 7,
           "stage": "Plant room: filtration & heat pump",
           "trade": "Installer",
           "mode": "task",
-          "escrowId": 225,
+          "escrowId": 51,
           "amount": "50000",
-          "lockTx": "0xc95a28681fa89d2ec8dfa9d37b9d7b122bdde0d9b2dd38016afcb5b800725b0f",
+          "lockTx": "0x27f60bdb604fd82523bc989318194018d2d7d83a7da274875af08e057d3fdeac",
           "outcome": "RELEASED",
-          "proofHash": "0x3a2e485c560f4fb0670c78212dfaa9f227e179cbfa628243a8a5ee9db4f20b1d",
-          "submitProofTx": "0x584eca0b12858d5ab877743b6cd38f1bf646b6cf560deaa727ab3f796e22270f",
-          "reactiveTx": "0xc1a671944d74cd454b098c941d0a85eb6193bfd5c2a49adfb7e55795a0b0fc5b"
+          "proofHash": "0x9e359d956d3d8c089c2dd2e9696f562d66568e09f106e85d0713fa14945e68a7",
+          "submitProofTx": "0x0a002dc380b6c818b94997c584517cffefc97ad2d9720f43f8fc312273d8a2c0",
+          "reactiveTx": "0xdbcac8fadd5f2869b38561a56175b702073579c4ecae7c18e782a3f4d8c7843c"
         },
         {
           "step": 8,
           "stage": "Coping, paving & garden",
           "trade": "Landscaper",
           "mode": "stream",
-          "streamId": 7,
+          "streamId": 2,
+          "streamIds": [
+            2,
+            3
+          ],
           "amount": "100000",
           "outcome": "SETTLED"
         }
@@ -570,7 +593,7 @@
           "role": "Excavation crew",
           "beneficiaryLabel": "Excavation crew",
           "step": 1,
-          "streamId": 5,
+          "streamId": 1,
           "ratePerDay": "50000",
           "cap": "100000",
           "retention": "10000",
@@ -581,17 +604,17 @@
           "events": [
             {
               "kind": "opened",
-              "tx": "0x34dd90964f67b53b152dc7c708395daad646b1fc6fc3b90e7ac680687ce4e9bf"
+              "tx": "0xccea05f7428239836b3c8cb6556d798a38564250433e2a68d84e5527738ccca6"
             },
             {
               "kind": "accepted",
-              "tx": "0x9542a75f3be2d331ab84578115639c079931e03bf8f854d065e4b7e6a2a4f7d5"
+              "tx": "0x25b7855321c6c253fa81e9d58af71dd5152d9081b0c48c7994615f6b83a07a31"
             }
           ],
           "callbacks": [
             {
               "kind": "settleRetention",
-              "tx": "0x2fc0d88e98cee13017c7d1471b904cb8c10727d69d67ca48521f7415411e933e",
+              "tx": "0xd1764943d1339750ad0ca6dee549de923212c8eccb53daadf669a6a8a1e0d089",
               "amount": "10000"
             }
           ]
@@ -600,7 +623,7 @@
           "role": "Landscaper",
           "beneficiaryLabel": "Landscaper",
           "step": 8,
-          "streamId": 6,
+          "streamId": 2,
           "ratePerDay": "33000",
           "cap": "100000",
           "retention": "0",
@@ -609,30 +632,30 @@
           "events": [
             {
               "kind": "opened",
-              "tx": "0xaf633e704403cdb47a1d41df0959d32647e97f904ce44ef45a26472e72e01e31"
+              "tx": "0x00fbd11ea01e1ed5b20cb8250d44d8656366e801a535e6e43b7c1a5dff22cdef"
             },
             {
               "kind": "checked-in",
-              "tx": "0xa8fb6218d1e5902a9fa8e0df7bf337a5ca6fab318fe22c0b0d615daba8648bb2"
+              "tx": "0x8e935740e06f4064a71ae86076b220502854f6eec79add753513c92a8fcd3bba"
             },
             {
               "kind": "paused",
-              "tx": "0xbd5361f3731625450385e8baba42258421161c854259efe56b1e1820b9fae10a"
+              "tx": "0xb1b7e58714a7024d34b2007c1344da6dd37b38bd1756ba2447a7041d2e5bb9db"
             },
             {
               "kind": "stopped",
-              "tx": "0x0bd035ad070841cf839738ea15fed5d248adac21a6477079bd692c7758c49007"
+              "tx": "0x00db94afb4b1251dc120c06a37fa98d1fd08016f12111bdfc958f93c19ad7d44"
             }
           ],
           "paused": {
             "by": "reactive",
             "reason": "no-check-in"
           },
-          "stoppedTx": "0x0bd035ad070841cf839738ea15fed5d248adac21a6477079bd692c7758c49007",
+          "stoppedTx": "0x00db94afb4b1251dc120c06a37fa98d1fd08016f12111bdfc958f93c19ad7d44",
           "callbacks": [
             {
               "kind": "pauseForAbsence",
-              "tx": "0xbd5361f3731625450385e8baba42258421161c854259efe56b1e1820b9fae10a"
+              "tx": "0xb1b7e58714a7024d34b2007c1344da6dd37b38bd1756ba2447a7041d2e5bb9db"
             }
           ]
         },
@@ -640,7 +663,7 @@
           "role": "Landscaper",
           "beneficiaryLabel": "Second landscaper",
           "step": 8,
-          "streamId": 7,
+          "streamId": 3,
           "ratePerDay": "33000",
           "cap": "34000",
           "retention": "0",
@@ -650,17 +673,17 @@
           "events": [
             {
               "kind": "opened",
-              "tx": "0xf86fc80b452728a9328c8368fa4b1a8c7978c6f49427db6d00898eaaf512198b"
+              "tx": "0xd564a7ea3c6181a2eeaab78c1a4fabc522b043c215b28678583c2375f1a6370f"
             },
             {
               "kind": "accepted",
-              "tx": "0x2cf71ecf4d27e89107fd3d2c87e273349de05b6093d6e8f582e6e2d5b2d628cf"
+              "tx": "0xd6de7c7805ba2fbe7238c27ff58144aa4678157f2aba5167066b3bc782e50c3c"
             }
           ],
           "callbacks": [
             {
               "kind": "settleRetention",
-              "tx": "0xe04794915d79ab6a1183a9f577553699f4a2b2e3a78563c2e7875b9434aa8fff"
+              "tx": "0xd6de7c7805ba2fbe7238c27ff58144aa4678157f2aba5167066b3bc782e50c3c"
             }
           ]
         }
@@ -670,49 +693,49 @@
           "label": "Pool kit (panels) & fittings to seal",
           "amount": "120000",
           "beforeStep": 2,
-          "tx": "0x6b09929ee46a4b865e8d749a28ad140821b4bb8f8fcfc6545d524d7417a7b657"
+          "tx": "0x39ae6ad42753dc97e39116c3e80b9b033a3a56f0160d1e225249de19115bc93b"
         },
         {
           "label": "Concrete, rebar, drainage gravel",
           "amount": "50000",
           "beforeStep": 2,
-          "tx": "0x6b10be75b8f4bd63fa07725c2c0b85c5828a7a31265d31b7e0d47f2c9e4c78cf"
+          "tx": "0xc6f76470f681098a4a6eceaff19f870f6b9c5006e9ad6ccee46486303c70d394"
         },
         {
           "label": "PVC pressure pipes & fittings",
           "amount": "30000",
           "beforeStep": 3,
-          "tx": "0xdaf35f9595ed509d58ec39c057630440663710048d84bff8c57a5a591fde7400"
+          "tx": "0x45615f99f9080a5ec62951c6a7653e10cfde58fa1f121081287fab1d58e176d9"
         },
         {
           "label": "Buried cable, switch box, 2 lights",
           "amount": "30000",
           "beforeStep": 5,
-          "tx": "0x8e3f13df608ee388d57ed1552a9183f58142bf77e38aaa8b27d2b1233d78f10d"
+          "tx": "0x04aec4d17150eed5543d642f8f6783b4a07615259af88668ed30cff4b38c5f14"
         },
         {
           "label": "Liner",
           "amount": "50000",
           "beforeStep": 6,
-          "tx": "0xca7dbb28c558ffd7816454c16593f65c0f53c2dbb4b4f67fbfc3463eac7ea1a3"
+          "tx": "0xcf9eef7dae63d3b8e266b2bff16e55deca7b84525dbf21b871d7fd4c44fccce9"
         },
         {
           "label": "Pump & sand filter",
           "amount": "50000",
           "beforeStep": 7,
-          "tx": "0x759a8ea9a568a486629bb76cb9811c349be57f38821368b04c276d0fc7125faa"
+          "tx": "0xf9d8edf546f3bd6dd70de2c8aca9aa4573ae08d076e7e2a9783b5c693c49739c"
         },
         {
           "label": "Heat pump",
           "amount": "70000",
           "beforeStep": 7,
-          "tx": "0x624ae4480520d8ef0fd7afa4ea8430b967373636176a8fedd567cc2627965489"
+          "tx": "0xe77afadf467415b1e7d77b70cc92e0f9114ac8b073b6029250119f7268aad10b"
         },
         {
           "label": "Coping, paving, plants",
           "amount": "50000",
           "beforeStep": 8,
-          "tx": "0x109d60859be8232c3d516f901b043fe11814c297a5d70b94bf78fb712cbf4db7"
+          "tx": "0xce821589f16d8bacb23c4a868cb70f7a165ea637cd3013c74eb9d476bdb7b030"
         }
       ],
       "wallets": {
@@ -825,6 +848,26 @@
         "lockTx": "0xc40155b45d7ec428bd221dc827749fa3975bcb9926b00d98df2612523c4b46c2",
         "reactiveRefundRequestedTx": "0xa2c96696eaf68af852bbf682f92ae8870fae446f30d092d822c9b07de0571aaa",
         "callbackFundsRefundedTx": "0xddc2677f8e5f0d40c222455f02d0513d457d2526e8e6f7220a930321deba9960"
+      }
+    },
+    {
+      "date": "2026-11-20",
+      "beneficiary": "0x911f2f7457cA964C3903332539B44D6734C468b2",
+      "success": {
+        "escrowId": 1,
+        "amountUsdc": "5",
+        "proofHash": "0xf1b2b035948a843f9ad659a8cdffaeca2d541489e18f8d8c33ee5576b98b4817",
+        "lockTx": "0xb4c9efe2005fd696c066cd50fffc264939b732001f77b6fa91fc4324903d260f",
+        "originSubmitProofTx": "0x9d1b23405513befb55aa91241b3bfcf34e5918d247b98cd118955393af23b7d4",
+        "reactiveReleaseRequestedTx": "0xfef5c367b1bac6b0a7b6a95f46a42594d72bb945b15aeee40a3da311f96d18e4",
+        "callbackFundsReleasedTx": "0xa5b2c5085f47d346d2b5c6ba2cb743b141f555f21b0c4325d2691754b0f35166"
+      },
+      "cronRefund": {
+        "escrowId": 2,
+        "amountUsdc": "5",
+        "lockTx": "0x629502121e3fbd06a5d2fa51a582eeb0689e4568db5c5a46d790a1c30ac1b24d",
+        "reactiveRefundRequestedTx": "0x5a30f8c5c6b9428109f85c0383464b248edb3cadb6d3612e21bf3c5bf47af6b6",
+        "callbackFundsRefundedTx": "0x85543bf4e369c0f43e4ed41a733ea6d9a9a44d3d3ba6fbd5e25ab6dd65878268"
       }
     }
   ],

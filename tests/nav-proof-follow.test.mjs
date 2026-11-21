@@ -11,13 +11,13 @@ import { t } from '../apps/web/src/copy/en.js';
 
 const src = (...p) => readFileSync(join(ROOT, 'apps', 'web', 'src', ...p), 'utf8');
 const row = (escrowId, step, kind) => ({ escrowId, step, kind });
-const P1_ROWS = [row('214', 1, 'lock'), row('214', 1, 'proof'), row('214', 1, 'release'), row('214', 1, 'reactive'),
-  row('217', 4, 'lock'), row('217', 4, 'refund'), row('217', 4, 'reactive'), row('219', 4, 'lock'), row('219', 4, 'release')];
+const P1_ROWS = [row('40', 1, 'lock'), row('40', 1, 'proof'), row('40', 1, 'release'), row('40', 1, 'reactive'),
+  row('43', 4, 'lock'), row('43', 4, 'refund'), row('43', 4, 'reactive'), row('45', 4, 'lock'), row('45', 4, 'release')];
 
 test('P1: the transaction of the moment is "now", the rest of its plan step "step", the others nothing', () => {
-  assert.deepEqual(proofRowsFocus(P1_ROWS, { event: 'FundsLocked', escrowId: '214' }), ['now', 'step', 'step', 'step', null, null, null, null, null]);
+  assert.deepEqual(proofRowsFocus(P1_ROWS, { event: 'FundsLocked', escrowId: '40' }), ['now', 'step', 'step', 'step', null, null, null, null, null]);
   // A refund is decided by Reactive: its Lasna decision is part of the moment; the re-locked escrow is the same step.
-  assert.deepEqual(proofRowsFocus(P1_ROWS, { event: 'FundsRefunded', escrowId: 217 }), [null, null, null, null, 'step', 'now', 'now', 'step', 'step']);
+  assert.deepEqual(proofRowsFocus(P1_ROWS, { event: 'FundsRefunded', escrowId: 43 }), [null, null, null, null, 'step', 'now', 'now', 'step', 'step']);
   assert.deepEqual(proofRowsFocus(P1_ROWS, null), P1_ROWS.map(() => null));
   assert.deepEqual(proofRowsFocus(P1_ROWS, { event: 'FundsLocked', escrowId: '999' }), P1_ROWS.map(() => null));
 });

@@ -85,7 +85,7 @@ test('P4 plan view: 8 materials to order at the opening, delivered later, the va
   assert.ok(planRows('P4').find((r) => r.n === 8).proofs.some((p) => p.kind === 'pauseForAbsence'), 'the Reactive pause');
   assert.ok(open.every((m) => m.proof && /etherscan/.test(m.proof.href)), 'every material: its purchase');
   assert.equal(new Set(open.map((m) => m.proof.href)).size, 8, 'eight distinct purchases');
-  assert.match(html, /Our real testnet run of 18 Nov 2026/);
+  assert.match(html, /Our real testnet run of 20 Nov 2026/);
   assert.doesNotMatch(html, /Simulated/);
   assert.equal(runDate('2026-11-17'), '17 Nov 2026');
   assert.equal(runDate('2026-13-01'), null);

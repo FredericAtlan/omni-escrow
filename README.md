@@ -107,8 +107,8 @@ cockpit shows it.
 - **Safety nets.** Fallback when Reactive is silent (`recordVerification()` then `claimFallback()`), manual `refund()`
   after the deadline, late callbacks skipped (`CallbackSkipped`). Callback gas management (`coverDebt()`, alert
   threshold).
-- **Security reviews.** Reports in `docs/security/`; what the deployed contracts still lack is listed in
-  [Deployed today vs. fixed in code](#deployed-today-vs-fixed-in-code).
+- **Security reviews.** Reports in `docs/security/`; what the November review changed, now deployed, is listed in
+  [Fixed after the November review](#fixed-after-the-november-review).
 - **Eleven scenarios played on testnet** (Sepolia ↔ Lasna), each replayed in order and shuffled
   (`scripts/replay-campaign.mjs`), with no key in the repository:
 
@@ -137,19 +137,19 @@ the architecture boards in [docs/architecture/](docs/architecture/01-overview.md
 
 ## Proofs (live on testnet)
 
-The values below are filled in by `scripts/readme-proofs.mjs` from `deployments/testnet.json` (v2, latest proof run on 2026-11-14, escrows 159 and 160).
+The values below are filled in by `scripts/readme-proofs.mjs` from `deployments/testnet.json` (v3, latest proof run on 2026-11-20, escrows 54 and 55).
 Each transaction was verified on-chain before entering the allowlist of the secret scanner.
 A value that was not recorded is never made up.
 
 | Slot | Description | Value |
 |---|---|---|
-| `SEPOLIA_DAO_ESCROW_ADDRESS` | DAOEscrow address on Ethereum Sepolia | [`0x63b300d8EB4a8DF52DaD3f2715297897d3a0d69A`](https://sepolia.etherscan.io/address/0x63b300d8EB4a8DF52DaD3f2715297897d3a0d69A) |
-| `SEPOLIA_PROOF_VERIFIER_ADDRESS` | ProofVerifier address on Ethereum Sepolia | [`0x7aDb81Da9Bee4aC04e65f506501a887e89482B17`](https://sepolia.etherscan.io/address/0x7aDb81Da9Bee4aC04e65f506501a887e89482B17) |
-| `LASNA_REACTIVE_CONTRACT_ADDRESS` | Reactive contract address on Reactive Lasna | [`0x0dC37369338B249b4c30D3edc86c1887D1C3DCc1`](https://lasna.reactscan.net/address/0x0dC37369338B249b4c30D3edc86c1887D1C3DCc1) |
-| `TX_SOURCE_MILESTONE_VERIFIED` | Origin transaction: `submitProof()` emitting `MilestoneVerified` (Sepolia) | [`0xe8b87c9f8fe7b0a5903507e9fce2e61888dcdd0095cc5f1e11bfdf3dc31e2113`](https://sepolia.etherscan.io/tx/0xe8b87c9f8fe7b0a5903507e9fce2e61888dcdd0095cc5f1e11bfdf3dc31e2113) |
-| `TX_REACTIVE_LASNA` | Reactive transaction on Lasna | [`0xfe8919651d1b8738091ea9771583e5d9ba2198e78ba4fdc542bb7443b865ac3d`](https://lasna.reactscan.net/tx/0xfe8919651d1b8738091ea9771583e5d9ba2198e78ba4fdc542bb7443b865ac3d) |
-| `TX_CALLBACK_RELEASE_FUNDS` | Callback `releaseFunds()` emitting `FundsReleased` (Sepolia) | [`0x3136ef973003087a5838297a2526b679a970f17c27fd72e492f53f4e49e3181e`](https://sepolia.etherscan.io/tx/0x3136ef973003087a5838297a2526b679a970f17c27fd72e492f53f4e49e3181e) |
-| `TX_CRON_REFUND_EXPIRED` | CRON refund `refundExpired()` emitting `FundsRefunded` (Sepolia) | [`0xddc2677f8e5f0d40c222455f02d0513d457d2526e8e6f7220a930321deba9960`](https://sepolia.etherscan.io/tx/0xddc2677f8e5f0d40c222455f02d0513d457d2526e8e6f7220a930321deba9960) |
+| `SEPOLIA_DAO_ESCROW_ADDRESS` | DAOEscrow address on Ethereum Sepolia | [`0x4625d07fD20c4325D80E54A8d38E4De93915c6De`](https://sepolia.etherscan.io/address/0x4625d07fD20c4325D80E54A8d38E4De93915c6De) |
+| `SEPOLIA_PROOF_VERIFIER_ADDRESS` | ProofVerifier address on Ethereum Sepolia | [`0x6F3ABfa7ca696b09ab6437B7e43C2Ea816fC64a5`](https://sepolia.etherscan.io/address/0x6F3ABfa7ca696b09ab6437B7e43C2Ea816fC64a5) |
+| `LASNA_REACTIVE_CONTRACT_ADDRESS` | Reactive contract address on Reactive Lasna | [`0xb4B2Fe9dDd0232284FACcb1FA17Fe38D233dC0e9`](https://lasna.reactscan.net/address/0xb4B2Fe9dDd0232284FACcb1FA17Fe38D233dC0e9) |
+| `TX_SOURCE_MILESTONE_VERIFIED` | Origin transaction: `submitProof()` emitting `MilestoneVerified` (Sepolia) | [`0x88f0898809970b37ba721588eeba9a84910b31e6706e44e7d74fba5583f5e11c`](https://sepolia.etherscan.io/tx/0x88f0898809970b37ba721588eeba9a84910b31e6706e44e7d74fba5583f5e11c) |
+| `TX_REACTIVE_LASNA` | Reactive transaction on Lasna | [`0xa4121258784f5e1a731bea8abb93bba8a40e4b702a259e3a13054f738e320680`](https://lasna.reactscan.net/tx/0xa4121258784f5e1a731bea8abb93bba8a40e4b702a259e3a13054f738e320680) |
+| `TX_CALLBACK_RELEASE_FUNDS` | Callback `releaseFunds()` emitting `FundsReleased` (Sepolia) | [`0x270ee895764f43fe02a6e39b4c166c3ee9024610943f8f2ce95ad09fb8eb76ea`](https://sepolia.etherscan.io/tx/0x270ee895764f43fe02a6e39b4c166c3ee9024610943f8f2ce95ad09fb8eb76ea) |
+| `TX_CRON_REFUND_EXPIRED` | CRON refund `refundExpired()` emitting `FundsRefunded` (Sepolia) | [`0xa6fffb37ffe2f7f5461620958cde39f80197cce0b5433644582e99dfdd017cc7`](https://sepolia.etherscan.io/tx/0xa6fffb37ffe2f7f5461620958cde39f80197cce0b5433644582e99dfdd017cc7) |
 | `DEMO_VIDEO_URL` | Demo video (1:35) | https://youtu.be/gE2sI9hxdkY |
 
 ## Quick start
@@ -234,19 +234,19 @@ full test command adds `graph codegen`, `graph build` and the cockpit build: see
   [docs/security/SECURITY-REVIEW.md](docs/security/SECURITY-REVIEW.md), and a second review of the resync mechanism:
   [docs/security/RESYNC-REVIEW.md](docs/security/RESYNC-REVIEW.md). The medium findings of those two reviews that
   affect the same-chain deployment were fixed and deployed in v2; one medium item (N-6) only applies to the future
-  cross-chain version. Later findings are fixed in code but not deployed yet:
-  [Deployed today vs. fixed in code](#deployed-today-vs-fixed-in-code).
+  cross-chain version. Later findings are fixed and deployed in v3 (20 November):
+  [Fixed after the November review](#fixed-after-the-november-review).
 - A pre-publication check (`npm run opsec:airlock`) scans the whole history and the exported tree (keys, tokens,
   `.env` files, local paths, e-mail addresses), runs a lexical audit and checks this README and the license.
 
-## Deployed today vs. fixed in code
+## Fixed after the November review
 
-The contracts live on testnet are the second version (`deployments/testnet.json`). A review in November found the
-weaknesses below. Those in the first table are fixed in the code of the next version, with tests, and will be
-redeployed on 24–26 November: until then, the deployed contracts still have them. Those in the second table are
-accepted: the next version does not remove them.
+The contracts live on testnet are the third version (`deployments/testnet.json`), redeployed on 20 November. A review
+in November found the weaknesses below. Those in the first table are fixed in this version, with tests; the second
+version (`deployments/archive/testnet-v2.json`, still used by the E1 and E4 stacks) has them. Those in the second
+table are accepted: the third version does not remove them.
 
-| Fixed in code, not deployed yet | On-chain today | In the fixed code |
+| Fixed in the third version | Second version | Third version (deployed) |
 |---|---|---|
 | A paused stream, or one under a long warranty, keeps the stream relay's CRON billed | present | paused streams leave the list; long warranties are parked |
 | A Homeowner pause can freeze the holdback the Trade has earned | present | pauses share a 30-day budget, then the Trade can end the stream |

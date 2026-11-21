@@ -1,5 +1,5 @@
 // Workflow graph of P1 'Pool project' (logic/plan-graph.js): nodes, state of each escrow at the
-// time cursor in Simulate (fixture p1.json) and in Real run (escrows #165 to #169 of config/live-scenarios.json),
+// time cursor in Simulate (fixture p1.json) and in Real run (escrows #35 to #39 of config/live-scenarios.json),
 // the CRON → heating edge, and a layout that fits 1280×720 without horizontal scroll.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -49,7 +49,7 @@ test('P1 graph nodes: you, vault, 6 escrows, the 4 trades with their imposed lab
   assert.deepEqual(Object.values(TRADE_NODE).sort(), [...trades].sort());
 
   // Real run: the testnet escrows of config/live-scenarios.json, in step order.
-  assert.deepEqual(LIVE_CONFIG.P1.escrowIds, [214, 215, 216, 217, 219, 218]);
+  assert.deepEqual(LIVE_CONFIG.P1.escrowIds, [40, 41, 42, 43, 45, 44]);
   const live = buildPlanGraph(PLAN_P1, await liveEvents(), null, { escrowIds: P1_IDS });
   assert.deepEqual(live.nodes.filter((n) => n.id.startsWith('escrow-')).map((n) => n.id), P1_IDS.map((id) => `escrow-${id}`));
 
@@ -95,7 +95,7 @@ test('Simulate (p1.json): each escrow node carries its ABI state at the cursor; 
   assert.ok(!end.edges.some((e) => e.id.startsWith('cron-') && e.id !== 'cron-escrow-4'), 'one CRON edge: the heating step');
 });
 
-test('Real run (simulated subgraph answer of #165..#169): states at the cursor, CRON → #168 active after its refund', async () => {
+test('Real run (simulated subgraph answer of #35..#39): states at the cursor, CRON → #38 active after its refund', async () => {
   const events = await liveEvents();
   const response = p1LiveResponse().data.escrows;
   const g = (t) => buildPlanGraph(PLAN_P1, events, t, { escrowIds: P1_IDS });
@@ -104,12 +104,12 @@ test('Real run (simulated subgraph answer of #165..#169): states at the cursor, 
   assert.equal(states(g(v0))[0], STATE.VERIFIED);
   assert.equal(states(g(Number(response[0].closedAt)))[0], STATE.RELEASED);
   const heating = response.findIndex((e) => e.status === 'REFUNDED');
-  assert.equal(P1_IDS[heating], '168', 'the heating step is escrow #168');
+  assert.equal(P1_IDS[heating], '38', 'the heating step is escrow #38');
   const refundAt = Number(response[heating].closedAt);
-  assert.equal(edgeOf(g(refundAt - 1), 'cron-escrow-168').data.active, false);
+  assert.equal(edgeOf(g(refundAt - 1), 'cron-escrow-38').data.active, false);
   const after = g(refundAt);
   assert.equal(states(after)[heating], STATE.REFUNDED);
-  assert.equal(edgeOf(after, 'cron-escrow-168').data.active, true);
+  assert.equal(edgeOf(after, 'cron-escrow-38').data.active, true);
   assert.deepEqual(states(g(null)), [STATE.RELEASED, STATE.RELEASED, STATE.RELEASED, STATE.REFUNDED, STATE.RELEASED]);
 });
 

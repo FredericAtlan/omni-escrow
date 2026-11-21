@@ -10,12 +10,15 @@
 // The full recount from the chain alone is scripts/onchain-ledger.mjs (no subgraph, no key): its command is returned.
 // Pure module (node --test).
 import { RUN_KEYS } from './reactive-decisions.js';
+import { offsetOf, registryVersion, subgraphStack } from '../../../../packages/subgraph/shared/stacks.mjs';
 
 const micro = (v) => {
   if (typeof v === 'string' && /^\d+$/.test(v)) return Number(v);
   return Number.isSafeInteger(v) && v >= 0 ? v : null;
 };
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
+// Width of one stack's id range in the subgraph (packages/subgraph/shared/stacks.mjs: offsets one million apart).
+const STACK_SPAN = 1_000_000;
 
 /** Escrows of the snapshot by id (the snapshot keeps the subgraph responses as recorded). */
 export function indexedEscrows(snapshot) {
@@ -30,6 +33,20 @@ export function indexedEscrows(snapshot) {
     }
   };
   walk(snapshot?.responses);
+  return out;
+}
+
+/**
+ * Escrows of the snapshot that belong to the main stack of a deployment, keyed by their contract id: the v3 main stack
+ * is indexed under its offset (3,000,000), the v2 one under the bare ids (below every offset). Never another stack's
+ * escrow under the same number. deployment: the run's own registry (its "version").
+ */
+export function runIndexedEscrows(snapshot, deployment) {
+  const offset = offsetOf(subgraphStack(null, registryVersion(deployment) ?? 'v2'));
+  const out = new Map();
+  for (const [id, e] of indexedEscrows(snapshot)) {
+    if (id >= offset && id < offset + STACK_SPAN) out.set(id - offset, e);
+  }
   return out;
 }
 
@@ -92,7 +109,8 @@ export function runBalance(deployment, scenarioId, snapshot = null) {
   const firstLocks = budget === null ? locked : budget - bought;
   const relocked = Math.max(0, Math.min(refunded, locked - firstLocks));
 
-  const indexed = indexedEscrows(snapshot);
+  // The snapshot holds subgraph ids: a run of the v3 main stack carries the v3 offset (deployment = its own registry).
+  const indexed = runIndexedEscrows(snapshot, deployment);
   const mismatches = [];
   let matched = 0;
   let of = 0;

@@ -78,9 +78,13 @@ export function p4ReplayEvents(record) {
         const kind = e.kind;
         if (!ACTOR[kind]) continue;
         const stop = kind === 'stopped';
+        // A stream with no retention is settled by its acceptance itself (v3: StreamAccepted and RetentionSettled in
+        // the homeowner's transaction): no Reactive callback, the accept carries the payment.
+        const settles = kind === 'accepted' && callbacks.some((c) => c?.kind === 'settleRetention' && c.tx === e.tx);
         push({
           ...base, kind, tx: e.tx,
           ...(stop ? { paid: big(s.paidToArtisan), back: big(s.refundedToPayer), amount: big(s.paidToArtisan) } : {}),
+          ...(settles ? { settles: true, paid: big(s.paidToArtisan), amount: big(s.paidToArtisan) } : {}),
         });
       }
       for (const c of callbacks) {
@@ -143,6 +147,7 @@ export function p4StateAt(record, index) {
     else if (ev.kind === 'approval') s.status = 'approved';
     else if (ev.kind === 'release') { s.status = 'paid'; s.paid = ev.paid; }
     else if (ev.kind === 'opened') { s.status = 'streaming'; if (ev.relocked) { relocked = true; relockedAmount += ev.cap ?? 0n; } }
+    else if (ev.kind === 'accepted' && ev.settles) { s.status = 'settled'; s.paid = ev.paid; }
     else if (ev.kind === 'checked-in' || ev.kind === 'accepted') s.status = s.status === 'paused' ? 'paused' : ev.kind === 'accepted' ? 'accepted' : 'streaming';
     else if (ev.kind === 'paused') s.status = 'paused';
     else if (ev.kind === 'stopped') { s.status = 'stopped'; s.paid = ev.paid; s.back = ev.back; back += ev.back; }

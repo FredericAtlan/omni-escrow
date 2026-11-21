@@ -261,6 +261,11 @@
   },
   {
     "type": "error",
+    "name": "ZeroProofHash",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "ZeroSigner",
     "inputs": []
   }

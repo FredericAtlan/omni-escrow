@@ -1,5 +1,5 @@
 // Steps and Proof levels of P1 in Real run (logic/plan-proof.js), from a subgraph answer of the
-// escrows #165 to #169 shaped like the live subgraph (tests/cockpit-plan-live-p1.mjs, no invented address).
+// escrows #35 to #39 shaped like the live subgraph (tests/cockpit-plan-live-p1.mjs, no invented address).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STATE } from '../apps/web/src/logic/escrow-states.js';

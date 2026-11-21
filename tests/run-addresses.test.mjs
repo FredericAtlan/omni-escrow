@@ -6,10 +6,10 @@ import { runAddresses, shortAddress } from '../apps/web/src/logic/run-addresses.
 import { renderPlanView } from '../apps/web/src/pool3d/plan-view.js';
 import { recordedRegistryOf } from '../apps/web/src/data/recorded-registry.js';
 
-// Phase 2 (v3 redeploy, 20/11): the recorded runs P1R and P4R were made on v2; once testnet.json is v3 they are read on the
-// archived v2 registry (data/recorded-registry.js), so the expected addresses come from the same registry.
+// Phase 2 (v3 redeploy, 20/11): the recorded runs P1R and P4R are read on the registry of their deployment
+// (data/recorded-registry.js); both were replayed on v3, so the expected addresses come from that same registry.
 const DEP = recordedRegistryOf('P1');
-assert.equal(recordedRegistryOf('P4'), DEP, 'P1R and P4R share their deployment (v2)');
+assert.equal(recordedRegistryOf('P4'), DEP, 'P1R and P4R share their deployment (v3)');
 
 test('P1: contracts of the main stack and one wallet per role (lot R, 18/11), each under its own name', () => {
   const a = runAddresses(DEP, 'P1');
@@ -60,5 +60,5 @@ test('plan view: the Addresses block lists the explorer links of both runs', () 
     for (const x of runAddresses(DEP, id)) assert.ok(html.includes(`href="${x.url}"`), `${id} ${x.label}`);
   }
   assert.match(renderPlanView('P1'), /one test wallet per role, all controlled by us/);
-  assert.match(renderPlanView('P1'), /Our real testnet run of 18 Nov 2026: .*paid when Who approves \(a wallet apart from the homeowner\) approved it/);
+  assert.match(renderPlanView('P1'), /Our real testnet run of 20 Nov 2026: .*paid when Who approves \(a wallet apart from the homeowner\) approved it/);
 });

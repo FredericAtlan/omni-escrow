@@ -8,6 +8,7 @@ import { STATE } from './escrow-states.js';
 import { proofLink } from './explorers.js';
 import { fixtureEvents, fixtureMarkers } from './fixtures.js';
 import { createLiveSource } from './sources/live-source.js';
+import { indexedEscrowId } from './stacks.js';
 import { amountLabel, escrowIdsFor } from './live-scenarios.js';
 import { formatDemoAmount } from './demo-data.js';
 import { summary, t } from '../copy/en.js';
@@ -689,11 +690,21 @@ export function shareTotal(plan) {
 
 /**
  * Live source of a plan in Real run: only its own escrows (config/live-scenarios.json escrowIds); without association
- * the source is 'not-run' and never calls fetch.
+ * the source is 'not-run' and never calls fetch. indexStack (data/recorded-registry.js recordedIndexStack): the
+ * subgraph stack of the recorded run ('v3' once replayed on the v3 main stack); the subgraph and the snapshot are read
+ * under the offset ids, and the events are handed back under the contract ids the record and the screen use.
  */
 export function createPlanLiveSource(planId, config, options) {
   const ids = escrowIdsFor(planId, config);
-  return ids === null
-    ? createLiveSource({ ...options, escrowId: null })
-    : createLiveSource({ ...options, escrowId: ids[0], escrowIds: [...ids] });
+  const { indexStack = null, ...rest } = options ?? {};
+  if (ids === null) return createLiveSource({ ...rest, escrowId: null });
+  const indexed = ids.map((id) => indexedEscrowId(id, indexStack));
+  const source = createLiveSource({ ...rest, escrowId: indexed[0], escrowIds: indexed });
+  if (!indexStack) return source;
+  const contractId = new Map(indexed.map((x, i) => [String(x), String(ids[i])]));
+  const back = (ev) => (contractId.has(String(ev?.escrowId)) ? Object.freeze({ ...ev, escrowId: contractId.get(String(ev.escrowId)) }) : ev);
+  return {
+    ...source,
+    start: (onEvent, ...more) => source.start((ev) => onEvent?.(back(ev)), ...more),
+  };
 }

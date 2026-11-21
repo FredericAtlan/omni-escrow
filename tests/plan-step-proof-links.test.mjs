@@ -1,5 +1,5 @@
 // Step card of the Pool project: the heating step, re-locked for another trade, shows one Proof link per escrow
-// ('Proof · refund (#217)' then 'Proof · paid (#219)'); every other step keeps a single one.
+// ('Proof · refund (#43)' then 'Proof · paid (#45)'); every other step keeps a single one.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -20,28 +20,28 @@ const simView = () => {
   return planView(PLAN_P1, planEscrowsFromFixture(PLAN_P1, FIXTURE), end);
 };
 
-test('Real run: the heating step has two links, refund #217 then paid #219, to two Sepolia transactions', async () => {
+test('Real run: the heating step has two links, refund #43 then paid #45, to two Sepolia transactions', async () => {
   const links = stageProofLinks((await realView()).steps[HEATING], { mode: 'live' });
   assert.equal(links.length, 2);
-  assert.deepEqual(links.map((l) => [l.kind, l.escrowId]), [['refund', 217], ['paid', 219]]);
+  assert.deepEqual(links.map((l) => [l.kind, l.escrowId]), [['refund', 43], ['paid', 45]]);
   assert.notEqual(links[0].href, links[1].href);
   for (const l of links) {
     assert.equal(l.simulated, false);
     assert.equal(l.href, `${ETHERSCAN_TX}${l.txHash}`);
   }
   // Paid: the approval of the New heating installer, as recorded in deployments/testnet.json.
-  const paid = RUN.stages.find((s) => s.escrowId === 219);
+  const paid = RUN.stages.find((s) => s.escrowId === 45);
   assert.equal(links[1].txHash, paid.submitProofTx);
   // Refund: the FundsRefunded transaction indexed by the subgraph (the recorded run keeps the Lasna callback only).
-  const refunded = RUN.stages.find((s) => s.escrowId === 217);
+  const refunded = RUN.stages.find((s) => s.escrowId === 43);
   assert.ok(!('refundTx' in refunded) && NOT_RECORDED.refundTxHash, 'refund hash served by the subgraph');
   assert.notEqual(links[0].txHash, refunded.reactiveTx, 'the refund link is the Sepolia refund, not the Lasna callback');
-  assert.deepEqual(links.map((l) => l.label), ['Proof · refund (#217)', 'Proof · paid (#219)']);
+  assert.deepEqual(links.map((l) => l.label), ['Proof · refund (#43)', 'Proof · paid (#45)']);
 });
 
 test('the card shows the two labelled links instead of the single Proof button', async () => {
-  assert.equal(t('plan.card.proofRefund', { id: 217 }), 'Proof · refund (#217)');
-  assert.equal(t('plan.card.proofPaid', { id: 219 }), 'Proof · paid (#219)');
+  assert.equal(t('plan.card.proofRefund', { id: 43 }), 'Proof · refund (#43)');
+  assert.equal(t('plan.card.proofPaid', { id: 45 }), 'Proof · paid (#45)');
   const card = read('components/PlanStepCard.jsx');
   assert.match(card, /stageProofLinks\(step, \{ mode: live \? 'live' : 'sim' \}\)/);
   assert.match(card, /proofLinks\.length > 1 && \(/);

@@ -1,4 +1,4 @@
-// Frozen ABI drift test: packages/contracts/abi/<C>.json == abi field of out/<C>.sol/<C>.json.
+// ABI drift test: deployments/abi/v3/<C>.json == abi field of out/<C>.sol/<C>.json; frozen v2 ABIs checked by content.
 // `forge test` runs before `node --test` and produces the out/ artifacts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -45,9 +45,15 @@ const mutating = (abi) =>
     .map((e) => e.name)
     .sort();
 
+// Phase 2 (v3 redeploy, 20/11): the sources compile the v3 contracts. The drift check compares out/ with the ABIs of
+// the v3 deployment (deployments/abi/v3, scripts/abi-v3.mjs); the frozen ABIs (packages/contracts/abi) stay the v2
+// ones, read by the cockpit for the v2 runs and by the subgraph's v2 sources, and keep the content checks below.
+const v3Abi = (name) => JSON.parse(readFileSync(join(ROOT, 'deployments/abi/v3', `${name}.json`), 'utf8'));
+const eventKey = (e) => `${e.name}(${e.inputs.map((i) => `${i.type}${i.indexed ? ' indexed' : ''}`).join(',')})`;
+
 for (const name of CONTRACTS) {
-  test(`${name}.json identical to the ABI compiled in out/ (order ignored)`, () => {
-    const frozen = frozenAbi(name);
+  test(`deployments/abi/v3/${name}.json identical to the ABI compiled in out/ (order ignored)`, () => {
+    const frozen = v3Abi(name);
     const built = builtAbi(name);
     assert.ok(Array.isArray(frozen), 'frozen ABI: raw JSON array expected');
     const f = canonList(frozen);
@@ -58,6 +64,13 @@ for (const name of CONTRACTS) {
     assert.equal(f.length, b.length);
   });
 }
+
+test('every v2 event of the frozen ABIs is still emitted, unchanged, by the v3 contracts', () => {
+  for (const name of CONTRACTS) {
+    const v3 = builtAbi(name).filter((e) => e.type === 'event').map(eventKey);
+    for (const k of frozenAbi(name).filter((e) => e.type === 'event').map(eventKey)) assert.ok(v3.includes(k), `${name}: ${k}`);
+  }
+});
 
 test('DAOEscrow.json contains the required Reactive entries', () => {
   const abi = frozenAbi('DAOEscrow');

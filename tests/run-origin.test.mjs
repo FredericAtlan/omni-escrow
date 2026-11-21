@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { closingOf, runAudit } from '../apps/web/src/logic/run-audit.js';
-import { indexedEscrows } from '../apps/web/src/logic/run-balance.js';
+import { runIndexedEscrows } from '../apps/web/src/logic/run-balance.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'));
 const DEP = read('deployments/testnet.json');
@@ -12,7 +12,7 @@ const SNAP = read('config/subgraph-snapshot.json');
 
 test('P1: each step ends with the Sepolia transaction of the Reactive callback, hash from the indexed events', () => {
   const a = runAudit(DEP, 'P1', SNAP);
-  const indexed = indexedEscrows(SNAP);
+  const indexed = runIndexedEscrows(SNAP, DEP);
   DEP.liveScenarios.P1R.stages.forEach((s, i) => {
     const last = a.steps[i].links.at(-1);
     const row = indexed.get(s.escrowId);
@@ -36,7 +36,7 @@ test('without the snapshot nothing is claimed: no closing link, every escrow cou
 });
 
 test('a refund by hand and a fallback claim are named as such, never as Reactive', () => {
-  const indexed = indexedEscrows(SNAP);
+  const indexed = runIndexedEscrows(SNAP, DEP);
   const refunded = DEP.liveScenarios.P1R.stages.find((s) => s.outcome === 'REFUNDED');
   assert.equal(closingOf(refunded, indexed).by, 'Reactive');
   assert.equal(closingOf({ ...refunded, refundedBy: 'homeowner' }, indexed).by, 'Homeowner');

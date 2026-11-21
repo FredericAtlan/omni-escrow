@@ -52,9 +52,9 @@ for (const widthPx of WIDTHS) {
     checkRows(layout, widthPx, 'minute');
     checkTicks(layout, widthPx);
     assert.deepEqual(layout.rows.map((r) => r.escrowId), [...IDS]);
-    const relock = layout.rows.find((r) => r.escrowId === '219');
+    const relock = layout.rows.find((r) => r.escrowId === '45');
     assert.equal(relock.shortLabel, 'Heating (new)');
-    assert.equal(layout.rows.find((r) => r.escrowId === '217').shortLabel, 'Heating');
+    assert.equal(layout.rows.find((r) => r.escrowId === '43').shortLabel, 'Heating');
     assert.ok(layout.rows.some((r) => r.points.some((p) => p.title === 'Deposit · paid · minute 3')));
   });
 
@@ -82,7 +82,7 @@ for (const widthPx of WIDTHS) {
       }
     }
     // The heating escrow refunded by the cron: its deadline inside the run is a point of its row.
-    assert.ok(layout.rows.find((r) => r.escrowId === '217').points.some((p) => p.kind === 'deadline'));
+    assert.ok(layout.rows.find((r) => r.escrowId === '43').points.some((p) => p.kind === 'deadline'));
     assert.equal(t('plan.timeline.later'), 'later →');
   });
 }

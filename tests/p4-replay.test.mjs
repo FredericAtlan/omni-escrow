@@ -21,12 +21,16 @@ const RECORD = p4RecordOf(DEPLOYMENT, CONFIG);
 
 test('replay: one step per recorded transaction, in the order of the run, the double-cited pause once', () => {
   const events = p4ReplayEvents(RECORD);
-  assert.equal(events.length, 36);
+  // v3 run (20/11): the second landscaper's stream has no retention, its acceptance settles it in the same transaction.
+  assert.equal(events.length, 35);
   assert.equal(new Set(events.map((e) => e.tx)).size, events.length, 'no transaction twice');
   for (let i = 1; i < events.length; i += 1) assert.ok(events[i].step >= events[i - 1].step, 'steps in order');
   assert.deepEqual(events.slice(0, 3).map((e) => e.kind), ['opened', 'accepted', 'settled']);
   assert.deepEqual(events.filter((e) => e.step === 2).map((e) => e.kind), ['purchase', 'purchase', 'lock', 'approval', 'release']);
-  assert.deepEqual(events.filter((e) => e.step === 8).map((e) => e.kind), ['purchase', 'opened', 'checked-in', 'paused', 'stopped', 'opened', 'accepted', 'settled']);
+  assert.deepEqual(events.filter((e) => e.step === 8).map((e) => e.kind), ['purchase', 'opened', 'checked-in', 'paused', 'stopped', 'opened', 'accepted']);
+  const settledByAccept = events.filter((e) => e.step === 8).at(-1);
+  assert.equal(settledByAccept.settles, true, 'the acceptance settles the stream');
+  assert.equal(settledByAccept.actor, 'you', 'never claimed as a Reactive callback');
   assert.equal(events.find((e) => e.kind === 'paused').actor, 'reactive');
   assert.equal(events.filter((e) => e.kind === 'purchase').length, 8);
   for (const e of events) assert.match(e.url, /^https:\/\/sepolia\.etherscan\.io\/tx\/0x[0-9a-f]{64}$/);
@@ -39,13 +43,13 @@ test('state at the cursor: before anything, at the pause, and at the end (whole 
   assert.ok(start.rows.every((r) => r.status === 'none'));
   const events = p4ReplayEvents(RECORD);
   const pause = p4StateAt(RECORD, events.findIndex((e) => e.kind === 'paused'));
-  assert.equal(pause.rows.find((r) => r.id === 'stream-6').status, 'paused');
-  assert.equal(pause.rows.find((r) => r.id === 'stream-7').status, 'none');
+  assert.equal(pause.rows.find((r) => r.id === 'stream-2').status, 'paused');
+  assert.equal(pause.rows.find((r) => r.id === 'stream-3').status, 'none');
   const end = p4StateAt(RECORD, Infinity);
   assert.equal(end.finished, true);
   assert.deepEqual(end.rows.map((r) => `${r.id}=${r.status}`), [
-    'stream-5=settled', 'escrow-220=paid', 'escrow-221=paid', 'escrow-222=paid', 'escrow-223=paid', 'escrow-224=paid',
-    'escrow-225=paid', 'stream-6=stopped', 'stream-7=settled',
+    'stream-1=settled', 'escrow-46=paid', 'escrow-47=paid', 'escrow-48=paid', 'escrow-49=paid', 'escrow-50=paid',
+    'escrow-51=paid', 'stream-2=stopped', 'stream-3=settled',
   ]);
   assert.equal(end.remaining, 0n);
   assert.equal(end.labour, 550000n);
@@ -83,17 +87,17 @@ test('narration: one sentence per kind, trades in lower case, the re-locked stre
 test('graph: You, vault and Reactive relay; nine escrows and streams; the trades and the suppliers; the pause and the way back', () => {
   const g = p4GraphAt(RECORD, Infinity);
   const ids = g.nodes.map((n) => n.id);
-  for (const id of ['you', 'vault', 'reactive', 'suppliers', 'stream-5', 'escrow-220', 'escrow-225', 'stream-6', 'stream-7']) assert.ok(ids.includes(id), id);
+  for (const id of ['you', 'vault', 'reactive', 'suppliers', 'stream-1', 'escrow-46', 'escrow-51', 'stream-2', 'stream-3']) assert.ok(ids.includes(id), id);
   assert.equal(g.nodes.filter((n) => n.data.kind === 'beneficiary').length, 9, 'eight trades and the suppliers');
   const byId = Object.fromEntries(g.nodes.map((n) => [n.id, n]));
-  assert.equal(byId['stream-6'].data.badge, 'Stopped');
-  assert.equal(byId['stream-6'].data.state, STATE.REFUNDED);
-  assert.equal(byId['escrow-220'].data.badge, 'Paid');
-  assert.equal(byId['escrow-220'].data.state, STATE.RELEASED);
+  assert.equal(byId['stream-2'].data.badge, 'Stopped');
+  assert.equal(byId['stream-2'].data.state, STATE.REFUNDED);
+  assert.equal(byId['escrow-46'].data.badge, 'Paid');
+  assert.equal(byId['escrow-46'].data.state, STATE.RELEASED);
   const edge = (id) => g.edges.find((e) => e.id === id);
-  assert.equal(edge('reactive-stream-6').data.label, 'pause');
-  assert.equal(edge('stream-6-you').data.label, 'back');
-  assert.equal(edge('stream-6-you').data.done, true);
+  assert.equal(edge('reactive-stream-2').data.label, 'pause');
+  assert.equal(edge('stream-2-you').data.label, 'back');
+  assert.equal(edge('stream-2-you').data.done, true);
   assert.equal(edge('vault-suppliers').data.done, true);
   const start = p4GraphAt(RECORD, -1);
   assert.ok(start.nodes.filter((n) => n.data.kind === 'escrow').every((n) => n.data.badge === null), 'nothing started');
@@ -101,12 +105,12 @@ test('graph: You, vault and Reactive relay; nine escrows and streams; the trades
   for (const n of g.nodes) assert.doesNotMatch(`${n.data.label} ${n.data.role}`, /0x[0-9a-fA-F]{40}/, 'no address on screen');
 });
 
-test('levels and summary: nine rows with their payment mode, 36 proofs, labour 0.55 and materials 0.45', () => {
+test('levels and summary: nine rows with their payment mode, 35 proofs (one per transaction of the v3 run), labour 0.55 and materials 0.45', () => {
   const steps = p4StepsRows(RECORD);
   assert.equal(steps.length, 9);
   assert.deepEqual(steps.map((r) => r.mode).filter((m) => m === 'Continuous').length, 3);
   const proofs = p4ProofRows(RECORD);
-  assert.equal(proofs.length, 36);
+  assert.equal(proofs.length, 35);
   assert.ok(proofs.every((r) => r.url));
   const sum = p4Summary(RECORD, { symbol: 'USDC', decimals: 6 });
   assert.equal(sum.labour, '0.55 test USDC');

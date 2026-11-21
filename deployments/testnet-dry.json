@@ -30,22 +30,22 @@
   },
   "liveScenarios": {
     "E4": {
-      "date": "2026-11-14",
-      "until": 1794675480,
+      "date": "2026-11-20",
+      "until": 1795216992,
       "escrowIds": [
-        8,
-        9
+        10,
+        11
       ],
       "lockTxs": [
-        "0x7618bb7a2a15c48aeadeeb6595c403d1c5247e9cf98e9518c3ae268123e1937e",
-        "0x4708cff3b2b8eb8869e9c0a39286160e4c62410928b054049f1218d980c96433"
+        "0x8025290990b2e3dae62fc3cfe90fabca06720f0f25b34bf68859d4808bbbfd0b",
+        "0x491bfa1178ae676d5c421eaf2f8e61ffc1cc80ff039126ca5bf1b921ba15335f"
       ],
-      "deadline": 1794675006,
-      "debtWei": "13898400000000000",
-      "topUpTx": "0x2ff510f2459c2a27c52dcee3ee583989a5b3ed26cabc4822c04fbb2fdffb9d04",
+      "deadline": 1795216553,
+      "debtWei": "13829800000000000",
+      "topUpTx": "0xbca3044dddd1f6ad15a1e33bc836e9d6e1494be9d567cb241a64121d9667c674",
       "resyncTxs": [
-        "0xa807cb5d2840256a082011e3d75efa7a0bda07417a69694d1827d1abf624188b",
-        "0xb706f0be3102748c843438e2f4aa808b43e2da52cc92b7db1517d92be660fb99"
+        "0x4256d5dec60b41318d0882db3edc75c305362eb206a5423318f2cb3afe47cd6b",
+        "0x77421c8c729ef9783fdc915a6fb21e4cba693d7daa822d46e62301ac08cb275e"
       ]
     }
   }

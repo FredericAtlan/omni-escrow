@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './abi-utils.mjs';
 import {
-  createWalletHistory, HISTORY_KEY, MAX_RUNS_PER_SCENARIO, parseHistory, runFileName, runLabel, runOutcome, runRecord, runsOf, upsertRun,
+  createWalletHistory, HISTORY_KEY, MAX_RUNS_PER_SCENARIO, parseHistory, runFileName, runLabel, runOutcome, runPlanName, runRecord, runsOf, upsertRun,
 } from '../apps/web/src/logic/wallet-history.js';
 import { walletRunAudit } from '../apps/web/src/logic/wallet-run-audit.js';
 import { deploymentRegistries, walletStacks } from '../apps/web/src/logic/deployment-registry.js';
@@ -346,4 +346,11 @@ test('the screens audit the runs with WALLET_DEPLOYMENTS (v2 and v3 contracts), 
     assert.match(src, /import \{ WALLET_DEPLOYMENTS \} from '\.\.\/hooks\/stack-contracts\.js';/, f);
     assert.doesNotMatch(src, /walletRunAudit\([^)]*\{ main: /, f);
   }
+});
+
+test('Plan your own: the project name of a run is read from its tracking page, none for a scenario run', () => {
+  const plan = runRecord({ scenarioId: 'PLAN', escrowIds: ['86', '87'], track: '#/plan/yours?n=Kitchen+test&s=86%3ACabinets&s=87%3AWorktop%2520installed', now: 1796232840 });
+  assert.equal(runPlanName(plan), 'Kitchen test');
+  assert.equal(runPlanName(runRecord({ scenarioId: 'S1', escrowIds: ['12'], now: 1796232840 })), null);
+  assert.equal(runPlanName({ track: '#/plan/yours?s=86%3ACabinets' }), null);
 });

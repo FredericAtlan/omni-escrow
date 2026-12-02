@@ -78,7 +78,7 @@ export function planEscrows(events, escrowIds, { cronRefunds = null, until = nul
     const meta = stageMetaOf(stages, id);
     return [id, {
       escrowId: id, amount: null, state: null, deadline: null, lockedAt: null, verifiedAt: null, closedAt: null, events: [],
-      ownerActions: 0, manualRefunds: 0, approved: false, refundByCron: false, approver: null,
+      ownerActions: 0, manualRefunds: 0, approved: false, refundByCron: false, approver: null, beneficiary: null,
       replaces: meta.replaces, trade: meta.trade, reactiveTx: meta.reactiveTx, reactiveTxChain: meta.reactiveTxChain, refundedBy: meta.refundedBy,
     }];
   }));
@@ -97,6 +97,10 @@ export function planEscrows(events, escrowIds, { cronRefunds = null, until = nul
         e.lockedAt = ts;
         // Real run: the subgraph Escrow entity carries the deadline set by EscrowTermsSet in the lock transaction.
         e.deadline = toSec(a.deadline) ?? e.deadline;
+        // Who approves, from the Escrow entity of the subgraph (set by EscrowTermsSet in the lock transaction).
+        e.approver = addressOf(a.signer) ?? e.approver;
+        // The wallet paid for the step (a visitor plan names it by its address).
+        e.beneficiary = addressOf(a.beneficiary) ?? e.beneficiary;
         break;
       case 'MilestoneRegistered':
         // Approver designated by the homeowner at the lock (ProofVerifier.registerMilestone).

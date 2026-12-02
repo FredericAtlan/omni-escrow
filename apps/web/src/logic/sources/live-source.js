@@ -78,6 +78,7 @@ export function escrowToEvents(escrow) {
       name: 'FundsLocked', escrowId, txHash: escrow.lockTxHash, blockTimestamp: escrow.lockedAt,
       args: {
         dao: escrow.dao ?? null, beneficiary: escrow.beneficiary ?? null, amount: escrow.amount ?? null,
+        ...(present(escrow.signer) ? { signer: escrow.signer } : {}),
         // Deadline of the Escrow entity (set by EscrowTermsSet in the lock transaction), only when indexed.
         ...(present(escrow.deadline) ? { deadline: escrow.deadline } : {}),
       },

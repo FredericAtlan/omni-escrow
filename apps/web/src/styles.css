@@ -1063,3 +1063,13 @@ button.notify-toggle { cursor: pointer; }
 .mode-badge.is-live { color: var(--oe-state-released); }
 .mode-badge.is-replay { color: var(--oe-chain-lasna); }
 .mode-badge.is-sim { color: var(--oe-text-muted); }
+
+/* Breadcrumb of the 'Plan your own' pages (TopBar crumbs): Home › Your projects › the project. */
+.topbar-crumbs { min-width: 0; flex: 1 1 auto; }
+.topbar-crumbs ol { display: flex; align-items: center; gap: var(--oe-space-1); margin: 0; padding: 0; list-style: none; min-width: 0; }
+.topbar-crumbs li { display: flex; align-items: center; gap: var(--oe-space-1); min-width: 0; }
+.topbar-crumbs li:last-child { flex: 1 1 auto; min-width: 0; }
+.topbar-crumbs .crumb { min-height: var(--oe-target); white-space: nowrap; }
+.topbar-crumbs .crumb-sep { color: var(--oe-text-muted); }
+.topbar-crumbs .crumb-current { flex: 1 1 auto; }
+@media (max-width: 640px) { .topbar-crumbs { flex-basis: 100%; order: 3; } }

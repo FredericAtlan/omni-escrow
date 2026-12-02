@@ -27,7 +27,7 @@ test('one sentence per lock, or per batch with the total; nothing on v2 or while
 
 test("'Plan your own': each lock carries the fee read at the click; the approve carries nothing", () => {
   const ADDR = (n) => `0x${String(n).repeat(40)}`;
-  let plan = { ...emptyPlan(ADDR(1)), name: 'Kitchen' };
+  let plan = { ...emptyPlan(), approver: ADDR(1), name: 'Kitchen' };
   const fill = (p, i, values) => Object.entries(values).reduce((acc, [k, v]) => updateStep(acc, i, k, v), p);
   plan = fill(plan, 0, { label: 'Tiles', trade: ADDR(2), amount: '0.1', deadlineMinutes: 60 });
   plan = addStep(plan);

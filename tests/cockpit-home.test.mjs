@@ -64,10 +64,10 @@ test('"Plan your own": the form #/plan/new, reached from the hero pre-filled wit
   assert.deepEqual(homeHeroActions({ planYourOwnEnabled: true }).map((a) => a.key), ['watch', 'planOwn'], 'Plan your own switch');
   assert.equal(t(homeHeroActions({ planYourOwnEnabled: true })[1].labelKey), 'Plan your own');
   const hero = read('apps', 'web', 'src', 'components', 'HomeHero.jsx');
-  // The hero has no button element (its card actions are links) and no empty-form link: 'Try with your wallet' opens it pre-filled.
+  // The hero has no button element (its card actions are links); since 02/12 (owner request) it links the empty form.
   const code = hero.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   assert.equal((code.match(/<button\b/g) ?? []).length, 0, 'no button element: links styled as buttons');
-  assert.doesNotMatch(code, /planOwn/, 'no empty-form link in the hero');
+  assert.match(code, /href=\{routeHash\(PLAN_NEW\)\}/, 'the empty-form link under the cards');
   assert.doesNotMatch(code, /PLAN_YOUR_OWN_ENABLED|heroStats/);
 });
 

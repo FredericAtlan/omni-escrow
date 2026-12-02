@@ -68,3 +68,13 @@ test('pre-flight: read-only — no key, no secrets file, no transaction', () => 
   assert.doesNotMatch(src, /PRIVATE_KEY|testnet\.env|eth_sendTransaction|eth_sendRawTransaction|\.config\/omni-escrow/);
   for (const m of src.matchAll(/rpc\([^,]+, '([a-zA-Z_]+)'/g)) assert.match(m[1], /^eth_(call|getCode|getBalance|blockNumber)$/, m[1]);
 });
+
+test('pre-flight: callback gas held by the escrow itself counts (no proxy deposit), and a debt still blocks', () => {
+  const r = healthy();
+  r.stacks[0].callback = { debt: 0n, reserve: 0n, balance: THRESHOLDS.callbackOkWei };
+  assert.equal(levelOf(assess(r), 'main', 'callback'), LEVELS.OK, 'escrow balance alone is enough');
+  r.stacks[0].callback = { debt: 0n, reserve: 0n, balance: THRESHOLDS.callbackOkWei - 1n };
+  assert.equal(levelOf(assess(r), 'main', 'callback'), LEVELS.WARN);
+  r.stacks[0].callback = { debt: 1n, reserve: 0n, balance: 10n * THRESHOLDS.callbackOkWei };
+  assert.equal(levelOf(assess(r), 'main', 'callback'), LEVELS.BLOCK);
+});

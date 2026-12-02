@@ -16,8 +16,8 @@ const DEC = JSON.parse(read('config', 'token.json')).decimals;
 const NOW = Math.floor(Date.now() / 1000);
 const sleep = async () => {};
 
-function alonePlan(me) {
-  let p = { ...emptyPlan(me), name: 'Garden' };
+function alonePlan(me, approver = me) {
+  let p = { ...emptyPlan(), approver, name: 'Garden' };
   p = addStep(p);
   [['Fence', '0.4'], ['Lawn', '0.6']].forEach(([label, amount], i) => {
     p = updateStep(updateStep(updateStep(p, i, 'label', label), i, 'amount', amount), i, 'trade', me);
@@ -64,7 +64,8 @@ test('waitReceipt: a transaction not mined in time throws TX_TIMEOUT with its ha
 test('a lock mined after the wait: SEQUENCE_TIMEOUT with the hashes; checking again finds its escrow, nothing resent', async () => {
   const me = ethers.Wallet.createRandom().address;
   const escrow = ethers.Wallet.createRandom().address;
-  const plan = alonePlan(me);
+    // Adapted 21/11 (v3, SignerIsPayer): Who approves is a second account, never the wallet that locks.
+  const plan = alonePlan(me, ethers.Wallet.createRandom().address);
   // Call 1 approve, call 2 first lock (mined late), call 3 never sent.
   const w = sequentialWallet({ me, escrow, slowFrom: 2 });
   let err = null;

@@ -9,6 +9,9 @@ import ModeSwitch from './ModeSwitch.jsx';
 import PlanGraph from './PlanGraph.jsx';
 import { PlanProofLevel, PlanStepsLevel } from './PlanLevels.jsx';
 import PlanStepCard from './PlanStepCard.jsx';
+import PlanGuide from './PlanGuide.jsx';
+import { planGuide } from '../logic/plan-guide.js';
+import { planApproverFor } from '../logic/plan-approver.js';
 import PlanSummary from './PlanSummary.jsx';
 import PlanTimeline from './PlanTimeline.jsx';
 import { HomeownerColumn, TradeColumn, useFollowNowCard } from './TrustColumns.jsx';
@@ -22,6 +25,8 @@ import { escrowIdsFor, liveRunStages } from '../logic/live-scenarios.js';
 import { MAIN_PLAN_ID } from '../logic/scenarios.js';
 import DEPLOYMENT from '../../../../deployments/testnet.json';
 import { WALLET_DEPLOYMENTS } from '../hooks/stack-contracts.js';
+import { contractsFor } from '../hooks/stack-contracts.js';
+import { indexedEscrowId, shownEscrowId } from '../logic/stacks.js';
 import {
   compressedTimeline, createPlanLiveSource, cursorTime, isSettled, narrationAt, planEscrows, planEscrowsFromFixture,
   planRealTimeline, planView, replayTimeLabel,
@@ -41,7 +46,7 @@ import { vaultEvents, vaultLines } from '../logic/budget-labels.js';
 import { createLiveSource } from '../logic/sources/live-source.js';
 import { usePlanWallet } from '../hooks/usePlanWallet.js';
 import ProjectTrio from './ProjectTrio.jsx';
-import { planNewRoute, planRoute, routeHash } from '../logic/routes.js';
+import { PLAN_NEW, planNewRoute, planRoute, routeHash } from '../logic/routes.js';
 import { planCursorForStep } from '../logic/step-cursor.js';
 import { escrowsSettled } from '../logic/subgraph-lag.js';
 import { ruleOf, stepAtCursor, tradeAtCursor, tradeLedger, walletLinks } from '../logic/trust-view.js';
@@ -77,8 +82,17 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
  */
 function YourPlan({ yours, liveUrl, onBack }) {
   const plan = useMemo(() => yourPlanCatalog(yours), [yours]);
-  const ids = plan.escrowIds;
-  const { account, chainOk, switchToSepolia, token, busy, error, chain, approve } = usePlanWallet({ escrowIds: ids });
+  // Contract ids (the URL, escrowState, Approve) and subgraph ids (events, kept run): the v3 main stack is indexed
+  // under its offset, so a plain '88' read in the subgraph would be the v2 escrow #88, another plan's lock and refund.
+  const chainIds = plan.escrowIds;
+  const ids = useMemo(() => {
+    const { indexStack } = contractsFor(null);
+    return Object.freeze(chainIds.map((id) => indexedEscrowId(id, indexStack)));
+  }, [chainIds]);
+  const { account, chainOk, switchToSepolia, token, busy, error, chain, approved, chainReadAt, chainPollMs, approve } = usePlanWallet({ escrowIds: chainIds });
+  // Last index read (ms) and whether the reads stopped (every escrow closed): the guide counts down to the next read.
+  const [indexReadAt, setIndexReadAt] = useState(null);
+  const [indexDone, setIndexDone] = useState(false);
   // 'Re-lock for another trade': a one-step plan prepared from a refunded step, locked only on the visitor's click.
   const [relock, setRelock] = useState(null);
   const [events, setEvents] = useState([]);
@@ -95,7 +109,10 @@ function YourPlan({ yours, liveUrl, onBack }) {
     source.start(
       (ev) => { seen.push(ev); setEvents((list) => [...list, ev]); },
       (err) => setLiveError(err),
-      () => { if (escrowsSettled(seen, ids)) source.stop(); },
+      () => {
+        setIndexReadAt(Date.now());
+        if (escrowsSettled(seen, ids)) { source.stop(); setIndexDone(true); }
+      },
     );
     return () => source.stop();
   }, [liveUrl, ids]);
@@ -111,7 +128,18 @@ function YourPlan({ yours, liveUrl, onBack }) {
   const cursor = real ? cursorTime({ start: real.startedAt, end: real.endedAt }, progress) : nowSec;
   const view = useMemo(() => planView(plan, escrows, nowSec), [plan, escrows, nowSec]);
   const rows = yourPlanRows(yours, chain, { nowSec, connected: Boolean(account) });
-  const steps = view.steps.map((s, i) => ({ ...s, status: mergeStepStatus(s.status, rows[i]?.status ?? null) }));
+  const steps = view.steps.map((s, i) => ({
+    ...s, escrowId: s.escrowId == null ? s.escrowId : shownEscrowId(s.escrowId),
+    // The wallet of the trade, read at the lock: the card names it.
+    tradeAddress: escrows.find((e) => shownEscrowId(e.escrowId) === shownEscrowId(s.escrowId))?.beneficiary ?? null,
+    // An approval confirmed from this tab counts at once (the index follows a few blocks later).
+    status: mergeStepStatus(mergeStepStatus(s.status, rows[i]?.status ?? null), approved[String(chainIds[i])] ? 'APPROVED' : null),
+  }));
+  // 'What to do now': the approver of each step (designated at the lock, read from the subgraph) and the wallet in use.
+  const approvers = steps.map((s) => escrows.find((e) => shownEscrowId(e.escrowId) === String(s.escrowId))?.approver ?? null);
+  const guide = planGuide({
+    steps, approvers, account, chainOk, busy: Boolean(busy), nowSec, tabKeyFor: (a) => Boolean(planApproverFor(a)),
+  });
   // A step past its deadline, not refunded yet: the honest delay of the cron (browser clock, refreshed with nowSec).
   const cronNoteKey = planCronNoteKey(steps, nowSec);
 
@@ -120,17 +148,21 @@ function YourPlan({ yours, liveUrl, onBack }) {
   // or before runs were kept) is kept too, under P1 when its labels are the pool's. Anyone else's link is audited
   // without being kept.
   const history = useSyncExternalStore(walletHistory.subscribe, walletHistory.getSnapshot, walletHistory.getSnapshot);
-  const kept = runOfEscrows(history, ids);
+  // A plan kept before its ids carried the v3 offset (plain contract ids, audited on v2): replaced by the right run.
+  const stale = ids.some((id, i) => id !== String(chainIds[i])) ? runOfEscrows(history, chainIds) : null;
+  const legacy = stale && stale.scenarioId === 'PLAN' ? stale : null;
+  const kept = runOfEscrows(history, ids) ?? legacy;
   const mine = !kept && lockedBy(events, ids, account);
   const runNow = useMemo(() => runRecord({
     scenarioId: kept?.scenarioId ?? presetIdOfLabels(yours.steps.map((s) => s.label)) ?? 'PLAN',
     account: kept?.account ?? account ?? null, escrowIds: [...ids], events,
-    txs: kept?.txs ?? [], track: kept?.track ?? (typeof window !== 'undefined' ? window.location.hash : null), now: nowSeconds(),
+    txs: kept?.txs ?? [], track: kept?.track ?? (typeof window !== 'undefined' ? window.location.hash : null), now: kept?.startedAt ?? nowSeconds(),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [kept?.key, kept?.account, account, ids, events, yours]);
   useEffect(() => {
     if ((kept || mine) && runNow) walletHistory.save(runNow);
-  }, [kept, mine, runNow]);
+    if (legacy && runNow && legacy.key !== runNow.key) walletHistory.forget(legacy.key);
+  }, [kept, mine, runNow, legacy]);
   const audit = useMemo(() => (runNow ? walletRunAudit({ ...runNow, n: kept?.n ?? 1 }, WALLET_DEPLOYMENTS) : null), [runNow, kept?.n]);
 
   if (relock) {
@@ -138,6 +170,12 @@ function YourPlan({ yours, liveUrl, onBack }) {
       <PlanBuilder
         runScenario={kept?.scenarioId ?? null}
         initial={relock}
+        trail={[
+          { label: t('app.back'), onClick: onBack },
+          { label: t('crumbs.projects'), onClick: () => { window.location.hash = routeHash(PLAN_NEW); } },
+          { label: yours.name || t('plan.yours.title'), onClick: () => setRelock(null) },
+          { label: t('crumbs.relock') },
+        ]}
         onBack={() => setRelock(null)}
         onLocked={(hash) => {
           setRelock(null);
@@ -149,12 +187,28 @@ function YourPlan({ yours, liveUrl, onBack }) {
 
   return (
     <div className="plan-page">
-      <TopBar title={yours.name || t('plan.yours.title')} onBack={onBack} />
+      <TopBar
+        title={yours.name || t('plan.yours.title')}
+        onBack={onBack}
+        crumbs={[
+          { label: t('app.back'), onClick: onBack },
+          { label: t('crumbs.projects'), onClick: () => { window.location.hash = routeHash(PLAN_NEW); } },
+          { label: yours.name || t('plan.yours.title') },
+        ]}
+      />
       <main className="plan-screen">
         <div className="plan-head">
           <p className="plan-lead">{t('plan.yours.lead')}</p>
           {events.length > 0 && <WalletRunActions audit={audit} />}
         </div>
+        <PlanGuide
+          guide={guide}
+          reads={{ chainReadAt, chainMs: chainPollMs, indexReadAt, indexMs: POLL_MS, indexDone, connected: Boolean(account) }}
+        />
+        {account && !chainOk && (
+          <button type="button" className="primary plan-switch" onClick={switchToSepolia}>{t('plan.yours.switch')}</button>
+        )}
+        {error && <p className="wallet-alert" role="alert">{t('wallet.error', { message: error })}</p>}
         <div className="plan-body">
           <BudgetVault total={view.vault.total} remaining={view.vault.remaining} live lines={vaultLines({ events: vaultEvents(escrows), cursor: nowSec })} />
           <div className="plan-main">
@@ -166,9 +220,10 @@ function YourPlan({ yours, liveUrl, onBack }) {
                 real={real}
               />
             )}
-            <ol className="plan-cards">
+            <ol className="plan-cards is-yours">
               {steps.map((s, i) => {
-                const offer = relockOffer(s, { decimals: token?.decimals, approver: account ?? '' });
+                // Who approves of the relock is left to fill: never the wallet that locks (SignerIsPayer).
+                const offer = relockOffer(s, { decimals: token?.decimals, approver: '' });
                 return (
                   <li key={s.key} className="plan-card-wrap">
                     <PlanStepCard
@@ -200,14 +255,10 @@ function YourPlan({ yours, liveUrl, onBack }) {
         </div>
         <section className="story-area plan-story" aria-label={yours.name || t('plan.yours.title')} aria-live="polite">
           {!account && <p className="story-note"><Icon name="wallet" size={14} /> {t('plan.yours.connect')}</p>}
-          {account && !chainOk && (
-            <button type="button" className="ghost plan-switch" onClick={switchToSepolia}>{t('plan.yours.switch')}</button>
-          )}
           {cronNoteKey && <p className="story-note plan-cron-delay"><Icon name="clock" size={14} /> {t(cronNoteKey)}</p>}
           <p className="story-note"><Icon name="bolt" size={14} /> {t('plan.yours.note')}</p>
           {!liveUrl && <LiveUnavailable availability={{ available: false, reason: 'no_url' }} />}
           {liveError && <LiveUnavailable availability={{ available: false, reason: 'network' }} error={liveError} />}
-          {error && <p className="wallet-alert" role="alert">{t('wallet.error', { message: error })}</p>}
         </section>
         <PlanSummary totals={view.totals} live settled={isSettled({ steps })} cronRefund={steps.some((s) => s.status === 'REFUNDED' && s.manualRefunds === 0)} />
       </main>

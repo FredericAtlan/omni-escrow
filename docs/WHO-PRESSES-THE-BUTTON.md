@@ -38,9 +38,10 @@ dropped out of its CRON list.
   deployments/testnet-dry.json` shows both escrows refunded by Reactive, with a zero gap.
 - **What it cost.** In the version we ran, a person had to send one `resyncTerms` per escrow after the top-up. That is
   operator work, the very thing the track asks to remove.
-- **What we changed.** In the next version the relay revives its exhausted entries itself after a top-up, in
+- **What we changed.** Since the third version (20 November) the relay revives its exhausted entries itself after a top-up, in
   bounded batches (`depositGas`, tests `CallbackFee.t.sol` and `StreamRelayRevival.t.sol`). `resyncTerms` stays as a
-  manual safety net. TBD(v3): name the run that shows the automatic revival on testnet.
+  manual safety net. Not shown on testnet: the E4 stack keeps the second version, so that its recorded run stays
+  readable; the revival is covered by the tests above.
 
 ### E1: Reactive was silent
 

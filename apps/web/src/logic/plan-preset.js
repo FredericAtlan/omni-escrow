@@ -47,9 +47,10 @@ export function presetById(id) {
 }
 
 /**
- * Initial state of the form from a preset. The visitor plays every role with test tokens (homeowner, approver and
- * trades): selfTest marks that on purpose, so the interface guard TRADE_IS_APPROVER (logic/plan-builder.js) lets this
- * preset through; any other plan keeps the guard.
+ * Initial state of the form from a preset. The visitor plays the homeowner and every trade with test tokens:
+ * selfTest marks that on purpose, so the interface guard TRADE_IS_APPROVER (logic/plan-builder.js) lets this preset
+ * through; any other plan keeps the guard. Who approves is left empty: the deployed contract refuses the wallet that
+ * locks (SignerIsPayer), so the visitor names another wallet (a second account of theirs).
  * @param {object} preset POOL_PRESET
  * @param {{ visitorAddress?: string|null, now?: number }} [options]
  */
@@ -57,7 +58,9 @@ export function presetToForm(preset, { visitorAddress = null, now = null } = {})
   const me = typeof visitorAddress === 'string' ? visitorAddress : '';
   return Object.freeze({
     name: t(preset.nameKey),
-    approver: me,
+    // The homeowner approves from this tab by default (logic/plan-approver.js); a trusted third party is an option.
+    approval: 'self',
+    approver: '',
     selfTest: true,
     preset: preset.scenarioId,
     createdAt: Number.isFinite(now) ? Math.floor(now) : null,

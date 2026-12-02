@@ -58,7 +58,8 @@ function buildTicks(start, end, axisPx, unitSec, labelKey) {
   const xOf = (v) => Math.min(axisPx, (v * unitSec * axisPx) / span);
   const lastValue = Math.max(1, Math.round(total));
   if (values.at(-1) < total - 1e-9) {
-    while (values.length > 1 && axisPx - xOf(values.at(-1)) < MIN_TICK_GAP_PX) values.pop();
+    // A tick too close to the end, or one that would read the same as the end label once rounded ('1 min' twice).
+    while (values.length > 1 && (axisPx - xOf(values.at(-1)) < MIN_TICK_GAP_PX || values.at(-1) >= lastValue)) values.pop();
     values.push(null);
   }
   return values.map((v, i) => Object.freeze({

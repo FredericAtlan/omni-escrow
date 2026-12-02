@@ -14,6 +14,7 @@ import {
 } from './wallet.js';
 import { buildLockCalls, escrowIdsFromReceipts, functionSignature, keccakHex, planToHash } from './plan-builder.js';
 import { stepStatus, STEP_STATUS } from './plan.js';
+import { planApproverFor } from './plan-approver.js';
 import { t } from '../copy/en.js';
 
 /** Errors after which the same transaction may be sent again safely (one account, one transaction in flight). */
@@ -172,7 +173,8 @@ export async function lockPlanFlow({
   request, account, plan, escrowAddress, tokenAddress, decimals, nowSec, onProgress, sleep, pollMs, receiptTimeoutMs, lockValue = 0n,
 }) {
   await assertSepolia(request);
-  const list = buildLockCalls(plan, { escrowAddress, tokenAddress, decimals, nowSec, lockValue });
+  // payer: the wallet that locks; Who approves equal to it is refused before anything is sent (SignerIsPayer).
+  const list = buildLockCalls(plan, { escrowAddress, tokenAddress, decimals, nowSec, lockValue, payer: account });
   let receipts;
   let batched;
   try {
@@ -257,15 +259,21 @@ function decodeAddress(result) {
  * scenarios (walletProofHash + proofTypedData); 3) an eth_call replay of submitProof: a revert stops everything with
  * the contract's reason (code REVERTED), nothing is sent; 4) submitProof. Resolves to the receipt.
  */
-export async function approveStep({ request, account, verifier, escrowId, sleep = defaultSleep, pollMs = 3000 }) {
+export async function approveStep({
+  request, account, verifier, escrowId, sleep = defaultSleep, pollMs = 3000, approverKeyFor = planApproverFor,
+}) {
   await assertSepolia(request);
   const signer = decodeAddress(await request({ method: 'eth_call', params: [{ to: verifier, data: signerOfCall(escrowId) }, 'latest'] }));
-  if (!signer || signer !== String(account ?? '').toLowerCase()) {
+  const me = String(account ?? '').toLowerCase();
+  // The homeowner approves from this tab: the approval key created at the lock signs, the connected wallet sends.
+  const key = signer && signer !== me ? approverKeyFor(signer) : null;
+  if (!signer || (signer !== me && !key)) {
     throw Object.assign(new Error(t('plan.yours.error.notApprover')), { code: 'NOT_APPROVER' });
   }
   const proofHash = await walletProofHash(account, escrowId);
-  const typed = proofTypedData(verifier, escrowId, proofHash);
-  const signature = await request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(typed)] });
+  const signature = key
+    ? key.signProof({ verifier, escrowId, proofHash })
+    : await request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(proofTypedData(verifier, escrowId, proofHash))] });
   const data = encodeSubmitProof(escrowId, proofHash, signature);
   const reason = await replayProofReason(request, { from: account, to: verifier, data });
   if (reason) throw Object.assign(new Error(reason), { code: 'REVERTED', reason });

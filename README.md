@@ -1,7 +1,29 @@
 # Reactive Omni-Escrow
 
 **Lock a budget once. A validated proof of delivery pays out on its own; no proof by the deadline, and the money comes
-back on its own, as long as its Reactive relay is funded. No human signer in the loop, no server to keep running.**
+back on its own, as long as its Reactive relay is funded. Nobody presses pay, no server to keep running.**
+
+**For the judges (2-minute read).** Three loops on testnet, in order, with block times (UTC, 20 Nov 2026, contracts
+v3). After each lock, nobody pressed a button. The
+transactions of loops 1 and 2 are in [Proofs](#proofs-live-on-testnet) below.
+
+1. **Approval → payment** (escrow #54, 5 test USDC)
+   - 22:30:48 — budget locked on Ethereum Sepolia
+   - 22:31:12 — the signed approval is submitted (`submitProof`, emits `MilestoneVerified`)
+   - 22:31:12 — Reactive Lasna reacts and requests the callback
+   - 22:31:36 — `releaseFunds()` pays the trade on Sepolia, 24 s after the approval
+2. **Deadline → refund** (escrow #55, 5 test USDC, never approved)
+   - 22:31:00 — budget locked
+   - 22:36:40 — after the deadline, a Reactive CRON tick: the relay requests the refund
+   - 22:36:48 — `refundExpired()` sends the 5 test USDC back to the homeowner
+3. **Silence → pause** (kit project P4, landscaper stream #2; check-in window 60 s on testnet)
+   - 22:11:12 — stream opened
+   - 22:12:24 — last check-in by the landscaper
+   - 22:13:48 — no check-in: Reactive pauses the stream on its own
+   - 22:14:00 — the homeowner stops it: 0.066 test USDC paid for the time that flowed, 0.034 back
+
+Over all our runs: 101 releases (12 s median after the approval) and 219 CRON refunds (149 s median after the
+deadline), `node scripts/loop-metrics.mjs`, 21 Nov 2026.
 
 Omni-Escrow is a reactive cross-chain escrow you set up for yourself. The escrow lives on Ethereum Sepolia; a reactive
 contract on Reactive Network (Lasna testnet) watches it and calls it back: it releases the funds when a proof is
@@ -12,10 +34,10 @@ The escrow module (`packages/contracts/src`) is generic and reusable; the cockpi
 
 ### Main scenario: the Pool project
 
-A homeowner has a pool built and plans the building schedule once: five escrows locked together, one per stage,
-each paid to its trade when the homeowner (You) approves it.
+A homeowner has a pool built and plans the building schedule once: five escrows locked together, one per step,
+each paid to its trade when Who approves signs the finished step.
 
-| Stage | Share of the budget | Trade |
+| Step | Share of the budget | Trade |
 |---|---|---|
 | Deposit | 30 % | Pool builder |
 | Excavation | 20 % | Excavation crew |
@@ -23,11 +45,29 @@ each paid to its trade when the homeowner (You) approves it.
 | Filtration, pump & heating | 15 % | Heating installer |
 | Handover | 10 % | Pool builder |
 
-Outcome: four stages approved and paid by the reactive loop; "Filtration, pump & heating" is not delivered by its
-deadline, and the Reactive CRON refunds it to the homeowner with no action from anyone. The cockpit opens on the Pool
+Played on testnet on 20 November: escrows #40 to #45, a 1.00 test USDC budget. Five trades were approved and paid by
+the reactive loop. The first heating installer never delivered: at the deadline, the Reactive CRON refunded that step
+(#43) with nobody stepping in, and the homeowner locked the same 0.15 again for a new heating installer (#45), who was
+approved and paid. After locking, the homeowner's only actions were five approvals and one re-lock. The cockpit opens on the Pool
 project (Simulate, or Real run replaying our own testnet run with the real escrow amounts); the other scenarios are
 "What if…?" variants. The same testnet run is also replayed in 3D on a separate page, `apps/web/pool-3d.html`
 (three.js served from a local copy in `apps/web/vendor/three/`, license in `apps/web/licenses/`; no CDN).
+
+### Plan your own (delivered)
+
+"Plan your own", in the cockpit, builds your own plan (steps, amounts, trades, deadlines) and locks every step with
+your wallet: one confirmation when the wallet can batch calls, otherwise one per call. By default you approve each
+finished step yourself. To keep the test simple, one wallet plays both the homeowner who orders the work and the trade
+who does it. The contract refuses an approval from the wallet that pays, so a key created in your browser tab signs the
+approval and your wallet sends it (keep the tab open until you approve: a reload erases that key). Optionally, a
+trusted third party (an architect, a site manager) approves from their own wallet, when an agreement between the two
+of you is not enough. Disputes are not handled yet: a dispute window with simple arbitration is on the roadmap. The
+tracking page says, one step at a time, what to do now and which account to connect, and what runs on its own
+meanwhile.
+
+Played on testnet on 2 December, from the cockpit: escrow #90 approved from the tab and paid by Reactive (default
+mode); #89 approved by a third party and paid by Reactive; #86 to #88 never approved and refunded by the Reactive
+CRON at their deadline. Your projects are kept in your browser for 30 days and can be downloaded as JSON for audit.
 
 ## The problem
 
@@ -37,7 +77,7 @@ back.
 
 Enforcing that rule usually means staying online. Someone has to notice the validation and send the payment, or notice
 the deadline and claw the budget back. On-chain, the funds wait in a contract, but a contract never acts on its own: a
-human signer, a keeper bot or a server still has to call it at the right time, and across chains you need a relayer
+person, a keeper bot or a server still has to call it at the right time, and across chains you need a relayer
 too. If that person or that server is not there, the money is stuck.
 
 ## The solution
@@ -48,7 +88,7 @@ too. If that person or that server is not there, the money is stuck.
   signature is checked on-chain and `MilestoneVerified` is emitted. The key can be yours, a co-signer's or a multisig:
   Omni-Escrow only checks a signature.
 - A reactive contract on Lasna, `EscrowReactiveRelay`, picks up that event and calls `releaseFunds()` back on the
-  escrow: the payment follows the validation, with no one in the loop.
+  escrow: the payment follows the validation and nobody presses pay.
 - Once the deadline has passed with no validation, the reactive contract's CRON calls `refundExpired()`: you, and only
   you, get the budget back.
 - Only the Reactive callback proxy can release or refund. An escrow has exactly two outcomes: once refunded it can never
@@ -90,11 +130,13 @@ If Reactive goes silent, nothing stays stuck: anyone can record the verification
 beneficiary then claims the funds after a delay (`claimFallback()`), you can still `refund()` after the deadline, and a
 late callback is skipped (`CallbackSkipped`).
 
-The loop is automatic while the relay is funded. If it runs dry it misses events; in the deployed version, after a
-top-up a party calls `resyncTerms` once per missed escrow (run E4), and the fixed code does it on its own. Measured on
-our testnet runs (main stack, `node scripts/loop-metrics.mjs`, 20 November): a release follows the approval in 12 s
-(median), 24 s (p90), 48 s at worst, over 78 releases; a CRON refund lands 149 s after the deadline (median), 317 s
-(p90), 425 s at worst, over 159 refunds. While a relay was dry (E4 stack), a refund waited up to 85 minutes.
+The loop is automatic while the relay is funded. If it runs dry it misses events; on the second version, after a
+top-up a party called `resyncTerms` once per missed escrow (run E4); the third version, deployed on 20 November, does
+it on its own. Measured on
+our testnet runs (main stacks v2 and v3, `node scripts/loop-metrics.mjs`, 21 November): a release follows the
+approval in 12 s (median), 24 s (p90), 48 s at worst, over 101 releases; a CRON refund lands 149 s after the deadline
+(median), 317 s (p90), 425 s at worst, over 219 refunds. While a relay was dry (E4 stack), a refund waited up to 85
+minutes.
 
 The Graph indexes every step (`FundsLocked`, `MilestoneVerified`, `FundsReleased`, `FundsRefunded`…) and the XYFlow
 cockpit shows it.
@@ -140,6 +182,7 @@ the architecture boards in [docs/architecture/](docs/architecture/01-overview.md
 The values below are filled in by `scripts/readme-proofs.mjs` from `deployments/testnet.json` (v3, latest proof run on 2026-11-20, escrows 54 and 55).
 Each transaction was verified on-chain before entering the allowlist of the secret scanner.
 A value that was not recorded is never made up.
+Copies of these explorer pages, in case an explorer is down: [docs/captures](docs/captures/README.md).
 
 | Slot | Description | Value |
 |---|---|---|
@@ -150,7 +193,7 @@ A value that was not recorded is never made up.
 | `TX_REACTIVE_LASNA` | Reactive transaction on Lasna | [`0xa4121258784f5e1a731bea8abb93bba8a40e4b702a259e3a13054f738e320680`](https://lasna.reactscan.net/tx/0xa4121258784f5e1a731bea8abb93bba8a40e4b702a259e3a13054f738e320680) |
 | `TX_CALLBACK_RELEASE_FUNDS` | Callback `releaseFunds()` emitting `FundsReleased` (Sepolia) | [`0x270ee895764f43fe02a6e39b4c166c3ee9024610943f8f2ce95ad09fb8eb76ea`](https://sepolia.etherscan.io/tx/0x270ee895764f43fe02a6e39b4c166c3ee9024610943f8f2ce95ad09fb8eb76ea) |
 | `TX_CRON_REFUND_EXPIRED` | CRON refund `refundExpired()` emitting `FundsRefunded` (Sepolia) | [`0xa6fffb37ffe2f7f5461620958cde39f80197cce0b5433644582e99dfdd017cc7`](https://sepolia.etherscan.io/tx/0xa6fffb37ffe2f7f5461620958cde39f80197cce0b5433644582e99dfdd017cc7) |
-| `DEMO_VIDEO_URL` | Demo video (1:35) | https://youtu.be/gE2sI9hxdkY |
+| `DEMO_VIDEO_URL` | Demo video (2:56) | https://youtu.be/zZdmzXBV6yY |
 
 ## Quick start
 
@@ -262,7 +305,7 @@ table are accepted: the third version does not remove them.
 |---|---|
 | The relay must stay funded in lREACT | it is what removes the server; while it is dry, `refund()` and `claimFallback()` stay open |
 | Who approves can still be a wallet the Homeowner controls; the Trade has no dispute path | the contract checks a signature, not a person; a dispute window is on the roadmap |
-| The warranty holdback is a deferred payment, never clawed back by the Homeowner | in the fixed code it is held pro rata of what has streamed, also when the Homeowner stops the stream |
+| The warranty holdback is a deferred payment, never clawed back by the Homeowner | on the deployed contracts it is held pro rata of what has streamed, also when the Homeowner stops the stream |
 | Proof and escrow on the same chain | cross-chain settlement is on the roadmap |
 | Fee-on-transfer tokens are not supported | the escrow pays out the recorded amount; it is deployed with test USDC (EURC next), which charges no transfer fee |
 | A stream opened while the stream relay is dry, or before it subscribed, is never watched | the Homeowner can still stop the stream and the Trade can still claim; keep the relay funded before opening streams |
@@ -285,7 +328,7 @@ Each increment keeps the reactive loop green. Nothing that is shipped gets broke
 
 ## Timeline
 
-Built during the Reactive Omni Buildathon, November 11–14, 2026 ("Set It and Forget It" track). The on-chain
+Built during the Reactive Omni Buildathon, from November 11, 2026 ("Set It and Forget It" track). The on-chain
 deployment records in `deployments/` are timestamped evidence: each one carries its `deployedAt` time and the hashes of
 its funding transactions (`callbackDeposit.tx`, `setFallbackDelayTx`), which can be checked on the explorers.
 
@@ -296,8 +339,16 @@ its funding transactions (`callbackDeposit.tx`, `setFallbackDelayTx`), which can
 | Nov 12–13 | Subgraph, notifier and cockpit | `packages/subgraph`, `packages/notifier`, `apps/web` |
 | Nov 13 | Redeployment v1.5 at 23:45 UTC: the reactive contract subscribes to the CRON only while an escrow is open | `deployments/archive/testnet-20261114T103814Z.json` |
 | Nov 14 | Dedicated stacks for the outage (E1) and dry-reserve (E4) scenarios, 08:24–08:27 UTC | `deployments/archive/testnet-outage-v1.json`, `deployments/archive/testnet-dry-v1.json` |
-| Nov 14 | Security review fixes and redeployment v2 at 10:38 UTC (dedicated stacks at 10:40 UTC) | `deployments/testnet.json`, `deployments/testnet-outage.json`, `deployments/testnet-dry.json` |
-| Nov 14 | Three replay campaigns of the eleven scenarios on testnet, in order and shuffled; each pass also replays the release and CRON refund proof, recorded with its escrow ids and transactions | `proofsHistory`, `proofs` and `liveScenarios` in `deployments/testnet.json` |
+| Nov 14 | Security review fixes and redeployment v2 at 10:38 UTC (dedicated stacks at 10:40 UTC) | `deployments/archive/testnet-v2.json`, `deployments/testnet-outage.json`, `deployments/testnet-dry.json` |
+| Nov 14 | Three replay campaigns of the eleven scenarios on testnet, in order and shuffled; each pass also replays the release and CRON refund proof, recorded with its escrow ids and transactions | `proofsHistory`, `proofs` and `liveScenarios` in `deployments/archive/testnet-v2.json` |
+| Nov 15 | First demo video (1:35), replaced by the Dec 2 video; the pool project (P1): five stages locked at once, one per job | https://youtu.be/gE2sI9hxdkY |
+| Nov 16 | P1 played on testnet: the heating is never delivered, refunded by the CRON, then locked again for a new installer; 3D replay of the run | `pool-3d.html` |
+| Nov 17 | Paying by the second: the StreamEscrow contract and its reactive relay, which pauses a stream when the trade stops checking in; reviewed before deployment | `docs/STREAM-SPEC.md`, `docs/security/STREAM-SECURITY-REVIEW.md` |
+| Nov 18 | The kit project (P4) played on testnet, and P1 replayed with one wallet per role (the approvals never come from the homeowner) | `liveScenarios.P1R`, `liveScenarios.P4R` in `deployments/archive/testnet-v2.json` |
+| Nov 18–19 | Cross review of contracts, scripts and cockpit; findings fixed or answered | `docs/security/CROSS-REVIEW-NOVEMBER.md` |
+| Nov 20 | Third version deployed at 19:13 UTC with the review fixes (main stack and streams); proofs, scenarios, P1 and P4 replayed on it; one subgraph version indexes the second and third versions | `deployments/testnet.json`, [Fixed after the November review](#fixed-after-the-november-review) |
+| Nov 21 | Loop metrics measured over both main stacks | `apps/web/src/data/loop-metrics.json` |
+| Dec 2 | Demo video (2:56): the pool project and the kit project, real testnet runs on the third version, replayed in the cockpit and in 3D | `DEMO_VIDEO_URL` above |
 
 ## License
 

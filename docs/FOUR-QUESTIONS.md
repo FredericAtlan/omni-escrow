@@ -24,8 +24,9 @@ node scripts/onchain-ledger.mjs --run P1R
 ```
 
 The script prints, per escrow, what was locked, paid, refunded and still held, who sent the closing transaction, and
-the gap. On the deployed contracts: 51 escrows, every closing sent by Reactive except the S5 refund (a wallet, as
-the scenario requires), and the gap is 0 everywhere. TBD(v3): the same run on the redeployed contracts.
+the gap. On the second version: 51 escrows, every closing sent by Reactive except the S5 refund (a wallet, as the
+scenario requires), and the gap is 0 everywhere. Replayed on the third version (deployed 20 November, read on
+21 November): again 51 escrows, every closing sent by Reactive except the S5 refund, and the gap is 0 everywhere.
 
 ## Does Reactive do real work here?
 

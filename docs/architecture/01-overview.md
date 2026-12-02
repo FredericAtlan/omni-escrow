@@ -37,3 +37,17 @@ flowchart LR
 - **Two chains, one rule.** Sepolia holds the funds and checks the proof; Lasna watches and orders the payout.
 - **One way back in.** `DAOEscrow` accepts a callback only from the Callback Proxy, carrying the relay's own RVM id.
 - **Read-only cockpit.** The cockpit and the subgraph only read; every transaction is signed by its own party.
+
+**Plan your own, on the same contracts.** The cockpit builds a plan from your own steps and locks one escrow per step
+from your wallet (one batched signature when the wallet supports it). Who approves is fixed at the lock and can never be
+the wallet that pays:
+
+| Mode | Who signs the proof | Who sends it | Then |
+|---|---|---|---|
+| You approve (default) | a key created in your browser tab, kept in memory only | your own wallet | the same reactive loop pays the trade |
+| A trusted third party | the third party's wallet | the third party's wallet | the same reactive loop pays the trade |
+| Nobody approves | — | — | the CRON refunds you at the deadline |
+
+The tracking page reads the escrow state through your wallet every 5 s and the subgraph every 15 s; it never signs
+anything by itself. Played on testnet on 2 December: escrows #90 (you approve) and #89 (third party) paid by Reactive,
+#86 to #88 refunded by the CRON.

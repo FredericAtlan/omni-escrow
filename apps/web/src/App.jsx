@@ -127,7 +127,7 @@ function Cockpit() {
     return (
       <>
         {abiAlert}
-        <PlanBuilder key={route.preset ?? 'empty'} preset={route.preset ?? null} onBack={goHome} onLocked={openYourPlan} />
+        <PlanBuilder key={route.preset ?? 'empty'} preset={route.preset ?? null} liveUrl={LIVE_URL} onBack={goHome} onLocked={openYourPlan} />
       </>
     );
   }

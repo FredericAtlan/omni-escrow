@@ -29,8 +29,9 @@ function spyProvider() {
   };
 }
 
-test('presetToForm(POOL_PRESET): 5 imposed steps, 0.30/0.20/0.25/0.15/0.10 (1.00), short heating deadline, visitor in every role', () => {
+test('presetToForm(POOL_PRESET): 5 imposed steps, 0.30/0.20/0.25/0.15/0.10 (1.00), short heating deadline, visitor homeowner and trades, Who approves to fill', () => {
   const me = ethers.Wallet.createRandom().address;
+  const second = ethers.Wallet.createRandom().address;
   assert.equal(POOL_PRESET.scenarioId, 'P1');
   assert.deepEqual(POOL_PRESET.steps.map((s) => s.artisan), ['Pool builder', 'Excavation crew', 'Pool builder', 'Heating installer', 'Pool builder']);
   const form = presetToForm(POOL_PRESET, { visitorAddress: me, now: NOW });
@@ -43,15 +44,23 @@ test('presetToForm(POOL_PRESET): 5 imposed steps, 0.30/0.20/0.25/0.15/0.10 (1.00
   assert.equal(deadlines[3], POOL_SHORT_DEADLINE_MINUTES);
   assert.ok(deadlines.every((d, i) => i === 3 || d > deadlines[3]), 'the heating deadline is the shortest');
   assert.ok(form.steps.every((s) => s.trade === me), 'trades = the visitor');
-  assert.equal(form.approver, me, 'the visitor approves');
-  const check = validatePlan(form, { decimals: DEC, nowSec: NOW });
-  assert.deepEqual(check.errors, [], 'the preset passes the form validation');
+  // Adapted 21/11 (v3, SignerIsPayer): Who approves is no longer the visitor; it is left empty for a second account.
+  assert.equal(form.approver, '', 'Who approves: never the visitor');
+  // By default the homeowner approves from this tab (approval 'self': a key created at the lock), one wallet is enough.
+  assert.equal(form.approval, 'self');
+  assert.deepEqual(validatePlan(form, { decimals: DEC, nowSec: NOW, payer: me }).errors, [], 'one wallet: valid as is');
+  // A trusted third party: its wallet is checked like any address, and never the visitor's own (SignerIsPayer).
+  const third = { ...form, approval: 'third' };
+  assert.deepEqual(validatePlan(third, { decimals: DEC, nowSec: NOW }).errors.map((e) => e.code), ['INVALID_ADDRESS']);
+  assert.deepEqual(validatePlan({ ...third, approver: me }, { decimals: DEC, nowSec: NOW, payer: me }).errors.map((e) => e.code), ['APPROVER_IS_PAYER']);
+  const check = validatePlan({ ...third, approver: second }, { decimals: DEC, nowSec: NOW, payer: me });
+  assert.deepEqual(check.errors, [], 'with a second account as Who approves, the preset passes the form validation');
   assert.ok(check.totalBaseUnits <= PLAN_CAP_BASE_UNITS, 'cap included');
   // Without a wallet: empty addresses, the visitor fills them by connecting.
   const anon = presetToForm(POOL_PRESET, {});
   assert.ok(anon.steps.every((s) => s.trade === '') && anon.approver === '');
   // The interface guard stays for any other plan: a trade equal to the approver is refused.
-  const plain = { ...form, selfTest: false };
+  const plain = { ...form, approver: me, selfTest: false };
   assert.ok(validatePlan(plain, { decimals: DEC, nowSec: NOW }).errors.some((e) => e.code === 'TRADE_IS_APPROVER'));
 });
 
@@ -60,8 +69,9 @@ test('lock calls of the preset follow the frozen ABI; over the cap is refused; n
   const escrowAddress = ethers.Wallet.createRandom().address;
   const tokenAddress = ethers.Wallet.createRandom().address;
   const wallet = spyProvider();
-  const form = presetToForm(POOL_PRESET, { visitorAddress: me, now: NOW });
-  const built = buildLockCalls(form, { escrowAddress, tokenAddress, decimals: DEC, nowSec: NOW });
+  const second = ethers.Wallet.createRandom().address;
+  const form = { ...presetToForm(POOL_PRESET, { visitorAddress: me, now: NOW }), approver: second };
+  const built = buildLockCalls(form, { escrowAddress, tokenAddress, decimals: DEC, nowSec: NOW, payer: me });
   assert.equal(built.length, 6, 'approve of the total + one lock per step');
   assert.equal(built[0].to, tokenAddress);
   assert.equal(ERC20.decodeFunctionData('approve', built[0].data).amount.toString(), (10n ** BigInt(DEC)).toString());
@@ -71,7 +81,7 @@ test('lock calls of the preset follow the frozen ABI; over the cap is refused; n
     assert.equal(c.data.slice(0, 10), ESC.getSighash('lock'), 'selector of lock in the frozen ABI');
     const a = ESC.decodeFunctionData('lock', c.data);
     assert.equal(a.beneficiary, me);
-    assert.equal(a.signer, me);
+    assert.equal(a.signer, second, 'Who approves: the second account, not the payer');
     assert.equal(a.amount.toString(), amounts[i]);
     const minutes = i === 3 ? POOL_SHORT_DEADLINE_MINUTES : form.steps[i].deadlineMinutes;
     assert.equal(a.deadline.toNumber(), NOW + minutes * 60);

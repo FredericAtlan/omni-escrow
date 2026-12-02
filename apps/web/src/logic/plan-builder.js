@@ -1,6 +1,7 @@
 // 'Plan your own' (mode 'Your wallet'): pure logic of the plan form. No React, no network, importable by
 // node --test. The visitor composes steps (label, amount, deadline in minutes after the lock, address of the trade);
-// the approver is the visitor by default; the total is capped at 1 test USDC, the same cap as the other wallet
+// Who approves is another wallet than the one that locks (third version: lock refuses it, SignerIsPayer; checked here
+// as APPROVER_IS_PAYER before anything is sent), empty by default; the total is capped at 1 test USDC, the same cap as the other wallet
 // scenarios (logic/wallet.js TRY_AMOUNT, never redefined here).
 // Calls: approve(escrow, total) on the token first (ERC-20 encoder of logic/wallet.js), then one
 // lock(beneficiary, amount, signer, deadline) per step, in step order. lock and FundsLocked are checked against the
@@ -60,9 +61,27 @@ export function emptyStep() {
   return Object.freeze({ label: '', amount: '', deadlineMinutes: DEFAULT_DEADLINE_MINUTES, trade: '' });
 }
 
-/** Empty plan of a visitor: no name, the visitor approves, one step. */
-export function emptyPlan(visitorAddress) {
-  return Object.freeze({ name: '', approver: visitorAddress ?? '', steps: Object.freeze([emptyStep()]) });
+/**
+ * Empty plan: no name, one step, and the homeowner approves themselves (approval 'self': a key created in this tab
+ * at the lock, logic/plan-approver.js). approval 'third': a trusted third party approves from the wallet typed in
+ * approver (never the visitor's own wallet: SignerIsPayer).
+ */
+export function emptyPlan() {
+  return Object.freeze({ name: '', approval: APPROVAL_SELF, approver: '', steps: Object.freeze([emptyStep()]) });
+}
+
+/** The homeowner approves (stand-in key of this tab) / a trusted third party approves (its wallet). */
+export const APPROVAL_SELF = 'self';
+export const APPROVAL_THIRD = 'third';
+
+/** True when Who approves is a wallet typed in the form (a trusted third party, or a plan made before the choice). */
+export function approverTyped(plan) {
+  return plan?.approval !== APPROVAL_SELF;
+}
+
+/** Plan with the approval choice: 'self' (the homeowner, from this tab) or 'third' (a trusted third party). */
+export function setApproval(plan, approval) {
+  return Object.freeze({ ...plan, approval: approval === APPROVAL_THIRD ? APPROVAL_THIRD : APPROVAL_SELF });
 }
 
 /** Plan with one more step at the end (at most MAX_STEPS). */
@@ -85,9 +104,10 @@ export function updateStep(plan, index, field, value) {
 }
 
 /**
- * Plan with the 'Test alone' choice on or off (M15). On: the visitor plays every role with test tokens (homeowner, Who
- * approves and trade), like the catalog presets (logic/plan-preset.js), so TRADE_IS_APPROVER is lifted on purpose, and
- * the empty trade fields take the visitor's address. Off: the guard applies again; the addresses typed stay as they are.
+ * Plan with the 'Test alone' choice on or off (M15). On: the visitor plays the homeowner and every trade with test
+ * tokens, like the catalog presets (logic/plan-preset.js), so TRADE_IS_APPROVER is lifted on purpose, and the empty
+ * trade fields take the visitor's address. Who approves stays another wallet (a second account of theirs): the
+ * deployed contract refuses the wallet that locks (SignerIsPayer). Off: the guard applies again; the addresses typed stay as they are.
  * @param {object} plan
  * @param {boolean} on
  * @param {string|null} [visitorAddress]
@@ -119,17 +139,22 @@ export function absoluteDeadline(deadlineMinutes, nowSec) {
 
 /**
  * Validation of the form. errors: [{ field: 'name'|'approver'|'steps', index?, code }]. Codes of the contract, plus
- * NO_STEPS (a plan without any step) and LABEL_TOO_LONG (more than MAX_LABEL_LENGTH characters).
+ * NO_STEPS (a plan without any step), LABEL_TOO_LONG (more than MAX_LABEL_LENGTH characters) and APPROVER_IS_PAYER
+ * (Who approves is the wallet that locks, payer: the deployed contract refuses it, SignerIsPayer).
  * totalBaseUnits: sum of the VALID amounts only (bigint); a step whose amount is invalid adds nothing and carries its
  * own error, so the total shown is never taken for the total of an invalid plan (ok is then false). ok when there is
  * no error (the total is then the exact total of the plan, at most the cap).
  */
-export function validatePlan(plan, { decimals, capBaseUnits = PLAN_CAP_BASE_UNITS, nowSec }) {
+export function validatePlan(plan, { decimals, capBaseUnits = PLAN_CAP_BASE_UNITS, nowSec, payer = null }) {
   const errors = [];
   if (!String(plan?.name ?? '').trim()) errors.push({ field: 'name', code: 'EMPTY_NAME' });
-  const approver = String(plan?.approver ?? '');
-  if (!ADDRESS.test(approver)) errors.push({ field: 'approver', code: 'INVALID_ADDRESS' });
-  else if (ZERO.test(approver)) errors.push({ field: 'approver', code: 'ZERO_ADDRESS' });
+  // approval 'self': the key is created at the lock (logic/plan-approver.js), so nothing to check here yet; once set
+  // (the plan sent), it is still checked like any address.
+  const typed = approverTyped(plan) || String(plan?.approver ?? '') !== '';
+  const approver = typed ? String(plan?.approver ?? '') : '';
+  if (typed && !ADDRESS.test(approver)) errors.push({ field: 'approver', code: 'INVALID_ADDRESS' });
+  else if (typed && ZERO.test(approver)) errors.push({ field: 'approver', code: 'ZERO_ADDRESS' });
+  else if (typed && isPayer(approver, payer)) errors.push({ field: 'approver', code: 'APPROVER_IS_PAYER' });
   let total = 0n;
   (plan?.steps ?? []).forEach((s, index) => {
     const label = String(s.label ?? '').trim();
@@ -156,13 +181,17 @@ export function validatePlan(plan, { decimals, capBaseUnits = PLAN_CAP_BASE_UNIT
 }
 
 const FIELD_ERROR = (code) => t(`builder.error.${code}`);
+/** True when the address is the wallet that locks (payer): SignerIsPayer on the deployed contract. */
+function isPayer(address, payer) {
+  return typeof payer === 'string' && ADDRESS.test(payer) && String(address).toLowerCase() === payer.toLowerCase();
+}
 
 /**
  * Validation of ONE field, for the blur of the form: independent of the wallet (works with wallet === null).
  * Names: 'name', 'approver', 'label', 'amount', 'deadlineMinutes', 'trade', 'total' (the cap, from context.plan).
  * @param {string} name field name
  * @param {*} value value of the field
- * @param {{ decimals?: number, capBaseUnits?: bigint, approver?: string, selfTest?: boolean, plan?: object, nowSec?: number, wallet?: * }} [context]
+ * @param {{ decimals?: number, capBaseUnits?: bigint, approver?: string, payer?: string|null, selfTest?: boolean, plan?: object, nowSec?: number, wallet?: * }} [context]
  * @returns {string|null} English message of copy/en.js, or null when the field is fine
  */
 export function validateField(name, value, context = {}) {
@@ -174,7 +203,8 @@ export function validateField(name, value, context = {}) {
       return v.trim() ? null : FIELD_ERROR('EMPTY_NAME');
     case 'approver':
       if (!ADDRESS.test(v)) return FIELD_ERROR('INVALID_ADDRESS');
-      return ZERO.test(v) ? FIELD_ERROR('ZERO_ADDRESS') : null;
+      if (ZERO.test(v)) return FIELD_ERROR('ZERO_ADDRESS');
+      return isPayer(v, context.payer) ? FIELD_ERROR('APPROVER_IS_PAYER') : null;
     case 'label': {
       const label = v.trim();
       if (!label) return FIELD_ERROR('EMPTY_LABEL');
@@ -215,11 +245,11 @@ export function validateField(name, value, context = {}) {
  * lockValue: value of each lock, the v3 callback fee (logic/abi-v3.js lockValue); 0 on v2, where lock is not payable.
  * @returns {Array<{ to: string, data: string, value: bigint }>} N + 1 calls
  */
-export function buildLockCalls(plan, { escrowAddress, tokenAddress, decimals, nowSec, capBaseUnits = PLAN_CAP_BASE_UNITS, lockValue = 0n }) {
+export function buildLockCalls(plan, { escrowAddress, tokenAddress, decimals, nowSec, capBaseUnits = PLAN_CAP_BASE_UNITS, lockValue = 0n, payer = null }) {
   if (typeof lockValue !== 'bigint' || lockValue < 0n) throw new Error('lock value must be a non-negative bigint');
   if (functionSignature(DAO_ESCROW_ABI, 'lock') !== LOCK_SIGNATURE) throw new Error('lock is not in the frozen DAOEscrow ABI');
   if (!ADDRESS.test(String(escrowAddress)) || !ADDRESS.test(String(tokenAddress))) throw new Error('escrow and token addresses required');
-  const check = validatePlan(plan, { decimals, capBaseUnits, nowSec });
+  const check = validatePlan(plan, { decimals, capBaseUnits, nowSec, payer });
   if (!check.ok) {
     const err = new Error(`invalid plan: ${check.errors.map((e) => e.code).join(', ')}`);
     err.errors = check.errors;

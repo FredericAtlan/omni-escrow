@@ -5898,6 +5898,24 @@
       "value": "0x9dbbe544ec87277ac76606961bbaf01b9562f70457c25f32fcf8fb3da7142ade",
       "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
       "source": "config/subgraph-snapshot.json (tx); https://sepolia.etherscan.io/tx/0x9dbbe544ec87277ac76606961bbaf01b9562f70457c25f32fcf8fb3da7142ade"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0xfd62cb96956f89de25dd488f8d0ebc024a6e68c737fb0ee9a4a68aa9565db172",
+      "reason": "public value: Ethereum Sepolia transaction of the Nov 22 callback gas top-up of DAOEscrow (depositGas, 0.02 ETH), mined in block 12188786; the escrow ETH balance was checked on-chain after it",
+      "source": "deployments/testnet.json (reactiveTopUps); https://sepolia.etherscan.io/tx/0xfd62cb96956f89de25dd488f8d0ebc024a6e68c737fb0ee9a4a68aa9565db172"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0xecb252f90d2114602ec3fb5a85cf84319c8c62e8ee30c82382c34d3a9626d9b9",
+      "reason": "public value: Ethereum Sepolia transaction of the Nov 22 lREACT faucet request (0.592 ETH), mined in block 12188788; the lREACT received on Lasna was checked on-chain after it",
+      "source": "deployments/testnet.json (reactiveTopUps); https://sepolia.etherscan.io/tx/0xecb252f90d2114602ec3fb5a85cf84319c8c62e8ee30c82382c34d3a9626d9b9"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0x2222482f04e0b86589655481c6556e845c303a2f712e5d9e75b00a98a187532b",
+      "reason": "public value: Reactive Lasna transaction of the Nov 22 top-up of the reactive contract (depositTo, 60 lREACT), receipt verified on-chain (status 1, block 8974501)",
+      "source": "deployments/testnet.json (reactiveTopUps); https://lasna.reactscan.net/tx/0x2222482f04e0b86589655481c6556e845c303a2f712e5d9e75b00a98a187532b"
     }
   ]
 }

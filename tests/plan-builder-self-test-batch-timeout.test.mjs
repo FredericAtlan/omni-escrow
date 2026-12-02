@@ -20,8 +20,8 @@ const NOW = Math.floor(Date.now() / 1000);
 const sleep = async () => {};
 
 /** A plan typed by a visitor alone: their own address as Who approves and as every trade. */
-function alonePlan(me) {
-  let p = { ...emptyPlan(me), name: 'Garden' };
+function alonePlan(me, approver = me) {
+  let p = { ...emptyPlan(), approver, name: 'Garden' };
   p = addStep(p);
   [['Fence', '0.4'], ['Lawn', '0.6']].forEach(([label, amount], i) => {
     p = updateStep(updateStep(updateStep(p, i, 'label', label), i, 'amount', amount), i, 'trade', me);
@@ -96,7 +96,8 @@ function batchWallet({ me, escrow, pendingPolls, pendingTx = null }) {
 test('M16: a batch timeout keeps the batch id and the hash; checking again returns the tracking link, nothing resent', async () => {
   const me = ethers.Wallet.createRandom().address;
   const escrow = ethers.Wallet.createRandom().address;
-  const plan = setSelfTest(alonePlan(me), true, me);
+    // Adapted 21/11 (v3, SignerIsPayer): Who approves is a second account, never the wallet that locks.
+  const plan = setSelfTest(alonePlan(me, ethers.Wallet.createRandom().address), true, me);
   const pendingTx = `0x${'cd'.repeat(32)}`;
   const w = batchWallet({ me, escrow, pendingPolls: 4, pendingTx });
   let caught = null;
@@ -124,7 +125,8 @@ test('M16: a batch timeout keeps the batch id and the hash; checking again retur
 test('M16: lockPlanFlow itself reports BATCH_TIMEOUT with the batch id when the polls run out', async () => {
   const me = ethers.Wallet.createRandom().address;
   const escrow = ethers.Wallet.createRandom().address;
-  const plan = setSelfTest(alonePlan(me), true, me);
+    // Adapted 21/11 (v3, SignerIsPayer): Who approves is a second account, never the wallet that locks.
+  const plan = setSelfTest(alonePlan(me, ethers.Wallet.createRandom().address), true, me);
   // Default limit is 100 polls: the batch stays pending longer than that.
   const w = batchWallet({ me, escrow, pendingPolls: 1000 });
   await assert.rejects(

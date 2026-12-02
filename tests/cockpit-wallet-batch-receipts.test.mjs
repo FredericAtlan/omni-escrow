@@ -79,8 +79,10 @@ function batchWallet({ receipts = 'single', failAt = null, dropLocks = 0, status
   return { me, addr, request, log };
 }
 
+// Adapted 21/11 (v3, SignerIsPayer): the plans locked through lockPlanFlow name a second account as Who approves.
+const SECOND = ethers.Wallet.createRandom().address;
 function plan3(approver) {
-  let p = { ...emptyPlan(approver), name: 'Pool' };
+  let p = { ...emptyPlan(), approver: approver, name: 'Pool' };
   p = addStep(addStep(p));
   [['Deposit', '0.3'], ['Excavation', '0.2'], ['Handover', '0.1']].forEach(([label, amount], i) => {
     p = updateStep(p, i, 'label', label);
@@ -115,8 +117,8 @@ test('one receipt per call: same escrows, same order, same return shape', async 
   const plan = plan3(ethers.Wallet.createRandom().address);
   const single = batchWallet({ receipts: 'single' });
   const perCall = batchWallet({ receipts: 'perCall' });
-  const a = await lockPlanFlow(lockArgs(single, { ...plan, approver: single.me.address }));
-  const b = await lockPlanFlow(lockArgs(perCall, { ...plan, approver: perCall.me.address }));
+  const a = await lockPlanFlow(lockArgs(single, { ...plan, approver: SECOND }));
+  const b = await lockPlanFlow(lockArgs(perCall, { ...plan, approver: SECOND }));
   assert.deepEqual(Object.keys(a).sort(), Object.keys(b).sort());
   assert.deepEqual([...b.ids], [...a.ids]);
   assert.equal(b.batched, true);
@@ -146,7 +148,7 @@ test('zero receipts (empty list or no field): explicit error, the plan is not fo
 test('a receipt that did not succeed: explicit error, no escrow id returned', async () => {
   for (const [receipts, failAt] of [['single', 0], ['perCall', 2]]) {
     const w = batchWallet({ receipts, failAt });
-    const plan = plan3(w.me.address);
+    const plan = plan3(SECOND);
     let caught = null;
     await lockPlanFlow(lockArgs(w, plan)).catch((e) => { caught = e; });
     assert.ok(caught, receipts);
@@ -190,7 +192,7 @@ test('one transaction per call (wallet without atomic batch): the N FundsLocked 
   assert.equal(w.log.filter((m) => m === 'eth_sendTransaction').length, 4);
   assert.equal(w.log.includes('wallet_sendCalls'), false);
   const seq = batchWallet({ batch: false });
-  const flow = await lockPlanFlow(lockArgs(seq, { ...plan, approver: seq.me.address }));
+  const flow = await lockPlanFlow(lockArgs(seq, { ...plan, approver: SECOND }));
   assert.equal(flow.batched, false);
   assert.deepEqual([...flow.ids], [500, 501, 502]);
   assert.match(decodeURIComponent(flow.hash), /s=500:Deposit&s=501:Excavation&s=502:Handover/);

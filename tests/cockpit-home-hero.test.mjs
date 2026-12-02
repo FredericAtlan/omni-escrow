@@ -62,7 +62,7 @@ test('proof line and "Real run, with proofs" (Real run of P1, its audit open) on
   assert.match(CODE, /card\.facts\.map\(/);
 });
 
-test('actions: card buttons (one primary, Replay in 3D), "Try with your wallet" on P1, no "Or plan your own project"', () => {
+test('actions: card buttons (one primary, Replay in 3D), "Try with your wallet" on P1, then "Plan your own" under the cards', () => {
   const links = homeHeroLinks(CONFIG);
   assert.equal('primary' in links, false, '"Watch the pool project" replaced by the card buttons (17/11)');
   assert.equal('secondary' in links, false);
@@ -76,7 +76,8 @@ test('actions: card buttons (one primary, Replay in 3D), "Try with your wallet" 
   assert.equal(p4.links.find((l) => l.key === 'wallet'), undefined, 'P4 is not played with your wallet yet');
   assert.equal((CODE.match(/<button\b/g) ?? []).length, 0, 'links only, no button element');
   assert.match(CODE, /l\.primary \? ' is-primary' : ''/);
-  assert.doesNotMatch(CODE, /planOwn|home-hero-own/);
+  // 02/12 (owner request): under the cards, 'Plan your own' opens the empty form, which lists 'Your projects'.
+  assert.match(CODE, /className="home-hero-own"[\s\S]*?href=\{routeHash\(PLAN_NEW\)\}>\{t\('home\.hero\.planOwn'\)\}/);
   assert.doesNotMatch(CODE, /home\.hero\.testWallet|onWatch/);
   // Readable at 1280×720 and on a phone: dedicated rules, and the phone query of plan.css.
   const css = read('apps', 'web', 'src', 'plan.css');

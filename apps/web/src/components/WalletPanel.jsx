@@ -135,6 +135,8 @@ function WalletPanel({ scenario, script, w, after = null }) {
       </div>
       <p className="wallet-note">{t(script.introKey)}</p>
       {script.cronNoteKey && <p className="wallet-note wallet-cron-delay">{t(script.cronNoteKey)}</p>}
+      {/* Deployed contracts: Who approves cannot be the wallet that locks (SignerIsPayer); hooks/useWalletRun.js. */}
+      <p className="wallet-note wallet-approver">{t('wallet.approver.note')}</p>
       <ol className="wallet-checklist" aria-label={t('wallet.checklist.aria')}>
         {checklist.map((c) => (
           <li key={c.action} className={`is-${c.status}`}>

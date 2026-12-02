@@ -8,7 +8,7 @@
 // - main (S1-S5, E2, E3, E5, E6): reactive contract funded for several ticks, no debt;
 // - E1 (Reactive down): reactive contract NOT funded (otherwise it reacts and E1 no longer shows the fallback);
 // - E4 (Reactive out of funds): reactive contract dry for the Your wallet mode (funded: E4 stays visible in Real run).
-// Everywhere: contracts deployed, escrow callback deposit on Sepolia without debt, subgraph up to date without error.
+// Everywhere: contracts deployed, escrow callback gas on Sepolia (escrow balance + proxy deposit) without debt, subgraph up to date without error.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +36,7 @@ const fmt = (wei) => `${(Number(wei / 10n ** 12n) / 1e6).toFixed(4)}`;
 /**
  * Findings from the reads (pure function, tested): one { level, stack, item, detail } row per check.
  * @param {object} r { tickCost, stacks: [{ key, label, expect, codes: {escrow, verifier, reactive}, lasna: {debt, reserve,
- *   balance}, callback: {debt, reserve} }], subgraph: { block, errors, head } | { failure } }
+ *   balance}, callback: {debt, reserve, balance} }], subgraph: { block, errors, head } | { failure } }
  */
 export function assess(r) {
   const out = [];
@@ -62,8 +62,12 @@ export function assess(r) {
     const cb = s.callback;
     // E1: the reactive contract never requests a callback, a low deposit does not matter there.
     const unused = s.expect === 'unfunded';
-    const cbLevel = cb.debt > 0n ? LEVELS.BLOCK : cb.reserve < THRESHOLDS.callbackOkWei && !unused ? LEVELS.WARN : LEVELS.OK;
-    add(cbLevel, s.label, 'callback deposit (Sepolia)', `${fmt(cb.reserve)} ETH, debt ${fmt(cb.debt)}${unused ? ' (unused in E1)' : ''}`);
+    // The escrow pays each callback from its own ETH (AbstractCallback pay(), topped up by depositGas): that balance
+    // counts, as well as a deposit held by the Callback Proxy for the escrow.
+    const cbBalance = cb.balance ?? 0n;
+    const cbFunds = cb.reserve + cbBalance;
+    const cbLevel = cb.debt > 0n ? LEVELS.BLOCK : cbFunds < THRESHOLDS.callbackOkWei && !unused ? LEVELS.WARN : LEVELS.OK;
+    add(cbLevel, s.label, 'callback gas (Sepolia)', `escrow ${fmt(cbBalance)} + proxy deposit ${fmt(cb.reserve)} ETH, debt ${fmt(cb.debt)}${unused ? ' (unused in E1)' : ''}${cbLevel === LEVELS.WARN ? ': top up (TOPUP_TARGET=daoEscrow scripts/reactive-topup.sh)' : ''}`);
   }
   const g = r.subgraph;
   if (g.failure) {
@@ -92,15 +96,16 @@ export async function readAll(fetchFn = fetch) {
   const stacks = [];
   for (const s of STACKS) {
     const d = JSON.parse(readFileSync(join(ROOT, s.file), 'utf8'));
-    const [escrow, verifier, reactive, debt, reserve, balance, cbDebt, cbReserve] = await Promise.all([
+    const [escrow, verifier, reactive, debt, reserve, balance, cbDebt, cbReserve, cbBalance] = await Promise.all([
       hasCode(SEPOLIA_RPC, d.daoEscrow), hasCode(SEPOLIA_RPC, d.proofVerifier), hasCode(L, d.reactiveContract),
       call(L, lasnaCfg.systemContract, SELECTORS.debts, d.reactiveContract),
       call(L, lasnaCfg.systemContract, SELECTORS.reserves, d.reactiveContract),
       rpc(L, 'eth_getBalance', [d.reactiveContract, 'latest'], fetchFn).then(BigInt),
       call(SEPOLIA_RPC, d.callbackProxy, SELECTORS.debts, d.daoEscrow),
       call(SEPOLIA_RPC, d.callbackProxy, SELECTORS.reserves, d.daoEscrow),
+      rpc(SEPOLIA_RPC, 'eth_getBalance', [d.daoEscrow, 'latest'], fetchFn).then(BigInt),
     ]);
-    stacks.push({ ...s, codes: { escrow, verifier, reactive }, lasna: { debt, reserve, balance }, callback: { debt: cbDebt, reserve: cbReserve } });
+    stacks.push({ ...s, codes: { escrow, verifier, reactive }, lasna: { debt, reserve, balance }, callback: { debt: cbDebt, reserve: cbReserve, balance: cbBalance } });
   }
   const main = JSON.parse(readFileSync(join(ROOT, 'deployments', 'testnet.json'), 'utf8'));
   let subgraph;

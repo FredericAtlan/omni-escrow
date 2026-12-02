@@ -8,6 +8,8 @@ export const ESCROW_FIELDS = Object.freeze([
   'dao',
   'beneficiary',
   'amount',
+  // Who approves, designated at the lock (EscrowTermsSet): the tracking page names the account to connect.
+  'signer',
   'deadline',
   'proofHash',
   'lockTxHash',

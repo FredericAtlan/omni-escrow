@@ -5,6 +5,7 @@ import { t } from '../copy/en.js';
 import { HERO_CARD_LINK_CLASS, HERO_STEPS, heroCards, heroTitleParts } from '../logic/hero-routes.js';
 import '../launchpad.css';
 import { planById, MAIN_PLAN_ID } from '../logic/scenarios.js';
+import { PLAN_NEW, routeHash } from '../logic/routes.js';
 import '../plan.css';
 
 /**
@@ -14,8 +15,8 @@ import '../plan.css';
  * heroCards): title, optional badge, text, fact lines, then the same buttons in the same order: 'The plan',
  * 'Replay in 3D' (the one primary), 'On-chain proofs' (the recorded run, only once tested on testnet) and, on 'I pay
  * each trade when its step is done' only, 'Try with your wallet'. The Budget schema shows each trade under its step
- * name (plan.css, measured by logic/budget-labels.js). No 'Or plan your own project' link: 'Try with your wallet'
- * opens the same form, pre-filled, where steps can be removed or added (the empty form stays at #/plan/new).
+ * name (plan.css, measured by logic/budget-labels.js). Under the cards, 'Plan your own' opens the empty form (#/plan/new),
+ * which lists 'Your projects' once one is locked; 'Try with your wallet' opens the same form pre-filled with the pool.
  * The animation runs in CSS on transform and opacity, stopped under prefers-reduced-motion (plan.css).
  */
 function HomeHero({ liveScenarios }) {
@@ -67,6 +68,11 @@ function HomeHero({ liveScenarios }) {
             </article>
           ))}
         </div>
+        {/* 'Plan your own' (02/12, owner request): the empty form, which lists 'Your projects' once one is locked. */}
+        <p className="home-hero-own">
+          <a className={HERO_CARD_LINK_CLASS} href={routeHash(PLAN_NEW)}>{t('home.hero.planOwn')}</a>
+          <span>{t('home.hero.planOwn.note')}</span>
+        </p>
         <div className="home-anim" role="img" aria-label={t('home.hero.anim.aria')}>
           <div className="home-anim-vault"><span>{t('home.hero.anim.vault')}</span></div>
           <ol className="home-anim-steps">

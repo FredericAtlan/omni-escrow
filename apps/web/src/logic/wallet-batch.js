@@ -25,9 +25,20 @@ export function supportsAtomicBatch(capabilities, chainHex = SEPOLIA_CHAIN_HEX) 
   return status === 'supported' || status === 'ready' || caps.atomicBatch?.supported === true;
 }
 
-/** Parameters of wallet_sendCalls (EIP-5792 v2) for the given calls [{ to, data }]. */
+/**
+ * Parameters of wallet_sendCalls (EIP-5792 v2) for the given calls [{ to, data, value? }]. The value of each call is
+ * kept (v3: the callback fee of every lock, as a bigint); a call without value sends 0.
+ */
 export function sendCallsParams({ from, calls, chainHex = SEPOLIA_CHAIN_HEX }) {
-  return [{ version: '2.0.0', chainId: chainHex, from, atomicRequired: true, calls: calls.map(({ to, data }) => ({ to, data, value: '0x0' })) }];
+  return [{ version: '2.0.0', chainId: chainHex, from, atomicRequired: true, calls: calls.map(({ to, data, value }) => ({ to, data, value: callValueHex(value) })) }];
+}
+
+/** Value of a batched call as a hex quantity: a non-negative bigint (or safe integer); absent → '0x0'. */
+function callValueHex(value) {
+  if (value === undefined || value === null) return '0x0';
+  const v = typeof value === 'bigint' ? value : Number.isSafeInteger(value) ? BigInt(value) : null;
+  if (v === null || v < 0n) throw new Error('call value must be a non-negative bigint');
+  return `0x${v.toString(16)}`;
 }
 
 /**

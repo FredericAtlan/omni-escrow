@@ -1,8 +1,10 @@
 // Engine of the 'Your wallet' mode (scenario screen): runs the wallet script of ONE scenario (logic/wallet-scripts.js)
 // with the app's wallet connection (hooks/wallet-connection.jsx). The app only prepares the calls; the wallet signs
-// and sends each one. The visitor's account is the DAO, the beneficiary and the designated signer of the escrow
-// (lock(account, amount, account, deadline)). The escrow is followed on chain (escrowState every few seconds); the
-// screen follows it on the graph and in the steps panel through the subgraph (walletRunPlan + the Live source).
+// and sends each one. The visitor's account is the DAO and the beneficiary of the escrow. Who approves is a stand-in
+// key made in the tab for the run (logic/approver-key.js): the deployed contracts refuse a signer equal to the wallet
+// that locks (SignerIsPayer), so lock(account, amount, approver.address, deadline); the key signs the valid proofs.
+// The escrow is followed on chain (escrowState every few seconds); the screen follows it on the graph and in the
+// steps panel through the subgraph (walletRunPlan + the Live source).
 // Manual fallbacks (refund, recordVerification + claimFallback) appear only once the Reactive loop is late
 // (fallbackActions + isStalled). A browser notification is shown when the escrow closes on chain.
 // Forged attempt (S3, E6): a throwaway key (logic/throwaway-key.js) signs the proof in memory and is wiped at once;
@@ -28,7 +30,7 @@ import { announce } from '../logic/notification-center.js';
 import { isClosed, STATE } from '../logic/escrow-states.js';
 import {
   calls, decodeUint, HOLD_AFTER_OLD_S, SEPOLIA_CHAIN_HEX, encodeSubmitProof, escrowIdFromReceipt, extendedDeadline, fallbackActions, forgedOutcome, formatUnits,
-  fundsAfterScenario, holdCheckAt, isStalled, proofTypedData, refundPreflight, refundWinner, replayProofReason, REVERT_GAS, TRY_AMOUNT,
+  fundsAfterScenario, holdCheckAt, isStalled, refundPreflight, refundWinner, replayProofReason, REVERT_GAS, TRY_AMOUNT,
   waitReceipt, walletAttempts, walletCallers, walletCheckpoints, walletProofHash,
 } from '../logic/wallet.js';
 import { nextWalletAction, walletChecklist, WALLET_ACTIONS } from '../logic/wallet-scripts.js';
@@ -57,6 +59,8 @@ const EMPTY = Object.freeze({
   extended: false, firstDeadline: null,
   // S5: the visitor's refund ({ status: 'ok'|'reverted'|'skipped', txHash, reason }), null before the click.
   refund: null,
+  // Who approves of the run: public address of the stand-in key (logic/approver-key.js), set at the first lock.
+  approver: null,
   // E2: the second escrow of the run (E2b: { escrowId, deadline }) and the late proof's outcome (as forged).
   second: null, late: null,
   // E1 (Reactive outage): recordVerification and claimFallback sent by the visitor.
@@ -96,15 +100,32 @@ export function useWalletRun({ script, active }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
 
+  // Who approves of the run (SignerIsPayer): the stand-in key, kept in memory for this run only, wiped when the run
+  // restarts, when the account changes and when the screen closes. Loaded on first use (secp256k1 + keccak-256).
+  const approverRef = useRef(null);
+  const wipeApprover = useCallback(() => {
+    approverRef.current?.wipe();
+    approverRef.current = null;
+  }, []);
+  const approverFor = useCallback(async () => {
+    if (!approverRef.current) {
+      const { createApproverKey } = await import('../logic/approver-key.js');
+      approverRef.current = createApproverKey();
+    }
+    return approverRef.current;
+  }, []);
+  useEffect(() => () => wipeApprover(), [wipeApprover]);
+
   // Another account: the escrow of the previous one is not this visitor's run any more.
   const runAccount = useRef(account);
   useEffect(() => {
     if (runAccount.current === account) return;
     runAccount.current = account;
     if (run.escrowId === null || !account || run.dao?.toLowerCase() !== account.toLowerCase()) {
+      wipeApprover();
       setRun(EMPTY); setOnchain(null); setChainFacts(EMPTY_CHAIN);
     }
-  }, [account, run.escrowId, run.dao]);
+  }, [account, run.escrowId, run.dao, wipeApprover]);
 
   /** Reads the escrow on chain: state, proof verified (ProofVerifier), and claimableAt once VERIFIED. */
   const readEscrow = useCallback(async (escrowId) => {
@@ -218,14 +239,15 @@ export function useWalletRun({ script, active }) {
   }), [act, ESCROW, refresh, script, send, USDC]);
   const lock = useCallback(() => act(async () => {
     const deadline = nowSeconds() + script.deadlineS;
-    const receipt = await send(ESCROW, calls.lock(account, TRY_AMOUNT, account, deadline), 'lock', { value: await lockFee() });
+    const approver = await approverFor();
+    const receipt = await send(ESCROW, calls.lock(account, TRY_AMOUNT, approver.address, deadline), 'lock', { value: await lockFee() });
     const id = escrowIdFromReceipt(receipt, ESCROW, account);
     if (id === null) throw new Error('FundsLocked not found in the receipt');
     setOnchain(STATE.LOCKED);
     setChainFacts(EMPTY_CHAIN);
-    setRun((r) => ({ ...r, escrowId: id, dao: account, beneficiary: account, deadline }));
+    setRun((r) => ({ ...r, escrowId: id, dao: account, beneficiary: account, approver: approver.address, deadline }));
     await refresh();
-  }), [account, act, ESCROW, lockFee, refresh, script, send]);
+  }), [account, act, approverFor, ESCROW, lockFee, refresh, script, send]);
   // E5: the 25 locks, same deadline. One signature when the wallet supports atomic batches (EIP-5792), otherwise one
   // confirmation each; a run interrupted midway resumes with the escrows still to lock.
   const lockMany = useCallback(() => act(async () => {
@@ -239,8 +261,9 @@ export function useWalletRun({ script, active }) {
     }
     const deadline = run.deadline ?? nowSeconds() + (batched ? E5_BATCH_DEADLINE_S : E5_SEQUENTIAL_DEADLINE_S);
     if (deadline <= nowSeconds() + 30) throw new Error(t('wallet.batch.late'));
-    setRun((r) => ({ ...r, batched, deadline, dao: account, beneficiary: account }));
-    const lockData = calls.lock(account, E5_AMOUNT, account, deadline);
+    const approver = await approverFor();
+    setRun((r) => ({ ...r, batched, deadline, dao: account, beneficiary: account, approver: approver.address }));
+    const lockData = calls.lock(account, E5_AMOUNT, approver.address, deadline);
     const fee = await lockFee();
     let ids = [...run.many];
     if (batched && ids.length === 0) {
@@ -385,24 +408,32 @@ export function useWalletRun({ script, active }) {
     apply(await readEscrow(run.escrowId));
     await refresh();
   }), [account, act, apply, ESCROW, provider, readEscrow, refresh, run.escrowId, send]);
+  // The key of this run, or an explanation: a run whose key is gone (another tab, reload, restart) cannot be approved
+  // any more; its deadline refunds the visitor.
+  const runApprover = useCallback(() => {
+    const key = approverRef.current;
+    if (!key || !run.approver || key.address !== run.approver) throw new Error(t('wallet.approver.gone'));
+    return key;
+  }, [run.approver]);
   // E2 chapter 2 (E2b): a second escrow, locked once the first one is RELEASED, with its own short deadline.
   const relock = useCallback(() => act(async () => {
     const deadline = nowSeconds() + script.secondDeadlineS;
-    const receipt = await send(ESCROW, calls.lock(account, TRY_AMOUNT, account, deadline), 'lock', { value: await lockFee() });
+    const approver = await approverFor();
+    const receipt = await send(ESCROW, calls.lock(account, TRY_AMOUNT, approver.address, deadline), 'lock', { value: await lockFee() });
     const id = escrowIdFromReceipt(receipt, ESCROW, account);
     if (id === null) throw new Error('FundsLocked not found in the receipt');
     setOnchain(STATE.LOCKED);
     setChainFacts(EMPTY_CHAIN);
-    setRun((r) => ({ ...r, second: { escrowId: id, deadline } }));
+    setRun((r) => ({ ...r, approver: approver.address, second: { escrowId: id, deadline } }));
     await refresh();
-  }), [account, act, ESCROW, lockFee, refresh, script, send]);
-  // E2b: the visitor (the designated signer) signs a valid proof for the second escrow, after its deadline and its
-  // CRON refund, and sends it with an explicit gas limit: ProofVerifier must reject it (ProofAfterDeadline).
+  }), [account, act, approverFor, ESCROW, lockFee, refresh, script, send]);
+  // E2b: Who approves of the run (the designated signer) signs a valid proof for the second escrow, after its deadline
+  // and its CRON refund; the visitor sends it with an explicit gas limit: ProofVerifier must reject it
+  // (ProofAfterDeadline).
   const late = useCallback(() => act(async () => {
     const escrowId = run.second.escrowId;
     const proofHash = await walletProofHash(account, escrowId, 'late');
-    const typed = proofTypedData(VERIFIER, escrowId, proofHash);
-    const signature = await provider.request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(typed)] });
+    const signature = runApprover().signProof({ verifier: VERIFIER, escrowId, proofHash });
     const data = encodeSubmitProof(escrowId, proofHash, signature);
     const call = { from: account, to: VERIFIER, data };
     const request = (args) => provider.request(args);
@@ -417,13 +448,13 @@ export function useWalletRun({ script, active }) {
     const outcome = forgedOutcome(receipt, after ?? before);
     setRun((r) => ({ ...r, late: { ...outcome, timestamp } }));
     await refresh();
-  }), [account, act, provider, refresh, run.second, send, VERIFIER]);
+  }), [account, act, provider, refresh, run.second, runApprover, send, VERIFIER]);
+  // Who approves signs the proof: the run's key, in the tab (no wallet prompt). The visitor submits it.
   const sign = useCallback(() => act(async () => {
     const proofHash = await walletProofHash(account, run.escrowId);
-    const typed = proofTypedData(VERIFIER, run.escrowId, proofHash);
-    const signature = await provider.request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(typed)] });
+    const signature = runApprover().signProof({ verifier: VERIFIER, escrowId: run.escrowId, proofHash });
     setRun((r) => ({ ...r, proofHash, signature }));
-  }), [account, act, provider, run.escrowId, VERIFIER]);
+  }), [account, act, run.escrowId, runApprover, VERIFIER]);
   const submit = useCallback(() => act(async () => {
     await send(VERIFIER, encodeSubmitProof(run.escrowId, run.proofHash, run.signature), 'submitProof');
     setRun((r) => ({ ...r, submitted: true, submittedAt: nowSeconds() }));
@@ -467,8 +498,9 @@ export function useWalletRun({ script, active }) {
     await reread();
   }), [act, ESCROW, reread, run.escrowId, send]);
   const restart = useCallback(() => {
+    wipeApprover();
     setRun(EMPTY); setOnchain(null); setChainFacts(EMPTY_CHAIN); setError(null); setManyStates([]);
-  }, []);
+  }, [wipeApprover]);
 
   // S4: the check one CRON period after the OLD deadline (nowS moves with the on-chain reads, every few seconds).
   const checkAt = script?.holdS && run.extended ? holdCheckAt(run.firstDeadline, script.holdS) : null;

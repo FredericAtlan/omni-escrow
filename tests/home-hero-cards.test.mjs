@@ -133,7 +133,7 @@ test('plan form: amounts in test USDC, the total alone (the limit only once pass
   const src = (f) => readFileSync(new URL(`../apps/web/src/${f}`, import.meta.url), 'utf8');
   const copy = src('copy/en.js');
   assert.match(copy, /'builder\.step\.amount': 'Amount \(test \{symbol\}\)'/);
-  assert.match(copy, /'builder\.step\.deadline': 'Deadline \(min after lock\)'/);
+  assert.match(copy, /'builder\.step\.deadline': 'Deadline \(min after lock, 30 or more\)'/); // 02/12, owner request
   assert.match(copy, /'builder\.total': 'Total: \{total\}'/);
   assert.match(copy, /'builder\.totalOverCap': 'Total: \{total\}, above the \{cap\} limit'/);
   const jsx = src('components/PlanBuilder.jsx');

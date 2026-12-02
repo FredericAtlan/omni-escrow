@@ -19,6 +19,8 @@ import {
   CRON_PERIOD_S, encodeAddress, encodeUint, PROOF_ERRORS, REFUND_ERRORS, SELECTORS, STATUS,
 } from '../apps/web/src/logic/wallet.js';
 import { LASNA_SELECTORS, toHex } from '../apps/web/src/logic/wallet-dry.js';
+// Proofs signed outside the wallet (the stand-in Who approves of a run): their signer is recovered as ProofVerifier does.
+import { proofSigner } from '../apps/web/src/logic/approver-key.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DAO_ESCROW_ABI = JSON.parse(readFileSync(join(ROOT, 'packages', 'contracts', 'abi', 'DAOEscrow.json'), 'utf8'));
@@ -164,6 +166,8 @@ export function createFakeProvider(options = {}) {
           const signer = addrAt(data, 2);
           const deadline = Number(uintAt(data, 3));
           if (amount === 0n) throw new Revert('InvalidAmount');
+          // Third version (stack option distinctApprover): the payer never approves its own payment.
+          if (escrowStack.distinctApprover && lc(signer) === lc(from)) throw new Revert('SignerIsPayer');
           if (deadline <= w.now) throw new Revert('DeadlineInPast');
           const key = allowanceKey(escrowStack.usdc, from, escrowStack.escrow);
           const allowed = big(w.allowances[key]);
@@ -261,8 +265,10 @@ export function createFakeProvider(options = {}) {
           if (!e) throw new Revert('UnknownMilestone', [eid]);
           if (e.verified) throw new Revert('AlreadyVerified', [eid]);
           if (w.now > e.deadline) throw new Revert('ProofAfterDeadline', [eid, e.deadline]);
-          const rec = w.signatures[lc(signature)];
-          if (!rec || rec.signer !== e.signer || rec.verifier !== verifierStack.verifier || rec.escrowId !== eid || rec.proofHash !== lc(proofHash)) {
+          const recovered = proofSigner({ verifier: verifierStack.verifier, escrowId: BigInt(eid), proofHash, signature, chainId: Number(BigInt(chain)) });
+          const rec = w.signatures[lc(signature)]
+            ?? (recovered ? { signer: recovered, verifier: verifierStack.verifier, escrowId: eid, proofHash: lc(proofHash) } : null);
+          if (!rec || rec.signer !== lc(e.signer) || rec.verifier !== verifierStack.verifier || rec.escrowId !== eid || rec.proofHash !== lc(proofHash)) {
             throw new Revert('InvalidSignature');
           }
           if (dry) return ok();

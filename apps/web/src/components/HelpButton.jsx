@@ -102,6 +102,12 @@ export default function HelpButton() {
               <p>{t('help.wallet.advanced')}</p>
             </section>
             <section>
+              <h3>{t('help.own.title')}</h3>
+              {['what', 'approve', 'third', 'funds', 'guide', 'projects', 'dispute'].map((k) => (
+                <p key={k}>{emphasized(t(`help.own.${k}`))}</p>
+              ))}
+            </section>
+            <section>
               <h3>{t('help.verify.title')}</h3>
               <p>{t('help.verify.proof')}</p>
               <p>{t('help.verify.contracts')}</p>

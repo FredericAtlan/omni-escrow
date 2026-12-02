@@ -45,7 +45,7 @@
     }
   },
   "orphans": {
-    "note": "earlier runs of 11/14, superseded by the last one: unused contracts (no escrow opened, v1.5 CRON inactive, hence no consumption). The first run stopped at step 5 (forge created a reactive contract at an unpredicted address); the second one completed on 0x0EEF\u2026 (recorded in deployments/archive/testnet-20261113T234502Z.json).",
+    "note": "earlier runs of 11/14, superseded by the last one: unused contracts (no escrow opened, v1.5 CRON inactive, hence no consumption). The first run stopped at step 5 (forge created a reactive contract at an unpredicted address); the second one completed on 0x0EEF… (recorded in deployments/archive/testnet-20261113T234502Z.json).",
     "sepolia": [
       "0xb4c8a7BEcbEbE5D11974447eF9e9DA92Fdb0CBD8",
       "0x97492458fe0576657a7A369E2a224965CEAc035C",
@@ -134,6 +134,21 @@
       "faucetTx": "0x1e057e44833ad5cc973eb9e3fa2e7c20e74da89725d2b6a88856592547255b6b",
       "faucetEth": "0.191",
       "lreactReceived": "19.1"
+    },
+    {
+      "date": "2026-11-22",
+      "target": "daoEscrow",
+      "depositGasTx": "0xfd62cb96956f89de25dd488f8d0ebc024a6e68c737fb0ee9a4a68aa9565db172",
+      "depositedEth": "0.02"
+    },
+    {
+      "date": "2026-11-22",
+      "target": "reactiveContract",
+      "depositToTx": "0x2222482f04e0b86589655481c6556e845c303a2f712e5d9e75b00a98a187532b",
+      "depositedLreact": "60",
+      "faucetTx": "0xecb252f90d2114602ec3fb5a85cf84319c8c62e8ee30c82382c34d3a9626d9b9",
+      "faucetEth": "0.592",
+      "lreactReceived": "62.16"
     }
   ],
   "proofs": {

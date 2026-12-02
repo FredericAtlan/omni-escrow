@@ -45,6 +45,16 @@ test('E5: EIP-5792 capabilities (v2 atomic.status, v1 atomicBatch), hex chain ke
   assert.deepEqual(p.calls, [{ to: ESCROW, data: '0x12', value: '0x0' }]);
 });
 
+test('Plan your own (v3): the batch keeps the callback fee of each lock, the approve stays at 0', () => {
+  const fee = 500000000000000n; // 0.0005 Sepolia ETH, callbackFee() of the v3 escrow
+  const [p] = sendCallsParams({
+    from: DAO,
+    calls: [{ to: DAO, data: '0x01', value: 0n }, { to: ESCROW, data: '0x02', value: fee }, { to: ESCROW, data: '0x03', value: fee }],
+  });
+  assert.deepEqual(p.calls.map((c) => c.value), ['0x0', '0x1c6bf52634000', '0x1c6bf52634000']);
+  assert.throws(() => sendCallsParams({ from: DAO, calls: [{ to: ESCROW, data: '0x02', value: -1n }] }));
+});
+
 test('E5: batch status (v2 numeric, v1 text), ids of every FundsLocked of the visitor, no duplicate', () => {
   assert.equal(callsOutcome({ status: 100 }).state, 'pending');
   assert.equal(callsOutcome({ status: 'PENDING' }).state, 'pending');
@@ -75,5 +85,6 @@ test('E5: approve, then batch (resuming missing escrows), then wait for the 25 r
   assert.match(readFileSync(join(ROOT, 'apps', 'web', 'src', 'logic', 'wallet-batch.js'), 'utf8'), /method: 'wallet_getCallsStatus'/);
   assert.match(hook, /calls\.approve\(ESCROW, script\?\.many \? E5_AMOUNT \* BigInt\(script\.many\) : TRY_AMOUNT\)/);
   assert.match(hook, /const allBack = !script\?\.many \|\| manyBack >= script\.many;/);
-  assert.match(hook, /calls\.lock\(account, E5_AMOUNT, account, deadline\)/);
+  // Third version (SignerIsPayer): Who approves is the run's stand-in key, never the visitor (adapted 21/11).
+  assert.match(hook, /calls\.lock\(account, E5_AMOUNT, approver\.address, deadline\)/);
 });

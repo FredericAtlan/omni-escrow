@@ -13,6 +13,15 @@ import { HISTORY_KEY } from './wallet-runs-count.js';
 
 export { HISTORY_KEY };
 export const MAX_RUNS_PER_SCENARIO = 10;
+/** 'Plan your own' keeps more: each run is a project of its own, listed under 'Your projects'. */
+export const MAX_PLAN_RUNS = 50;
+/** Scenario id of the runs of 'Plan your own' (the empty form, #/plan/new). */
+export const PLAN_SCENARIO_ID = 'PLAN';
+
+/** How many runs one scenario keeps (the oldest goes beyond). */
+export function maxRunsOf(scenarioId) {
+  return scenarioId === PLAN_SCENARIO_ID ? MAX_PLAN_RUNS : MAX_RUNS_PER_SCENARIO;
+}
 /** Days a run stays in the browser (counted from its start). */
 export const KEEP_DAYS = 30;
 
@@ -36,6 +45,8 @@ function keptEvent(e) {
     args: Object.freeze({
       amount: str(a.amount), dao: ADDRESS.test(a.dao ?? '') ? a.dao : null, beneficiary: ADDRESS.test(a.beneficiary ?? '') ? a.beneficiary : null,
       oldDeadline: str(a.oldDeadline), newDeadline: str(a.newDeadline), refundBy: a.refundBy === 'homeowner' ? 'homeowner' : null,
+      // Who approves and the deadline of the lock (Escrow entity of the subgraph): the projects table shows them.
+      signer: ADDRESS.test(a.signer ?? '') ? a.signer : null, deadline: str(a.deadline),
     }),
   });
 }
@@ -106,10 +117,15 @@ export function upsertRun(runs, record) {
   if (!record) return runs;
   const list = Array.isArray(runs) ? runs : [];
   const old = list.find((r) => r.key === record.key);
-  if (old) return list.map((r) => (r === old ? Object.freeze({ ...record, n: old.n, startedAt: old.startedAt ?? record.startedAt }) : r));
+  if (old) {
+    // The earliest start known: a run saved before its events were read starts at its lock once they are.
+    const starts = [old.startedAt, record.startedAt].filter(Number.isFinite);
+    const startedAt = starts.length ? Math.min(...starts) : null;
+    return list.map((r) => (r === old ? Object.freeze({ ...record, n: old.n, startedAt }) : r));
+  }
   const mine = list.filter((r) => r.scenarioId === record.scenarioId);
   const n = mine.reduce((m, r) => Math.max(m, r.n ?? 0), 0) + 1;
-  const drop = mine.length >= MAX_RUNS_PER_SCENARIO ? mine.slice().sort((a, b) => a.n - b.n)[0] : null;
+  const drop = mine.length >= maxRunsOf(record.scenarioId) ? mine.slice().sort((a, b) => a.n - b.n)[0] : null;
   return [...list.filter((r) => r !== drop), Object.freeze({ ...record, n })];
 }
 
@@ -147,6 +163,26 @@ export function runsOf(runs, scenarioId) {
   return (Array.isArray(runs) ? runs : []).filter((r) => r.scenarioId === scenarioId).sort((a, b) => b.n - a.n);
 }
 
+/**
+ * 'Your projects': every plan the visitor locked in this browser, from the empty form ('Plan your own') and from a
+ * catalog plan played with their wallet (its tracking page holds the project name), the latest first.
+ */
+export function projectsOf(runs) {
+  const list = (Array.isArray(runs) ? runs : [])
+    .filter((r) => r.scenarioId === PLAN_SCENARIO_ID || (typeof r.track === 'string' && r.track !== ''));
+  // One project per tracking page: a copy kept under its plain contract ids (saved before they carried the v3 offset,
+  // or written back by a tab still on the older code) gives way to the one kept under its subgraph ids.
+  const same = (r) => `${r.track ?? ''}|${r.escrowIds.map((id) => shownEscrowId(id)).join(',')}`;
+  const indexed = (r) => r.escrowIds.some((id) => String(shownEscrowId(id)) !== String(id));
+  const best = new Map();
+  for (const r of list) {
+    const k = same(r);
+    const had = best.get(k);
+    if (!had || (indexed(r) && !indexed(had))) best.set(k, r);
+  }
+  return [...best.values()].sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
+}
+
 const stamp = (s) => (Number.isFinite(s) ? new Date(s * 1000).toISOString() : null);
 
 /** 'omni-escrow-s2-your-run-2-20261118-2105Z.json': scenario, run number and UTC start (minute). */
@@ -162,6 +198,22 @@ export function runLabel(record) {
   const date = iso ? `${new Date(record.startedAt * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })} ${iso.slice(11, 16)} UTC` : '';
   const ids = (record?.escrowIds ?? []).map((id) => `#${shownEscrowId(id)}`).join(', ');
   return [`Run ${record?.n ?? 1}`, date, ids ? `escrow ${ids}` : ''].filter(Boolean).join(' · ');
+}
+
+/**
+ * Project name of a plan run ('Plan your own'), read from its tracking page (#/plan/yours?n=…): the name the visitor
+ * typed, or null for a scenario run or a plan saved without a name.
+ */
+export function runPlanName(record) {
+  const track = typeof record?.track === 'string' ? record.track : '';
+  const query = track.indexOf('?');
+  if (query < 0) return null;
+  try {
+    const name = new URLSearchParams(track.slice(query + 1)).get('n')?.trim() ?? '';
+    return name ? name.slice(0, 80) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Runs read back from storage: only well-formed records (anything else is dropped). */
@@ -222,6 +274,16 @@ export function createWalletHistory(storage = null, { legacy = null, now = () =>
       if (known && JSON.stringify({ ...record, n: known.n, startedAt: known.startedAt }) === JSON.stringify(known)) return;
       const next = upsertRun(runs, record);
       if (next === runs) return;
+      runs = next;
+      write();
+      notify();
+    },
+    // A run saved under a wrong key (a plan kept with its contract ids before they carried the v3 offset): dropped
+    // once its replacement is saved.
+    forget(key) {
+      const kept = mergeRuns(runs, read());
+      const next = kept.filter((r) => r.key !== key);
+      if (next.length === kept.length) { if (kept !== runs) { runs = kept; notify(); } return; }
       runs = next;
       write();
       notify();

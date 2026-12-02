@@ -75,7 +75,7 @@ export function walletRunAudit(record, deployments) {
 
   // A plan run: the step labels typed in the form, read from its tracking address.
   const labels = new Map((planFromHash(record.track)?.steps ?? []).map((s) => [String(s.escrowId), s.label]));
-  const steps = record.escrowIds.map((id, i) => escrowStep(id, i + 1, record, labels.get(id) || null));
+  const steps = record.escrowIds.map((id, i) => escrowStep(id, i + 1, record, labels.get(shownEscrowId(id)) || labels.get(String(id)) || null));
   const refused = record.attempts.filter((a) => a.reason && !a.checkpoint && !a.caller)
     .map((a) => link(REJECTED[a.reason] ?? `Attempt rejected (${a.reason})`, 'You (to test the contract)', 'sepolia', a.txHash)).filter(Boolean);
   if (refused.length) {

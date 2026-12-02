@@ -26,7 +26,7 @@ const USDC = ethers.Wallet.createRandom().address;
 const ZERO_ADDR = ethers.constants.AddressZero;
 
 function goodPlan() {
-  let p = emptyPlan(ME);
+  let p = { ...emptyPlan(), approver: ME };
   p = { ...p, name: 'Kitchen' };
   p = addStep(p);
   p = updateStep(p, 0, 'label', 'Cabinets');
@@ -42,9 +42,10 @@ function goodPlan() {
 const opts = { decimals: DEC, capBaseUnits: PLAN_CAP_BASE_UNITS, nowSec: NOW };
 const codes = (r) => r.errors.map((e) => `${e.field}:${e.index ?? '-'}:${e.code}`);
 
-test('emptyPlan / addStep / removeStep: immutable, approver = the visitor, at least one step', () => {
-  const p = emptyPlan(ME);
-  assert.deepEqual({ name: p.name, approver: p.approver, n: p.steps.length }, { name: '', approver: ME, n: 1 });
+// Adapted 21/11 (v3, SignerIsPayer): Who approves is no longer the visitor by default, it starts empty.
+test('emptyPlan / addStep / removeStep: immutable, Who approves empty (never the visitor by default), at least one step', () => {
+  const p = emptyPlan();
+  assert.deepEqual({ name: p.name, approver: p.approver, n: p.steps.length }, { name: '', approver: '', n: 1 });
   const q = addStep(p);
   assert.equal(p.steps.length, 1, 'unchanged');
   assert.equal(q.steps.length, 2);
@@ -119,6 +120,14 @@ test('buildLockCalls — N + 1 calls: approve(escrow, total), then one lock per 
     assert.equal(args.deadline.toNumber(), absoluteDeadline(s.deadlineMinutes, NOW));
   });
   assert.throws(() => buildLockCalls({ ...plan, name: '' }, { escrowAddress: ESCROW, tokenAddress: USDC, decimals: DEC, nowSec: NOW }), /EMPTY_NAME/);
+});
+
+test('APPROVER_IS_PAYER: Who approves equal to the wallet that locks is refused (any case), before any call is built', () => {
+  const plan = goodPlan();
+  assert.deepEqual(codes(validatePlan(plan, { ...opts, payer: ME.toLowerCase() })), ['approver:-:APPROVER_IS_PAYER']);
+  assert.deepEqual(validatePlan(plan, { ...opts, payer: T1 }).errors, [], 'another payer: ok');
+  assert.deepEqual(validatePlan(plan, opts).errors, [], 'payer unknown (not connected): not checked');
+  assert.throws(() => buildLockCalls(plan, { escrowAddress: ESCROW, tokenAddress: USDC, decimals: DEC, nowSec: NOW, payer: ME }), /APPROVER_IS_PAYER/);
 });
 
 test('escrowIdsFromReceipts — ids of fake FundsLocked logs, in order, other logs ignored', () => {

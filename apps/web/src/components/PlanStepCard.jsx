@@ -33,7 +33,8 @@ function PlanStepCard({
   const statusText = wait.waiting ? wait.text : status ? t(`plan.status.${status}`) : t('plan.status.none');
   // A visitor plan ('Plan your own') carries the visitor's own label; P1 its copy keys.
   const stepText = step.labelKey ? t(step.labelKey) : (step.label ?? '');
-  const tradeText = step.trade ? t(`plan.trade.${step.trade}`) : t('plan.yours.trade');
+  const tradeText = step.trade ? t(`plan.trade.${step.trade}`)
+    : step.tradeAddress ? t('plan.yours.tradeAt', { address: `${step.tradeAddress.slice(0, 6)}…${step.tradeAddress.slice(-4)}` }) : t('plan.yours.trade');
   // One group of Proof links per escrow of the step (two for a step re-locked for another trade).
   const groups = stepProofGroups(step, { live });
   // A step with several escrows shows one direct Proof link per escrow (refund, then paid) instead of the toggle.
@@ -58,7 +59,7 @@ function PlanStepCard({
         <span className="plan-card-n">{index + 1}</span>
         <h3 className="plan-card-title">{stepText}</h3>
       </div>
-      <p className="plan-card-trade">{tradeText}</p>
+      <p className="plan-card-trade" title={step.tradeAddress ?? undefined}>{tradeText}</p>
       <dl className="plan-card-facts">
         <dt>{t('plan.card.amount')}</dt>
         <dd>{step.amount !== null ? formatPlanAmount(step.amount, { live, ...token }) : t('plan.card.share', { pct: Math.round(step.share * 100) })}</dd>

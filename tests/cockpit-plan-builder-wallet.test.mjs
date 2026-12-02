@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ethers } from 'ethers';
 import {
-  addStep, buildLockCalls, emptyPlan, escrowIdsFromReceipts, planFromHash, planToHash, updateStep, validatePlan,
+  addStep, APPROVAL_SELF, APPROVAL_THIRD, approverTyped, buildLockCalls, emptyPlan, escrowIdsFromReceipts, planFromHash, planToHash, setApproval, updateStep, validatePlan,
 } from '../apps/web/src/logic/plan-builder.js';
 import {
   approveStep, isRetryableNonceError, lockPlanFlow, mergeStepStatus, sendPlanCalls, signerOfCall, yourPlanRows,
@@ -128,8 +128,10 @@ function simWallet({ batch, nonceErrors = 0, signWith = null, batchNoReceipts = 
   return { me, addr, request, log, escrows, reactiveTick, chainView, get maxInFlight() { return maxInFlight; } };
 }
 
+// Adapted 21/11 (v3, SignerIsPayer): the plans locked through lockPlanFlow name a second account as Who approves.
+const SECOND = ethers.Wallet.createRandom().address;
 function filledPlan(approver) {
-  let p = emptyPlan(approver);
+  let p = { ...emptyPlan(), approver: approver };
   p = { ...p, name: 'Garden' };
   p = addStep(addStep(p));
   [['Fence', '0.2'], ['Lawn', '0.3'], ['Shed', '0.5']].forEach(([label, amount], i) => {
@@ -300,7 +302,7 @@ test('a proof that does not recover to the approver is refused by the replay; no
 
 test('a batch confirmed without receipts is an explicit error, never an empty plan', async () => {
   const sim = simWallet({ batch: true, batchNoReceipts: true });
-  const plan = filledPlan(sim.me.address);
+  const plan = filledPlan(SECOND);
   const calls = buildLockCalls(plan, { escrowAddress: sim.addr.escrow, tokenAddress: sim.addr.usdc, decimals: DEC, nowSec: NOW });
   await assert.rejects(
     sendPlanCalls({ request: sim.request, account: sim.me.address, calls, sleep }),
@@ -315,13 +317,13 @@ test('a batch confirmed without receipts is an explicit error, never an empty pl
 test('interrupted sequence — the receipts already mined come back with the error, with the tracking link', async () => {
   // Rejected at the 2nd send: only the approve was mined, no escrow yet.
   let sim = simWallet({ batch: false, failSendAt: 2 });
-  let plan = filledPlan(sim.me.address);
+  let plan = filledPlan(SECOND);
   const args = (s, p) => ({ request: s.request, account: s.me.address, plan: p, escrowAddress: s.addr.escrow, tokenAddress: s.addr.usdc, decimals: DEC, nowSec: NOW, sleep });
   await assert.rejects(lockPlanFlow(args(sim, plan)), (err) => err.sent === 1 && err.total === 4 && err.receipts.length === 1
     && err.partialIds.length === 0 && err.partialHash === null && /User rejected/.test(err.message));
   // Rejected at the 4th send: the first two steps are locked; their tracking page is returned.
   sim = simWallet({ batch: false, failSendAt: 4 });
-  plan = filledPlan(sim.me.address);
+  plan = filledPlan(SECOND);
   let caught = null;
   await lockPlanFlow(args(sim, plan)).catch((e) => { caught = e; });
   assert.ok(caught);
@@ -332,13 +334,13 @@ test('interrupted sequence — the receipts already mined come back with the err
   assert.equal(sim.log.filter((m) => m === 'eth_sendTransaction').length, 4, 'nothing sent after the rejection');
   // Retries are bounded per call: retries + 1 sends at most, then the nonce error comes back.
   sim = simWallet({ batch: false, nonceErrors: 50 });
-  plan = filledPlan(sim.me.address);
+  plan = filledPlan(SECOND);
   const calls = buildLockCalls(plan, { escrowAddress: sim.addr.escrow, tokenAddress: sim.addr.usdc, decimals: DEC, nowSec: NOW });
   await assert.rejects(sendPlanCalls({ request: sim.request, account: sim.me.address, calls, sleep, retries: 2 }), (err) => /nonce too low/.test(err.message) && err.sent === 0);
   assert.equal(sim.log.filter((m) => m === 'eth_sendTransaction').length, 3);
   // Success path of the flow: one hash for the whole plan.
   sim = simWallet({ batch: false });
-  plan = filledPlan(sim.me.address);
+  plan = filledPlan(SECOND);
   const ok = await lockPlanFlow(args(sim, plan));
   assert.deepEqual([...ok.ids], [300, 301, 302]);
   assert.equal(planFromHash(ok.hash).steps.length, 3);
@@ -347,7 +349,7 @@ test('interrupted sequence — the receipts already mined come back with the err
 test('filling the whole form — every edit sends nothing; the lock click is the first and only wallet request path', async () => {
   const sim = simWallet({ batch: true });
   // The edits the form makes (PlanBuilder.jsx calls exactly these pure functions from its onChange handlers).
-  let plan = emptyPlan(sim.me.address);
+  let plan = { ...emptyPlan(), approver: SECOND };
   plan = { ...plan, name: 'Garden' };
   plan = addStep(addStep(plan));
   [['Fence', '0.2'], ['Lawn', '0.3'], ['Shed', '0.5']].forEach(([label, amount], i) => {
@@ -389,4 +391,38 @@ test('no 0x address of 40 hex characters in the new web sources; apps/web/packag
   const pkg = JSON.parse(read('apps', 'web', 'package.json'));
   assert.deepEqual(Object.keys(pkg.dependencies ?? {}).sort(), ['@noble/curves', '@noble/hashes', '@xyflow/react', 'react', 'react-dom']);
   assert.deepEqual(Object.keys(pkg.devDependencies ?? {}).sort(), ['@vitejs/plugin-react', 'vite']);
+});
+
+test('no third party: the approval key of the tab signs, the homeowner wallet sends; without that key, nothing is sent', async () => {
+  const { createApproverKey } = await import('../apps/web/src/logic/approver-key.js');
+  const sim = simWallet({ batch: true });
+  const key = createApproverKey();
+  const plan = filledPlan(key.address);
+  const calls = buildLockCalls(plan, { escrowAddress: sim.addr.escrow, tokenAddress: sim.addr.usdc, decimals: DEC, nowSec: NOW });
+  const { receipts } = await sendPlanCalls({ request: sim.request, account: sim.me.address, calls, sleep });
+  const [id] = escrowIdsFromReceipts(receipts, { escrowAddress: sim.addr.escrow });
+  const keyFor = (address) => (address === key.address.toLowerCase() ? key : null);
+  // Reloaded page: the key is gone, the homeowner is stopped before any signature or transaction.
+  let before = sim.log.length;
+  await assert.rejects(
+    approveStep({ request: sim.request, account: sim.me.address, verifier: sim.addr.verifier, escrowId: id, sleep, approverKeyFor: () => null }),
+    (err) => err.code === 'NOT_APPROVER',
+  );
+  assert.deepEqual(sim.log.slice(before), ['eth_chainId', 'eth_call']);
+  // Same tab: the key signs in memory (no wallet signature request), the homeowner wallet sends submitProof.
+  before = sim.log.length;
+  const receipt = await approveStep({ request: sim.request, account: sim.me.address, verifier: sim.addr.verifier, escrowId: id, sleep, approverKeyFor: keyFor });
+  assert.equal(receipt.status, '0x1');
+  assert.deepEqual(sim.log.slice(before), ['eth_chainId', 'eth_call', 'eth_call', 'eth_sendTransaction', 'eth_getTransactionReceipt']);
+  key.wipe();
+});
+
+test('the empty plan: the homeowner approves by default (one wallet); a third party is typed only when chosen', () => {
+  const p = emptyPlan();
+  assert.equal(p.approval, APPROVAL_SELF);
+  assert.equal(approverTyped(p), false);
+  assert.equal(approverTyped(setApproval(p, APPROVAL_THIRD)), true);
+  const ok = { ...p, name: 'Kitchen', steps: [{ label: 'Cabinets', amount: '0.05', deadlineMinutes: 60, trade: ethers.Wallet.createRandom().address }] };
+  assert.deepEqual(validatePlan(ok, { decimals: DEC, nowSec: NOW }).errors, []);
+  assert.deepEqual(validatePlan(setApproval(ok, APPROVAL_THIRD), { decimals: DEC, nowSec: NOW }).errors.map((e) => e.code), ['INVALID_ADDRESS']);
 });

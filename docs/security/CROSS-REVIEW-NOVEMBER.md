@@ -13,7 +13,7 @@ docs. Two reviewers worked separately and an arbiter compared their findings lin
 | Rejected after checking | 4 |
 
 The review ran against the contracts deployed on testnet. The fixes below are in the contract code and covered by
-tests. They go on-chain with the redeployment: TBD(v3) (addresses and date). Every item follows the same form:
+tests. They went on-chain with the third version, deployed on 20 November (addresses in `deployments/testnet.json`). Every item follows the same form:
 **finding → decision → test**. Test files are under `packages/contracts/test/` unless stated otherwise.
 
 Earlier reviews are still valid for what they cover: [SECURITY-REVIEW.md](SECURITY-REVIEW.md),
@@ -44,7 +44,8 @@ Earlier reviews are still valid for what they cover: [SECURITY-REVIEW.md](SECURI
 - **Finding.** The docs called the holdback a guarantee for the Homeowner, but no path returns it to them: it always
   reaches the Trade.
 - **Decision.** Keep the behavior and say it plainly: the holdback is a deferred payment. Code comments and specs
-  now say so; cockpit wording: TBD(v3). A claim window for defects is on the roadmap.
+  now say so; the cockpit and the 3D page show the holdback released to the Trade by Reactive, never back to the
+  Homeowner. A claim window for defects is on the roadmap.
 - **Test.** `StreamPayerPause.t.sol`, `test_M3_RetentionIsDeferredPayment_NoPayerPath`.
 
 ### M4. Tiny escrows could drain the shared callback reserve
@@ -77,9 +78,12 @@ Earlier reviews are still valid for what they cover: [SECURITY-REVIEW.md](SECURI
 
 - **Finding.** Nothing stops the Homeowner from naming themselves as Who approves. The Trade then cannot dispute a
   missing approval, and the deadline refund goes to the Homeowner.
-- **Decision.** Documented as the trust model of this version, in the spec and the README (cockpit wording:
-  TBD(v3)). A dispute window with simple arbitration is on the roadmap.
-- **Test.** Behavior unchanged; covered by the existing lifecycle tests (`security/ThreatLifecycle.t.sol`).
+- **Decision.** Fixed in the third version: `lock` refuses a Who approves equal to the Homeowner who locks
+  (`SignerIsPayer`). The contract cannot tell whether another address is still controlled by the Homeowner, so a
+  Trade checks Who approves before starting the work (`getEscrowTerms`, event `EscrowTermsSet`). A dispute window
+  with simple arbitration is on the roadmap.
+- **Test.** `DistinctApprover.t.sol`; the scripts stop before sending anything when both addresses are equal
+  (`tests/distinct-approver-scripts.test.mjs`).
 
 ### M9. A dry relay needed an operator
 
@@ -116,7 +120,9 @@ Earlier reviews are still valid for what they cover: [SECURITY-REVIEW.md](SECURI
 M8 (proof tables that did not match the registry): the tables are now generated from `deployments/testnet.json`.
 M12 to M16 (the stream run's audit links, the subgraph blocked by the page's content policy, a graph unreachable by
 screen readers, a dead end for single-wallet visitors, a lost batch receipt after a timeout) are handled on the
-cockpit side. TBD(v3): the test or screen for each.
+cockpit side: M12 `tests/run-audit.test.mjs`, M13 `tests/cockpit-csp-meta.test.mjs` (the built page allows the
+subgraph and the Lasna RPC, nothing else), M14 `tests/graph-a11y-group.test.mjs`, M15 and M16
+`tests/plan-builder-self-test-batch-timeout.test.mjs` and `tests/plan-sequential-timeout.test.mjs`.
 
 ## Low findings worth naming
 
@@ -127,7 +133,7 @@ cockpit side. TBD(v3): the test or screen for each.
 - **The work per CRON tick** is checked at deployment (1 to 50).
 
 These are covered by `StreamLowFixes.t.sol` and the relay test files. Every other low and cosmetic finding is
-either fixed or kept with a written reason: TBD(v3) list. None is dropped silently.
+either fixed or kept with a written reason in our review notes. None is dropped silently.
 
 ## Rejected
 

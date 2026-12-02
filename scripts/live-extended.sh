@@ -119,6 +119,17 @@ lsend() { # Lasna
 }
 txh() { json_get transactionHash; }
 chain_time() { cast block latest --field timestamp --rpc-url "$SEPOLIA_RPC_URL" | num; }
+# A uint read that must be a positive number: a public RPC sometimes answers empty, which cast prints as 0 or nothing.
+# Asked up to five times; the script stops (nothing sent) rather than act on a 0 it did not read (E1, 20/11).
+read_uint() { # label contract signature [args…]
+  local label=$1 v="" i; shift
+  for i in 1 2 3 4 5; do
+    v=$(cast call "$@" --rpc-url "$SEPOLIA_RPC_URL" 2>/dev/null | num) || v=""
+    if [[ "$v" =~ ^[0-9]+$ && "$v" -gt 0 ]]; then echo "$v"; return 0; fi
+    sleep 3
+  done
+  fail "$label: no usable answer from the RPC (read '${v:-nothing}'); nothing sent."
+}
 wait_chain_after() {
   local ts
   local ok=0 # three consecutive reads past the deadline (RPC nodes sometimes one block behind)
@@ -210,7 +221,7 @@ save_run() { # scenario escrows(json) stack run(json)
 play_E1() {
   step "E1 · Reactive outage: the proof is verified, nobody releases, the beneficiary claims the fallback"
   use_stack deployments/testnet-outage.json
-  local delay; delay=$(cast call "$ESCROW" "fallbackDelay()(uint64)" --rpc-url "$SEPOLIA_RPC_URL" | num)
+  local delay; delay=$(read_uint fallbackDelay "$ESCROW" "fallbackDelay()(uint64)")
   echo "fallbackDelay: $delay s · reactive reserve: $(reserve_of "$REACTIVE") (must stay empty)"
   ensure_allowance "$AMOUNT"
   do_lock E1 "$AMOUNT" $(( $(now) + 7200 )); local id=$LOCK_ID lock=$LOCK_TX
@@ -231,7 +242,8 @@ play_E1() {
     echo "Still not released after 4 min: outage confirmed. The fallback delay ($delay s) starts at recordVerification."
     confirm "E1: record the verification (recordVerification, escrow #$id)?"
     rec=$(csend "$ESCROW" "recordVerification(uint256)" "$id" | txh); echo "recordVerification: $rec"
-    local at; at=$(cast call "$ESCROW" "claimableAt(uint256)(uint64)" "$id" --rpc-url "$SEPOLIA_RPC_URL" | num)
+    local at; at=$(read_uint claimableAt "$ESCROW" "claimableAt(uint256)(uint64)" "$id")
+    (( at >= verified_at + delay )) || fail "claimableAt $at is earlier than the proof plus the fallback delay: nothing sent."
     echo "Fallback claimable at $at."
     wait_chain_after "$at"
     confirm "E1: claim the funds through the fallback (claimFallback, escrow #$id)?"

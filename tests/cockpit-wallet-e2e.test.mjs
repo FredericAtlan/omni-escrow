@@ -14,6 +14,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createFakeProvider, SUPPORTED_METHODS } from './fake-eip1193.mjs';
+import { createApproverKey } from '../apps/web/src/logic/approver-key.js';
 import { hasFunction, readFrozenAbi } from './abi-utils.mjs';
 import { actionDone, nextWalletAction, WALLET_ACTIONS, WALLET_SCRIPTS, walletChecklist } from '../apps/web/src/logic/wallet-scripts.js';
 import {
@@ -61,7 +62,7 @@ const MAX_STEPS = 200;
 function providerFor(overrides = {}) {
   const c = (stack) => stackContracts(DEPLOYMENTS, stack);
   const stacks = [
-    { ...pick(c(null)), mode: 'online' },
+    { ...pick(c(null)), mode: 'online', distinctApprover: true }, // third version: SignerIsPayer
     { ...pick(c('e1')), mode: 'outage' },
     { ...pick(c('e4')), mode: 'lasna' },
   ];
@@ -104,6 +105,9 @@ function createRun(scenarioId, provider) {
     },
   };
   const run = r.run;
+  // Who approves of the run (useWalletRun.js approverFor): a stand-in key, never the visitor's account.
+  const approver = createApproverKey();
+  r.approver = approver.address;
   const readCall = (to, data) => request({ method: 'eth_call', params: [{ to, data }, 'latest'] });
 
   async function readEscrow(id) { // useWalletRun.js l.106-114
@@ -172,7 +176,7 @@ function createRun(scenarioId, provider) {
 
   async function lockOne(deadlineS) {
     const deadline = now() + deadlineS;
-    const receipt = await send(c.escrow, calls.lock(r.account, TRY_AMOUNT, r.account, deadline));
+    const receipt = await send(c.escrow, calls.lock(r.account, TRY_AMOUNT, approver.address, deadline));
     const id = escrowIdFromReceipt(receipt, c.escrow, r.account);
     if (id === null) throw new Error('FundsLocked not found in the receipt');
     r.onchain = STATUS.LOCKED;
@@ -182,8 +186,8 @@ function createRun(scenarioId, provider) {
 
   async function signProof(escrowId, label) {
     const proofHash = sha256Hex(`omni-escrow try ${r.account} escrow ${escrowId}${label}`);
-    const typed = proofTypedData(c.verifier, escrowId, proofHash);
-    const signature = await request({ method: 'eth_signTypedData_v4', params: [r.account, JSON.stringify(typed)] });
+    // Signed by the run's Who approves in the tab (useWalletRun.js sign / late): no wallet prompt.
+    const signature = approver.signProof({ verifier: c.verifier, escrowId, proofHash });
     return { proofHash, signature };
   }
 
@@ -223,7 +227,7 @@ function createRun(scenarioId, provider) {
       const deadline = run.deadline ?? now() + (batched ? E5_BATCH_DEADLINE_S : E5_SEQUENTIAL_DEADLINE_S);
       if (deadline <= now() + 30) throw new Error('wallet.batch.late');
       Object.assign(run, { batched, deadline, dao: r.account, beneficiary: r.account });
-      const lockData = calls.lock(r.account, E5_AMOUNT, r.account, deadline);
+      const lockData = calls.lock(r.account, E5_AMOUNT, approver.address, deadline);
       let ids = [...run.many];
       if (batched && ids.length === 0) {
         const sent = await request({
@@ -429,7 +433,7 @@ test('fake provider: the 10 methods answer in the expected EIP-1193 format', asy
   assert.deepEqual(await p.request({ method: 'wallet_getCapabilities', params: [ACCOUNT] }), atomic);
   const sent = await p.request({
     method: 'wallet_sendCalls',
-    params: sendCallsParams({ from: ACCOUNT, calls: [{ to: main.escrow, data: calls.lock(ACCOUNT, TRY_AMOUNT, ACCOUNT, p.state.world.now + 600) }] }),
+    params: sendCallsParams({ from: ACCOUNT, calls: [{ to: main.escrow, data: calls.lock(ACCOUNT, TRY_AMOUNT, fake(0x999), p.state.world.now + 600) }] }),
   });
   assert.match(sent.id, /^0x[0-9a-f]{64}$/);
   const pending = await p.request({ method: 'wallet_getCallsStatus', params: [sent.id] });
@@ -665,7 +669,7 @@ test('E1: final action through recordVerification then claimFallback (frozen ABI
 
 for (const [scenarioId, action, method] of [
   ['S1', 'lock', 'eth_sendTransaction'],
-  ['E3', 'sign', 'eth_signTypedData_v4'],
+  ['E3', 'submit', 'eth_sendTransaction'],
   ['E1', 'claim', 'eth_sendTransaction'],
   ['E5', 'batch', 'wallet_sendCalls'],
   ['S2', 'switch', 'wallet_switchEthereumChain'],
@@ -724,4 +728,28 @@ test('both files only import node: modules and repository files', () => {
 test('fetch, disabled, was never called (no network)', () => {
   assert.notEqual(globalThis.fetch, realFetch);
   assert.deepEqual(fetchAttempts, []);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Third version (SignerIsPayer): the visitor can no longer be Who approves of their own escrow; the run designates
+// its stand-in key instead (logic/approver-key.js), and the escrow is released on that key's proof.
+// ---------------------------------------------------------------------------------------------------------------
+
+test('main stack (third version): a lock naming the visitor as Who approves is refused; the run approver is not the visitor', async () => {
+  const provider = providerFor({ chainId: SEPOLIA_CHAIN_HEX });
+  const main = stackContracts(DEPLOYMENTS, null);
+  await provider.request({ method: 'eth_requestAccounts' });
+  await provider.request({ method: 'eth_sendTransaction', params: [{ from: ACCOUNT, to: main.usdc, data: calls.approve(main.escrow, TRY_AMOUNT) }] });
+  const self = { from: ACCOUNT, to: main.escrow, data: calls.lock(ACCOUNT, TRY_AMOUNT, ACCOUNT, provider.state.world.now + 600) };
+  await assert.rejects(provider.request({ method: 'eth_sendTransaction', params: [self] }), (e) => /SignerIsPayer/.test(e.message));
+  // S1 played to the end: released on the proof of the run's key, which is not the visitor's account.
+  const played = providerFor();
+  const driver = createRun('S1', played);
+  const end = await driver.playToEnd();
+  assert.equal(end.done, true, JSON.stringify(driver.r.errors));
+  assert.notEqual(lc(driver.r.approver), lc(ACCOUNT));
+  const e = played.escrow(main.escrow, driver.r.run.escrowId);
+  assert.equal(lc(e.signer), lc(driver.r.approver), 'the lock designates the run approver');
+  assert.equal(lc(e.dao), lc(ACCOUNT));
+  assert.equal(e.status, STATUS.RELEASED);
 });

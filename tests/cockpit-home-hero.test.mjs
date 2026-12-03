@@ -76,7 +76,7 @@ test('actions: card buttons (one primary, Replay in 3D), then the signed-plan ca
   assert.match(CODE, /l\.primary \? ' is-primary' : ''/);
   // Signed plan (03/12): 'Plan your own' is the primary button of the third card (#/plan/sign); under the cards the
   // signed-plan explainer links 'Your projects' (the empty form's list, #/plan/new). The old paragraph is gone.
-  assert.match(CODE, /<SignedPlanCard realRunHref=\{signedRealRunHref\(DEPLOYMENTS\.main\)\} ownHref=\{SIGNED_PLAN_HREF\} \/>/);
+  assert.match(CODE, /<SignedPlanCard realRuns=\{signedRealRuns\(DEPLOYMENTS\.main\)\} ownHref=\{SIGNED_PLAN_HREF\} \/>/);
   assert.deepEqual({ ...parseRoute(SIGNED_PLAN_HREF) }, { screen: 'planSign' });
   assert.match(CODE, /<SignedPlanHow projectsHref=\{routeHash\(PLAN_NEW\)\} \/>/);
   assert.doesNotMatch(CODE, /home-hero-own/);

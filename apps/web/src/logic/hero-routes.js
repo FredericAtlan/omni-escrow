@@ -40,6 +40,19 @@ export function signedRealRunHref(registry) {
   return typeof hash === 'string' && hash.startsWith('#/plan/yours?') ? hash : null;
 }
 
+/**
+ * Recorded signed-plan runs of the live deployment record, in order (SP1, SP2, ...): [{ key, name, href }], only those
+ * with a tracking address. The 'Real run' of the signed-plan card offers one entry per run.
+ */
+export function signedRealRuns(registry) {
+  const live = registry?.liveScenarios ?? {};
+  return Object.freeze(Object.keys(live).filter((k) => /^SP\d+$/.test(k)).sort().flatMap((key) => {
+    const hash = live[key]?.trackingHash;
+    return typeof hash === 'string' && hash.startsWith('#/plan/yours?')
+      ? [Object.freeze({ key, name: String(live[key]?.name ?? key), href: hash })] : [];
+  }));
+}
+
 /** Links of the hero cards: 'The plan' opens the plan view, 'Replay in 3D' the 3D scene (plan view without WebGL). */
 export const P4_PLAN_HREF = './pool-3d.html?scenario=P4';
 export const P4_3D_HREF = './pool-3d.html?scenario=P4&view=3d';

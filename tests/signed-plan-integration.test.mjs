@@ -20,7 +20,7 @@ import {
 } from '../apps/web/src/logic/plan-wallet.js';
 import { calls, PROOF_ERRORS, SELECTORS, walletProofHash } from '../apps/web/src/logic/wallet.js';
 import { parseHistory, runRecord } from '../apps/web/src/logic/wallet-history.js';
-import { HOME_CARD_IDS, heroCards, P1_3D_HREF, P1_PLAN_HREF, P4_3D_HREF, P4_PLAN_HREF, SIGNED_PLAN_HREF, signedRealRunHref } from '../apps/web/src/logic/hero-routes.js';
+import { HOME_CARD_IDS, heroCards, P1_3D_HREF, P1_PLAN_HREF, P4_3D_HREF, P4_PLAN_HREF, SIGNED_PLAN_HREF, signedRealRunHref, signedRealRuns } from '../apps/web/src/logic/hero-routes.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const ESCROW = '0x' + '11'.repeat(20);
@@ -308,7 +308,7 @@ test('home: three cards in the order P1, P4, SP; the 3D links of P1 and P4 uncha
   assert.equal(signedRealRunHref({}), null, 'no Real run recorded: no button');
   assert.equal(signedRealRunHref({ liveScenarios: { SP1: { trackingHash: 'https://elsewhere' } } }), null, 'only a tracking address counts');
   assert.equal(SIGNED_PLAN_HREF, '#/plan/sign');
-  assert.match(read('apps/web/src/components/SignedPlanCard.jsx'), /\{realRunHref && \(/);
+  assert.match(read('apps/web/src/components/SignedPlanCard.jsx'), /realRuns\.length === 1/);
   // Layout: three on a row from 1100 px, two columns from 700 px, one below; the Budget schema on the row under them.
   const css = read('apps/web/src/launchpad.css');
   assert.match(css, /@media \(min-width: 1100px\) \{\s*\.home-hero-cards \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/);
@@ -331,4 +331,18 @@ test('the recorded signed-plan runs open as tracking pages and carry a complete 
     assert.equal(signatureStatus(agreement.plan, hash, agreement.signatures).complete, true, key + ' signed by the three');
   }
   assert.equal(signedRealRunHref(live), live.liveScenarios.SP1.trackingHash);
+});
+
+test('Real run of the signed-plan card offers one entry per recorded run, each opening its own tracking page', () => {
+  const live = JSON.parse(readFileSync(new URL('../deployments/testnet.json', import.meta.url), 'utf8'));
+  const runs = signedRealRuns(live);
+  assert.deepEqual(runs.map((r) => r.key), ['SP1', 'SP2']);
+  for (const r of runs) {
+    assert.equal(parseRoute(r.href).screen, 'planYours', r.key);
+    assert.equal(r.href, live.liveScenarios[r.key].trackingHash);
+    assert.ok(COPY[`signed.home.run.${r.key}`], `${r.key} has its label`);
+  }
+  assert.notEqual(runs[0].href, runs[1].href);
+  assert.deepEqual([...signedRealRuns({})], []);
+  assert.deepEqual([...signedRealRuns({ liveScenarios: { SP1: { trackingHash: 'https://elsewhere' } } })], []);
 });

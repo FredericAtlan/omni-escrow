@@ -20,8 +20,9 @@ test('every signed.home key used by the components exists in the copy', () => {
   }
 });
 
-test('SignedPlanCard: Real run is conditional on realRunHref, and there is no link to the 3D pool', () => {
-  assert.match(CARD, /\{realRunHref && \(/);
+test('SignedPlanCard: Real run depends on the recorded runs, and there is no link to the 3D pool', () => {
+  assert.match(CARD, /realRuns\.length > 1/);
+  assert.match(CARD, /<details className="signed-home-runs">/);
   assert.doesNotMatch(CARD, /pool-3d/);
   assert.doesNotMatch(HOW, /pool-3d/);
 });

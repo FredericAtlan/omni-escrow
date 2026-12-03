@@ -32,3 +32,12 @@
 @media (min-width: 700px) {
   .signed-home-how-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* 'Real run' of the signed-plan card: one entry per recorded run, opened from a native <details>. */
+.signed-home-runs { display: grid; gap: var(--oe-space-2); }
+.signed-home-runs > summary { cursor: pointer; list-style: none; }
+.signed-home-runs > summary::-webkit-details-marker { display: none; }
+.signed-home-runs > summary::after { content: ' \25BE'; }
+.signed-home-runs[open] > summary::after { content: ' \25B4'; }
+.signed-home-runs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--oe-space-2); }
+.signed-home-runs-list .home-hero-card-link { width: 100%; box-sizing: border-box; justify-content: center; text-align: center; }

@@ -6,7 +6,7 @@ import { t } from '../copy/en.js';
 import SignedPlanCard from './SignedPlanCard.jsx';
 import SignedPlanHow from './SignedPlanHow.jsx';
 import {
-  HERO_CARD_LINK_CLASS, HERO_STEPS, heroCards, heroTitleParts, SIGNED_PLAN_HREF, signedRealRunHref,
+  HERO_CARD_LINK_CLASS, HERO_STEPS, heroCards, heroTitleParts, SIGNED_PLAN_HREF, signedRealRuns,
 } from '../logic/hero-routes.js';
 import '../launchpad.css';
 import { planById, MAIN_PLAN_ID } from '../logic/scenarios.js';
@@ -73,7 +73,7 @@ function HomeHero({ liveScenarios }) {
             </article>
           ))}
           {/* Third card: the signed plan (its 'Plan your own' replaces the link that sat under the cards). */}
-          <SignedPlanCard realRunHref={signedRealRunHref(DEPLOYMENTS.main)} ownHref={SIGNED_PLAN_HREF} />
+          <SignedPlanCard realRuns={signedRealRuns(DEPLOYMENTS.main)} ownHref={SIGNED_PLAN_HREF} />
         </div>
         <div className="home-hero-row">
         {/* How a signed plan works, with the link to 'Your projects' (the list, then the forms). */}

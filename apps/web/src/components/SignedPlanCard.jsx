@@ -1,12 +1,15 @@
-import { t } from '../copy/en.js';
+import { hasCopy, t } from '../copy/en.js';
 import '../signed-plan-home.css';
 
 /**
  * Home card of the signed plan. Same markup as the cards of HomeHero (home-hero-card), plus is-signed for the accent.
- * Two buttons at most: 'Real run' (only when realRunHref is given) and 'Plan your own' (the primary one).
+ * 'Real run' lists one entry per recorded run (realRuns: [{ key, name, href }]; no run, no button; one run, a plain
+ * link) and 'Plan your own' is the primary button.
  * No link to the 3D pool. Copy: copy/signed/home.js.
  */
-export default function SignedPlanCard({ realRunHref = null, ownHref }) {
+const runLabel = (run) => (hasCopy(`signed.home.run.${run.key}`) ? t(`signed.home.run.${run.key}`) : t('signed.home.run.other', { name: run.name }));
+
+export default function SignedPlanCard({ realRuns = [], ownHref }) {
   return (
     <article className="home-hero-card is-signed" data-scenario="SP">
       <p className="home-hero-card-pay is-signed">{t('signed.home.card.pay')}</p>
@@ -20,8 +23,18 @@ export default function SignedPlanCard({ realRunHref = null, ownHref }) {
       </p>
       <p className="home-hero-card-facts">{t('signed.home.card.fact.signatures')}</p>
       <div className="home-hero-card-actions">
-        {realRunHref && (
-          <a className="home-hero-card-link" href={realRunHref}>{t('signed.home.card.real')}</a>
+        {realRuns.length === 1 && (
+          <a className="home-hero-card-link" href={realRuns[0].href}>{t('signed.home.card.real')}</a>
+        )}
+        {realRuns.length > 1 && (
+          <details className="signed-home-runs">
+            <summary className="home-hero-card-link">{t('signed.home.card.real')}</summary>
+            <ul className="signed-home-runs-list">
+              {realRuns.map((run) => (
+                <li key={run.key}><a className="home-hero-card-link" href={run.href}>{runLabel(run)}</a></li>
+              ))}
+            </ul>
+          </details>
         )}
         <a className="home-hero-card-link is-primary" href={ownHref}>{t('signed.home.card.own')}</a>
       </div>

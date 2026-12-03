@@ -1,0 +1,20 @@
+// Copy of the signed plan (guide part). Merged into COPY by copy/en-signed.js.
+export default Object.freeze({
+  'signed.guide.heading': 'What to do now',
+  'signed.guide.state.done': 'Done',
+  'signed.guide.state.now': 'Now',
+  'signed.guide.state.todo': 'To do',
+  'signed.guide.item.homeowner': 'Homeowner signs the plan',
+  'signed.guide.item.trade': 'Trade signs the plan',
+  'signed.guide.item.approver': 'Who approves signs the plan',
+  'signed.guide.title.locked': 'The funds are locked. Nothing is left to sign.',
+  'signed.guide.title.fix': 'Fix the plan before anyone signs it.',
+  'signed.guide.title.busy': 'Wait: a signature is being sent.',
+  'signed.guide.title.lock': 'Everyone has signed. Lock the funds now.',
+  'signed.guide.title.lockOther': 'Everyone has signed. The homeowner locks the funds.',
+  'signed.guide.title.connect': 'Connect the wallet of the next one to sign.',
+  'signed.guide.title.signYou': 'Read the plan, then sign it with this wallet.',
+  'signed.guide.title.sendLink': 'Your signature is in. Send the link to the next one to sign.',
+  'signed.guide.title.notParty': 'This wallet is not part of the plan. Connect the right account.',
+  'signed.guide.use.connect': 'Connect this account: {address}',
+});

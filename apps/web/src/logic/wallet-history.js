@@ -105,6 +105,8 @@ export function runRecord({ scenarioId, stack = null, account = null, escrowIds 
     events: Object.freeze(kept),
     extra: Object.freeze({
       faucetTx: txOrNull(extra.faucetTx), topUpTx: txOrNull(extra.topUpTx), resyncTx: txOrNull(extra.resyncTx),
+      // A signed plan: the fingerprint of the plan the three parties signed (a public fact; never a signature).
+      ...(txOrNull(extra.planHash) ? { planHash: txOrNull(extra.planHash) } : {}),
     }),
   });
 }

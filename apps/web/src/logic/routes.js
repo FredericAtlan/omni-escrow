@@ -3,6 +3,7 @@
 // The plans P1 and P4 add a step to their Real run address (?step=3), named by the 3D page.
 // Kept in the URL hash so the browser Back button returns to the picker. Pure module.
 import { planFromHash } from './plan-builder.js';
+import { agreementFromSignHash } from './signed-plan-link.js';
 import { presetById } from './plan-preset.js';
 import { planById, scenarioById } from './scenarios.js';
 import { streamPlanById } from './stream-plan.js';
@@ -55,6 +56,29 @@ export function planNewRoute(preset) {
   return presetById(preset) ? Object.freeze({ screen: 'planNew', preset: String(preset) }) : PLAN_NEW;
 }
 
+/**
+ * 'Quick test (one wallet)': the older one-wallet form (#/plan/quick), opened on the form even when projects exist.
+ */
+export const PLAN_QUICK = Object.freeze({ screen: 'planNew', quick: true });
+
+/** Signed plan, a new draft (#/plan/sign): the homeowner writes the plan the three parties will sign. */
+export const PLAN_SIGN = Object.freeze({ screen: 'planSign' });
+
+/**
+ * Signed plan received by link (#/plan/sign?d=…, logic/signed-plan-link.js): the review of the agreement. A d that
+ * does not decode gives null (parseRoute then opens the home page).
+ */
+export function planSignRoute(d) {
+  if (d === undefined || d === null) return PLAN_SIGN;
+  const agreement = agreementFromSignHash(`#/plan/sign?d=${d}`);
+  return agreement ? Object.freeze({ screen: 'planSign', d: String(d), agreement }) : null;
+}
+
+/** The tracking hash without its agreement (the a parameter): what the history keeps, never a signature. */
+export function trackingBase(hash) {
+  return String(hash ?? '').replace(/&a=[^&]*/g, '');
+}
+
 /** Tracking route of a visitor plan (#/plan/yours?…, logic/plan-builder.js planToHash), or null. */
 export function yourPlanRoute(hash) {
   const plan = planFromHash(hash);
@@ -66,6 +90,9 @@ export function parseRoute(hash) {
   const path = String(hash ?? '').replace(/^#/, '');
   if (path === '/tour') return TOUR;
   if (path === '/plan/new') return PLAN_NEW;
+  if (path === '/plan/quick') return PLAN_QUICK;
+  if (path === '/plan/sign') return PLAN_SIGN;
+  if (path.startsWith('/plan/sign?d=')) return planSignRoute(path.slice('/plan/sign?d='.length)) ?? HOME;
   if (path.startsWith('/plan/new?')) return planNewRoute(new URLSearchParams(path.slice('/plan/new?'.length)).get('preset'));
   if (path.startsWith('/plan/yours?')) return yourPlanRoute(path) ?? HOME;
   if (path === '/try') return TRY;
@@ -122,6 +149,8 @@ export function truthfulStreamRoute(route, shown) {
 /** Location hash of a route. */
 export function routeHash(route) {
   if (route.screen === 'tour') return '#/tour';
+  if (route.screen === 'planNew' && route.quick) return '#/plan/quick';
+  if (route.screen === 'planSign') return route.d ? `#/plan/sign?d=${route.d}` : '#/plan/sign';
   if (route.screen === 'planNew') return route.preset ? `#/plan/new?preset=${route.preset}` : '#/plan/new';
   if (route.screen === 'planYours') return route.hash;
   const q = [Number.isInteger(route.step) && `step=${route.step}`, route.audit && 'audit=1'].filter(Boolean).join('&');

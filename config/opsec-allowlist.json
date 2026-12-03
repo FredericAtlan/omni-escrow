@@ -5916,6 +5916,108 @@
       "value": "0x2222482f04e0b86589655481c6556e845c303a2f712e5d9e75b00a98a187532b",
       "reason": "public value: Reactive Lasna transaction of the Nov 22 top-up of the reactive contract (depositTo, 60 lREACT), receipt verified on-chain (status 1, block 8974501)",
       "source": "deployments/testnet.json (reactiveTopUps); https://lasna.reactscan.net/tx/0x2222482f04e0b86589655481c6556e845c303a2f712e5d9e75b00a98a187532b"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0xf6ccac8138fb664af274b6817c5eb2c7e3e80d475d2ea43e8c2a4dba785ebfa4",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0xf6ccac8138fb664af274b6817c5eb2c7e3e80d475d2ea43e8c2a4dba785ebfa4"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0x90ae0bd92a20240e8ecfde26df5258026a6adacb6a61a7f70be05798051d48de",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0x90ae0bd92a20240e8ecfde26df5258026a6adacb6a61a7f70be05798051d48de"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0xd3fe4fa09dbb1cf12d0f8bf39adde82833333f3d7a53a10e2d480a03ea65a443",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0xd3fe4fa09dbb1cf12d0f8bf39adde82833333f3d7a53a10e2d480a03ea65a443"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0xe204c6ce22a66f0bf97ddb62a39f7668d17e42f914dde84e15ee411a504495d9",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0xe204c6ce22a66f0bf97ddb62a39f7668d17e42f914dde84e15ee411a504495d9"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0xff633114a2b8159362bc1fae7bd25ae6e4a4960cda65fe2d33a83fc877e1442d",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0xff633114a2b8159362bc1fae7bd25ae6e4a4960cda65fe2d33a83fc877e1442d"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0x8f88c2fa480dd25a0d3c8b50e1550ed1b9559028d586bd6f79be443dafbb649a",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0x8f88c2fa480dd25a0d3c8b50e1550ed1b9559028d586bd6f79be443dafbb649a"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0xec70c0a26a45acfa87f05972eb0ad7739aae5d3e2ad621da431d079f1f575a1f",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0xec70c0a26a45acfa87f05972eb0ad7739aae5d3e2ad621da431d079f1f575a1f"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0xf4bc9b316e1468051f3db8ea197682e54f96bfba00bdd0cbb07b2a5be8b5d989",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0xf4bc9b316e1468051f3db8ea197682e54f96bfba00bdd0cbb07b2a5be8b5d989"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0x289f2ce21e78b6b0f143450b45bfe4460fcd6ccd6560c4828ca842babaf50dcf",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0x289f2ce21e78b6b0f143450b45bfe4460fcd6ccd6560c4828ca842babaf50dcf"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0x90e71e4a40ac5c5f86eebeb445e13b53ac8b6f1e03d749e37368bf39bd0fc57f",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0x90e71e4a40ac5c5f86eebeb445e13b53ac8b6f1e03d749e37368bf39bd0fc57f"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0xadc1630ceb42dce5bc29ac9c3989dd298b92da17ef4e0fa6110a8ca65af04fe0",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0xadc1630ceb42dce5bc29ac9c3989dd298b92da17ef4e0fa6110a8ca65af04fe0"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0x69dfea7021a8e90f7a3b287710b42162da1327dad8a90c8120b23ca86d6063df",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0x69dfea7021a8e90f7a3b287710b42162da1327dad8a90c8120b23ca86d6063df"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0x9bd2c2fa4e4d00524cd6e20645556d7e936c12348d2d97ab98672f79e36496af",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0x9bd2c2fa4e4d00524cd6e20645556d7e936c12348d2d97ab98672f79e36496af"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0x44063ca294fda1e10550741994d9e92cdebfebe8c97a247acd52dbcc3ae2a499",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0x44063ca294fda1e10550741994d9e92cdebfebe8c97a247acd52dbcc3ae2a499"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0x46c93a8becc50ee87d41015765a535f5f845af4277ff8c8061b0b9fe8c0607a8",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0x46c93a8becc50ee87d41015765a535f5f845af4277ff8c8061b0b9fe8c0607a8"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0xdb3236fb410e9ee9e917d8b6d8dcae2166b375538e78b9a8f78050dbb2aebae9",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0xdb3236fb410e9ee9e917d8b6d8dcae2166b375538e78b9a8f78050dbb2aebae9"
+    },
+    {
+      "kind": "deployment-proof",
+      "value": "0x3eede9a3814fd36a214c041a53e1aba266d2210e592e7b60a7b353a47d993d4b",
+      "reason": "public value: Ethereum Sepolia transaction recorded by a replay, receipt verified on-chain (status 1)",
+      "source": "deployments/testnet.json (tx); https://sepolia.etherscan.io/tx/0x3eede9a3814fd36a214c041a53e1aba266d2210e592e7b60a7b353a47d993d4b"
     }
   ]
 }

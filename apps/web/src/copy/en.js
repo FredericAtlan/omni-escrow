@@ -3,6 +3,8 @@
 // the cockpit tests fail if a key used by a component is missing here.
 // Placeholders in braces ({n}, {status}) are filled at run time by t(key, params).
 
+import { SIGNED_COPY } from './en-signed.js';
+
 export const COPY = Object.freeze({
   // 1.1 Application shell
   'app.name': 'Omni-Escrow',
@@ -1086,6 +1088,20 @@ export const COPY = Object.freeze({
   'plan.yours.approving': 'Approving: confirm in your wallet…',
   'plan.yours.connect': 'Connect your wallet (top right) to approve your steps.',
   'plan.yours.note': 'States read from the chain through your wallet; transactions and deadlines from the subgraph.',
+  // Signed plan screen (components/SignedPlanScreen.jsx), its links from 'Your projects' and its approvals.
+  'plan.sign.title': 'Signed plan',
+  'plan.sign.lead': 'Three wallets sign the same plan: the homeowner, the trade and who approves. Nothing is locked before the three signatures.',
+  'plan.sign.connect': 'Connect the homeowner wallet: it fills the Homeowner field of the plan.',
+  'plan.sign.otherContract': 'This plan names another escrow contract or network than this app uses: it can be read and signed here, not locked.',
+  'plan.sign.lock.incomplete': 'The plan can be locked once the three parties have signed this version.',
+  'plan.sign.lock.notHomeowner': 'Only the homeowner wallet named in the plan can lock it.',
+  'plan.sign.lock.invalid': 'This plan breaks a rule of the form: propose a change before locking it.',
+  'plan.sign.locking': 'Locking: {sent} of {total} calls confirmed.',
+  'plan.sign.partial': 'Open the {n} escrow(s) already locked',
+  'plan.sign.quick': 'Quick test (one wallet)',
+  'plan.sign.quick.note': 'The older form: one wallet locks and plays the trade, no signed plan.',
+  'plan.sign.approve.skipped': 'Not sent for escrow {ids}: too close to its deadline, it goes back to the homeowner.',
+  'plan.sign.approve.late': 'Refused for escrow {ids}: its deadline passed in the meantime, it goes back to the homeowner. The rest of the step was sent.',
 
   // 1.16 Home: pool hero, 'What if…?' and 'Under the hood' (components/HomeHero.jsx, WhatIfSection.jsx, App.jsx).
   'home.hero.eyebrow': 'Set it and forget it · Ethereum Sepolia · Reactive Network',
@@ -1228,13 +1244,13 @@ export const COPY = Object.freeze({
   'board.05-resilience.title': 'The network fails',
   'board.06-proof-data.title': 'Proof you can check',
   'help.keys': 'On a scenario: space plays or pauses the replay, ← and → go to the previous and next step, Escape back to all scenarios. The arrows of the top bar open the previous and next scenario.',
-  'help.own.title': 'Plan your own',
-  'help.own.what': '**Your own works.** From the home page, "Plan your own": name your project, list its steps (what is done, an amount in test USDC, a deadline in minutes, the wallet of the trade paid for it), then "Lock the plan". One signature locks every step when your wallet can batch calls; otherwise one confirmation per call. Test tokens only, 1 test USDC at most.',
+  'help.own.title': 'Quick test (one wallet)',
+  'help.own.what': '**Your own works, quick version.** Under "Your projects", "Quick test (one wallet)": name your project, list its steps (what is done, an amount in test USDC, a deadline in minutes, the wallet of the trade paid for it), then "Lock the plan". One signature locks every step when your wallet can batch calls; otherwise one confirmation per call. Test tokens only, 1 test USDC at most.',
   'help.own.approve': '**By default, you approve.** To keep the test simple, one wallet plays both the homeowner who orders the work and the trade who does it ("Test alone" fills every trade with your wallet). The contract refuses an approval from the wallet that pays, so a key created in this browser tab signs the approval and your wallet sends it. **Keep the tab open until you approve**: a reload erases that key, and the step then comes back to you at its deadline.',
   'help.own.third': '**Optional: a trusted third party** (an architect, a site manager) approves from their own wallet, when an agreement between the two of you is not enough. Tick the option and paste their address; it cannot be the wallet that pays. To approve, they connect that wallet on the tracking page and click Approve.',
   'help.own.funds': '**What each wallet needs.** The wallet that pays: the plan total in test USDC, and a little Sepolia ETH for the gas plus the Reactive callback fee of each step. A trade: nothing, it only receives. A third party: a little Sepolia ETH for each approval, no test USDC.',
   'help.own.guide': '**Follow it.** The tracking page opens after the lock. Its "What to do now" box says the one action expected, the account to connect in full, and what runs on its own: the chain read every 5 s and the index every 15 s (with a countdown), the Reactive CRON that refunds a step not approved by its deadline, the Reactive payment after an approval. Click Approve once: the step shows "Approved" as soon as your transaction is confirmed.',
-  'help.own.projects': '**Your projects.** Every plan you locked is listed under "Plan your own", newest first: run, date, escrows, status, what is left, wallets, and per row the proofs, an audit and a JSON file. Filter by status or name; "Download all (JSON)" keeps them outside the browser. They are kept in this browser for 30 days, up to 50; the chain keeps the escrows for good.',
+  'help.own.projects': '**Your projects.** Every plan you locked is listed under "Your projects", newest first: run, date, escrows, status, what is left, wallets, and per row the proofs, an audit and a JSON file. Filter by status or name; "Download all (JSON)" keeps them outside the browser. They are kept in this browser for 30 days, up to 50; the chain keeps the escrows for good.',
   'help.own.dispute': '**Not handled yet: disputes.** If the trade and you disagree, nothing arbitrates: a step not approved comes back to you at its deadline. A dispute window with simple arbitration is on the roadmap.',
   'help.wallet.title': 'Play with your wallet',
   'help.wallet.network': 'Use a browser wallet (for example MetaMask) on the Ethereum Sepolia test network. Scenarios marked "Test with your wallet" can be played this way.',
@@ -1414,6 +1430,8 @@ export const COPY = Object.freeze({
   'reactive.decision.retry.what': 'a payment that did not land: it sends the callback again, up to its limit.',
   'reactive.decision.unlist': 'Remove from the list',
   'reactive.decision.unlist.what': 'the attempts are spent: it stops watching this escrow, which the homeowner can still settle by hand.',
+
+  ...SIGNED_COPY,
 });
 
 /** True if `key` is a known copy key. */

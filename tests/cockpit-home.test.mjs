@@ -59,7 +59,8 @@ test('"Plan your own": the form #/plan/new, reached from the hero pre-filled wit
   assert.equal(routeHash(PLAN_NEW), '#/plan/new');
   assert.equal(parseRoute('#/plan/new'), PLAN_NEW);
   const app = read('apps', 'web', 'src', 'App.jsx');
-  assert.equal(heroCards(null)[0].links.find((l) => l.key === 'wallet').href, '#/plan/new?preset=P1', 'the form, pre-filled, from the P1 card');
+  // Signed plan (03/12): the pre-filled form is reached from the pool project's screen, no longer from the P1 card.
+  assert.equal(heroCards(null)[0].links.find((l) => l.key === 'wallet'), undefined, 'no wallet button on the P1 card');
   assert.match(app, /<PlanBuilder\b/);
   assert.deepEqual(homeHeroActions({ planYourOwnEnabled: true }).map((a) => a.key), ['watch', 'planOwn'], 'Plan your own switch');
   assert.equal(t(homeHeroActions({ planYourOwnEnabled: true })[1].labelKey), 'Plan your own');
@@ -67,7 +68,7 @@ test('"Plan your own": the form #/plan/new, reached from the hero pre-filled wit
   // The hero has no button element (its card actions are links); since 02/12 (owner request) it links the empty form.
   const code = hero.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   assert.equal((code.match(/<button\b/g) ?? []).length, 0, 'no button element: links styled as buttons');
-  assert.match(code, /href=\{routeHash\(PLAN_NEW\)\}/, 'the empty-form link under the cards');
+  assert.match(code, /projectsHref=\{routeHash\(PLAN_NEW\)\}/, "the 'Your projects' link under the cards (signed-plan explainer)");
   assert.doesNotMatch(code, /PLAN_YOUR_OWN_ENABLED|heroStats/);
 });
 

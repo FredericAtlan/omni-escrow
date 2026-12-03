@@ -1,11 +1,12 @@
 // Home page routes. 1) The hero: its proof link (homeHeroLinks, 'See the proofs', Real run of P1, only when P1 ran on
-// testnet) and its two cards (heroCards), one shape and the same buttons for P1 and P4.
+// testnet), its two scenario cards (heroCards), one shape and the same buttons for P1 and P4, then the signed-plan
+// card SP (components/SignedPlanCard.jsx): three cards in the order HOME_CARD_IDS.
 // 2) The loop of 'What if…?' (HeroLoop.jsx): one animated route per scenario, in the same five nodes. A row click shows
 // its route. A route is the list of the token's stops; each stop lights its node in a tone and names what happens there.
 // Tones: 'ok' (green, released), 'lasna' (violet, Reactive acts), 'hold' (amber, funds locked), 'refund' (orange,
 // funds back to the DAO), 'reject' (red, refused or out of service).
 import { hasLiveRun } from './live-scenarios.js';
-import { planNewRoute, planRoute, routeHash, streamPlanRoute } from './routes.js';
+import { PLAN_SIGN, planRoute, routeHash, streamPlanRoute } from './routes.js';
 import { P4, SIMULATED_LABEL, sourceLabel } from './stream-scenarios.js';
 import { t } from '../copy/en.js';
 import { resolveEntry } from '../pool3d/entry-route.js';
@@ -21,6 +22,22 @@ export function homeHeroLinks(liveScenarios) {
       ? Object.freeze({ textKey: 'home.hero.proof', linkKey: 'home.hero.proofLink', href: routeHash(planRoute(HERO_PLAN_ID, 'live', null, true)) })
       : null,
   });
+}
+
+/** The three cards of the home page, in order: P1 and P4 (heroCards), then the signed plan (SignedPlanCard). */
+export const HOME_CARD_IDS = Object.freeze(['P1', 'P4', 'SP']);
+
+/** 'Plan your own' of the signed-plan card: a new signed plan (#/plan/sign). */
+export const SIGNED_PLAN_HREF = routeHash(PLAN_SIGN);
+
+/**
+ * 'Real run' of the signed-plan card: the tracking address of the first recorded signed-plan run
+ * (liveScenarios.SP1 of the live deployment record), or null when none is recorded (the card then shows no
+ * 'Real run' button).
+ */
+export function signedRealRunHref(registry) {
+  const hash = registry?.liveScenarios?.SP1?.trackingHash;
+  return typeof hash === 'string' && hash.startsWith('#/plan/yours?') ? hash : null;
 }
 
 /** Links of the hero cards: 'The plan' opens the plan view, 'Replay in 3D' the 3D scene (plan view without WebGL). */
@@ -66,7 +83,8 @@ const button = (key, labelKey, href, primary = false) =>
  * first, with the live dot). No amount here.
  * Buttons, same class and same order on both cards: 'The plan' (P1 only when ?scenario=P1 opens its plan view),
  * 'Replay in 3D' (the one primary button), 'Real run' (the cockpit's recorded run with its audit window open, only
- * once the scenario ran on testnet) and, on P1 only, 'Try with your wallet' (the 'Plan your own' form pre-filled with the pool plan).
+ * once the scenario ran on testnet). 'Try with your wallet' left the P1 card when the signed plan came: the
+ * pre-filled form stays reachable from the pool project's screen ('Try it yourself').
  */
 export function heroCards(liveScenarios = null, scenario = P4) {
   const proven = hasLiveRun(HERO_PLAN_ID, liveScenarios);
@@ -76,7 +94,6 @@ export function heroCards(liveScenarios = null, scenario = P4) {
     ...(p1HasPlanView() ? [button('plan', 'home.hero.p1.plan', P1_PLAN_HREF)] : []),
     button('see3d', 'home.hero.card.replay3d', P1_3D_HREF, true),
     ...(proven ? [button('proofs', 'home.hero.card.proofs', routeHash(planRoute(HERO_PLAN_ID, 'live', null, true)))] : []),
-    button('wallet', 'home.hero.card.wallet', routeHash(planNewRoute(HERO_PLAN_ID))),
   ];
   return Object.freeze([
     Object.freeze({

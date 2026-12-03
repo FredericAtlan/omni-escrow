@@ -366,7 +366,7 @@ test('filling the whole form — every edit sends nothing; the lock click is the
   assert.equal((hook.match(/lockPlanFlow\(/g) ?? []).length, 1);
   assert.equal((hook.match(/approveStep\(/g) ?? []).length, 1);
   assert.match(hook, /const lockPlan = useCallback\(async \(plan\) => \{[\s\S]*?lockPlanFlow\(/);
-  assert.match(hook, /const approve = useCallback\(async \(escrowId\) => \{[\s\S]*?approveStep\(/);
+  assert.match(hook, /const approve = useCallback\(async \(escrowId, proofHash = null\) => \{[\s\S]*?approveStep\(/);
   assert.doesNotMatch(hook, /eth_sendTransaction|wallet_sendCalls|eth_signTypedData/, 'no direct send in the hook');
 });
 

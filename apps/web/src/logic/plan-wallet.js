@@ -8,6 +8,7 @@
 // (walletProofHash), same EIP-712 typed data (proofTypedData); the approver signs, an eth_call replay decodes any
 // revert, then submitProof is sent; the Reactive loop releases the funds.
 import PROOF_VERIFIER_ABI from '../../../../packages/contracts/abi/ProofVerifier.json' with { type: 'json' };
+import DAO_ESCROW_ABI from '../../../../packages/contracts/abi/DAOEscrow.json' with { type: 'json' };
 import { callsOutcome, checkBatchReceipts, sendCallsParams, supportsAtomicBatch } from './wallet-batch.js';
 import {
   encodeSubmitProof, encodeUint, proofTypedData, replayProofReason, SEPOLIA_CHAIN_HEX, STATUS, waitReceipt, walletProofHash,
@@ -15,6 +16,7 @@ import {
 import { buildLockCalls, escrowIdsFromReceipts, functionSignature, keccakHex, planToHash } from './plan-builder.js';
 import { stepStatus, STEP_STATUS } from './plan.js';
 import { planApproverFor } from './plan-approver.js';
+import { approvalQueue, stepProofHash } from './signed-plan-ladder.js';
 import { t } from '../copy/en.js';
 
 /** Errors after which the same transaction may be sent again safely (one account, one transaction in flight). */
@@ -256,11 +258,13 @@ function decodeAddress(result) {
 /**
  * 'Approve' of one step. 1) reads ProofVerifier.signerOf(escrowId): a wallet that is not the approver designated at
  * the lock is stopped before any signature (code NOT_APPROVER); 2) the approver signs the EIP-712 proof of the wallet
- * scenarios (walletProofHash + proofTypedData); 3) an eth_call replay of submitProof: a revert stops everything with
- * the contract's reason (code REVERTED), nothing is sent; 4) submitProof. Resolves to the receipt.
+ * scenarios (proofTypedData) over proofHash, or over walletProofHash when none is given (a signed plan gives
+ * stepProofHash(planHash, escrowId): the plan fingerprint is anchored on chain at each approval); 3) an eth_call replay
+ * of submitProof: a revert stops everything with the contract's reason (code REVERTED), nothing is sent;
+ * 4) submitProof. Resolves to the receipt.
  */
 export async function approveStep({
-  request, account, verifier, escrowId, sleep = defaultSleep, pollMs = 3000, approverKeyFor = planApproverFor,
+  request, account, verifier, escrowId, proofHash: givenProofHash = null, sleep = defaultSleep, pollMs = 3000, approverKeyFor = planApproverFor,
 }) {
   await assertSepolia(request);
   const signer = decodeAddress(await request({ method: 'eth_call', params: [{ to: verifier, data: signerOfCall(escrowId) }, 'latest'] }));
@@ -270,7 +274,7 @@ export async function approveStep({
   if (!signer || (signer !== me && !key)) {
     throw Object.assign(new Error(t('plan.yours.error.notApprover')), { code: 'NOT_APPROVER' });
   }
-  const proofHash = await walletProofHash(account, escrowId);
+  const proofHash = givenProofHash ?? await walletProofHash(account, escrowId);
   const signature = key
     ? key.signProof({ verifier, escrowId, proofHash })
     : await request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(proofTypedData(verifier, escrowId, proofHash))] });
@@ -279,6 +283,74 @@ export async function approveStep({
   if (reason) throw Object.assign(new Error(reason), { code: 'REVERTED', reason });
   const hash = await request({ method: 'eth_sendTransaction', params: [{ from: account, to: verifier, data }] });
   return waitReceipt({ request }, hash, { intervalMs: pollMs, sleep });
+}
+
+/** Calldata of DAOEscrow.getEscrowTerms(escrowId) (signer, deadline): selector computed from the frozen ABI. */
+export function escrowTermsCall(escrowId) {
+  const sig = functionSignature(DAO_ESCROW_ABI, 'getEscrowTerms');
+  if (!sig) throw new Error('getEscrowTerms is not in the frozen DAOEscrow ABI');
+  return `${keccakHex(sig).slice(0, 10)}${encodeUint(escrowId)}`;
+}
+
+/** Deadline (Unix seconds) of an escrow, read on chain (second word of getEscrowTerms), or null. */
+export async function readEscrowDeadline(request, escrow, escrowId) {
+  const out = await request({ method: 'eth_call', params: [{ to: escrow, data: escrowTermsCall(escrowId) }, 'latest'] });
+  if (typeof out !== 'string' || !/^0x[0-9a-fA-F]{128}/.test(out)) return null;
+  return Number(BigInt(`0x${out.slice(66, 130)}`));
+}
+
+/** Time of the latest block (Unix seconds): the clock of the chain, not the browser's. */
+export async function latestBlockTime(request) {
+  const block = await request({ method: 'eth_getBlockByNumber', params: ['latest', false] });
+  if (!block || block.timestamp === undefined || block.timestamp === null) throw new Error('no block time');
+  return Number(BigInt(block.timestamp));
+}
+
+/** A refusal of submitProof because the escrow's deadline passed (the tranche goes back to the homeowner). */
+export function isProofAfterDeadline(err) {
+  return err?.code === 'REVERTED' && err?.reason === 'ProofAfterDeadline';
+}
+
+/**
+ * 'Approve' of one step of a signed plan: every escrow of the step still LOCKED, in the order of approvalQueue
+ * (tranches first, the earliest deadline first, the principal last), each with the proof stepProofHash(planHash, id).
+ * entries: [{ escrowId (contract id), kind: 'main' | 'tranche', status, deadline? }]; a missing deadline is read on
+ * chain (getEscrowTerms). The reference time is the latest block's. A tranche too close to its deadline is not tried
+ * (skipped). A refusal ProofAfterDeadline (the tranche expired meanwhile) is noted in late and the next escrows are
+ * still sent, so the principal is never left unapproved because of a tranche; any other refusal stops the sequence
+ * and is thrown with err.done, err.late and err.skipped. Resolves to { done: [{ escrowId, receipt }], late, skipped }.
+ */
+export async function approveLadderStep({
+  request, account, verifier, escrow, planHash, entries, marginSec = 30, nowSec = null, approve = approveStep, sleep, pollMs,
+}) {
+  const now = Number.isFinite(nowSec) ? nowSec : await latestBlockTime(request);
+  const withDeadlines = [];
+  for (const e of entries ?? []) {
+    const deadline = Number.isFinite(e.deadline) ? e.deadline : await readEscrowDeadline(request, escrow, e.escrowId);
+    withDeadlines.push({ ...e, deadline: Number.isFinite(deadline) ? deadline : 0 });
+  }
+  const queue = approvalQueue(withDeadlines, now, marginSec);
+  const done = [];
+  const late = [];
+  for (const entry of queue.send) {
+    try {
+      const receipt = await approve({
+        request, account, verifier, escrowId: entry.escrowId, proofHash: stepProofHash(planHash, entry.escrowId),
+        ...(sleep ? { sleep } : {}), ...(pollMs !== undefined ? { pollMs } : {}),
+      });
+      done.push(Object.freeze({ escrowId: entry.escrowId, receipt }));
+    } catch (err) {
+      if (isProofAfterDeadline(err)) {
+        late.push(entry);
+        continue;
+      }
+      err.done = Object.freeze([...done]);
+      err.late = Object.freeze([...late]);
+      err.skipped = queue.skipped;
+      throw err;
+    }
+  }
+  return Object.freeze({ done: Object.freeze(done), late: Object.freeze(late), skipped: queue.skipped });
 }
 
 // APPROVED ranks above DEADLINE_PASSED: an approval recorded on the chain settles the step even when the subgraph, a few

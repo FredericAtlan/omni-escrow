@@ -18,6 +18,7 @@ import { presetById, presetToForm } from '../logic/plan-preset.js';
 import { formatTokenAmount } from '../logic/token-amount.js';
 import { txUrl } from '../logic/explorers.js';
 import { formatEth, lockFeeNote } from '../logic/lock-fee.js';
+import { PLAN_QUICK, PLAN_SIGN, routeHash } from '../logic/routes.js';
 import '../plan.css';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -41,7 +42,7 @@ function initialPlan(preset, account) {
  * the wallet: only a click on 'Lock the plan' does (one signature when the wallet can batch, otherwise one
  * confirmation per call). Once locked, the page of the plan opens (onLocked).
  */
-export default function PlanBuilder({ preset = null, initial = null, runScenario = null, liveUrl = null, trail = null, onBack, onLocked }) {
+export default function PlanBuilder({ preset = null, initial = null, runScenario = null, liveUrl = null, trail = null, quick = false, onBack, onLocked }) {
   const { account, chainOk, switchToSepolia, token, busy, error, progress, partialHash, pendingBatch, lockPlan, resumeLock, lockFee } = usePlanWallet();
   // Runs of this preset already played in this browser (logic/wallet-history.js): listed instead of the form, so coming
   // back to P1 in 'Your wallet' locks nothing again by itself; 'Play again' opens the form.
@@ -52,7 +53,8 @@ export default function PlanBuilder({ preset = null, initial = null, runScenario
   const myRuns = useMemo(() => (isProjects ? projectsOf(history) : runsOf(history, scenarioId)), [history, scenarioId, isProjects]);
   // A project refunded or paid while its page was closed shows its outcome, not a stopwatch.
   useRefreshOpenRuns(myRuns, liveUrl);
-  const [again, setAgain] = useState(false);
+  // 'Quick test (one wallet)' (#/plan/quick) opens on the form even when projects are listed.
+  const [again, setAgain] = useState(Boolean(quick));
   // A locked plan is kept with its tracking address, where its proofs are read (the page adds its events).
   const remember = (hash) => {
     // Kept under the subgraph ids (the v3 main stack carries its offset), as the wallet scenarios are: plain contract
@@ -146,7 +148,7 @@ export default function PlanBuilder({ preset = null, initial = null, runScenario
               runs={myRuns}
               auditOf={auditOf}
               onOpen={(r) => { if (r.track) window.location.hash = r.track; }}
-              onNew={() => setAgain(true)}
+              onNew={() => { window.location.hash = routeHash(PLAN_SIGN); }}
             />
           ) : (
             <WalletHistory
@@ -157,6 +159,12 @@ export default function PlanBuilder({ preset = null, initial = null, runScenario
               onReview={(r) => { if (r.track) window.location.hash = r.track; }}
               onPlayAgain={() => setAgain(true)}
             />
+          )}
+          {/* 'New project' drafts a signed plan; the one-wallet form stays one link away. */}
+          {isProjects && (
+            <p className="story-note builder-quick">
+              <a href={routeHash(PLAN_QUICK)}>{t('plan.sign.quick')}</a>{' '}{t('plan.sign.quick.note')}
+            </p>
           )}
         </main>
       </div>

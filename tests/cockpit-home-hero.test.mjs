@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COPY, t } from '../apps/web/src/copy/en.js';
-import { HERO_STEPS, heroCards, homeHeroLinks } from '../apps/web/src/logic/hero-routes.js';
+import { HERO_STEPS, heroCards, homeHeroLinks, SIGNED_PLAN_HREF } from '../apps/web/src/logic/hero-routes.js';
 import { parseRoute } from '../apps/web/src/logic/routes.js';
 import { read } from './cockpit-scenario-helpers.mjs';
 
@@ -62,7 +62,7 @@ test('proof line and "Real run, with proofs" (Real run of P1, its audit open) on
   assert.match(CODE, /card\.facts\.map\(/);
 });
 
-test('actions: card buttons (one primary, Replay in 3D), "Try with your wallet" on P1, then "Plan your own" under the cards', () => {
+test('actions: card buttons (one primary, Replay in 3D), then the signed-plan card with "Plan your own"', () => {
   const links = homeHeroLinks(CONFIG);
   assert.equal('primary' in links, false, '"Watch the pool project" replaced by the card buttons (17/11)');
   assert.equal('secondary' in links, false);
@@ -70,14 +70,16 @@ test('actions: card buttons (one primary, Replay in 3D), "Try with your wallet" 
   assert.equal(COPY['home.hero.planOwnLink'], undefined);
   const [p1, p4] = heroCards(CONFIG);
   for (const card of [p1, p4]) assert.deepEqual(card.links.filter((l) => l.primary).map((l) => l.label), ['Replay in 3D']);
-  const wallet = p1.links.find((l) => l.key === 'wallet');
-  assert.equal(wallet.label, 'Try with your wallet');
-  assert.deepEqual({ ...parseRoute(wallet.href) }, { screen: 'planNew', preset: 'P1' }, 'form pre-filled with the pool');
-  assert.equal(p4.links.find((l) => l.key === 'wallet'), undefined, 'P4 is not played with your wallet yet');
+  // Signed plan (03/12): 'Try with your wallet' left the P1 card; P4 never had it.
+  for (const card of [p1, p4]) assert.equal(card.links.find((l) => l.key === 'wallet'), undefined, card.id);
   assert.equal((CODE.match(/<button\b/g) ?? []).length, 0, 'links only, no button element');
   assert.match(CODE, /l\.primary \? ' is-primary' : ''/);
-  // 02/12 (owner request): under the cards, 'Plan your own' opens the empty form, which lists 'Your projects'.
-  assert.match(CODE, /className="home-hero-own"[\s\S]*?href=\{routeHash\(PLAN_NEW\)\}>\{t\('home\.hero\.planOwn'\)\}/);
+  // Signed plan (03/12): 'Plan your own' is the primary button of the third card (#/plan/sign); under the cards the
+  // signed-plan explainer links 'Your projects' (the empty form's list, #/plan/new). The old paragraph is gone.
+  assert.match(CODE, /<SignedPlanCard realRunHref=\{signedRealRunHref\(DEPLOYMENTS\.main\)\} ownHref=\{SIGNED_PLAN_HREF\} \/>/);
+  assert.deepEqual({ ...parseRoute(SIGNED_PLAN_HREF) }, { screen: 'planSign' });
+  assert.match(CODE, /<SignedPlanHow projectsHref=\{routeHash\(PLAN_NEW\)\} \/>/);
+  assert.doesNotMatch(CODE, /home-hero-own/);
   assert.doesNotMatch(CODE, /home\.hero\.testWallet|onWatch/);
   // Readable at 1280×720 and on a phone: dedicated rules, and the phone query of plan.css.
   const css = read('apps', 'web', 'src', 'plan.css');

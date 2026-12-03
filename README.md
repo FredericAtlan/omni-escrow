@@ -53,9 +53,34 @@ project (Simulate, or Real run replaying our own testnet run with the real escro
 "What if…?" variants. The same testnet run is also replayed in 3D on a separate page, `apps/web/pool-3d.html`
 (three.js served from a local copy in `apps/web/vendor/three/`, license in `apps/web/licenses/`; no CDN).
 
-### Plan your own (delivered)
+### Signed plan (delivered)
 
-"Plan your own", in the cockpit, builds your own plan (steps, amounts, trades, deadlines) and locks every step with
+"Plan your own" on the home page opens the **signed plan**: a contract both sides sign before any money is locked. The
+homeowner drafts the steps, the amounts, a planned date and a final date per step, a late penalty and who approves. The
+trade accepts the plan or proposes a change; every version has its own fingerprint, so a change needs every signature
+again. Three different wallets sign the same plan with EIP-712 (Homeowner, Trade, Who approves), then the homeowner
+locks the budget. Signing is a message, not a transaction.
+
+The penalty is a ladder, on the contracts already deployed: each step is locked as one main escrow plus a few small
+parts, each with its own deadline (the planned date, then one more every interval). Approved before the planned date,
+the trade is paid in full. Every part whose deadline passes goes back to the homeowner through the Reactive CRON, and
+past the final date everything left comes back. At most half of a step can be lost. Each approval carries the
+fingerprint of the signed plan on the chain.
+
+Played on Ethereum Sepolia on 3 December, in two runs: escrows #91 to #96 (one step on time, one step with a late part:
+five paid, one refunded) and #97 to #99 (very late: the main escrow paid, both late parts refunded). Both runs were sent
+in two stages because the public RPC refused a transaction mid-run; every transaction is on the chain, and the deadlines
+are those of the plan. The "Real run" button of its home card opens the tracking page of the first run.
+
+What this version does not do yet: the penalty moves in steps, not day by day; lateness is measured when Who approves
+signs off, not when the trade says it is done; the signatures are checked by the cockpit and the audit file, not by the
+contract; the plan is on the chain only from the first approval (a part refunded for lateness never carries it); one
+trade per plan. A contract that checks the signatures and counts the days is the next step. This card was added after
+the demo video was recorded.
+
+### Quick test, one wallet (delivered)
+
+Under "Your projects", "Quick test (one wallet)" builds your own plan (steps, amounts, trades, deadlines) and locks every step with
 your wallet: one confirmation when the wallet can batch calls, otherwise one per call. By default you approve each
 finished step yourself. To keep the test simple, one wallet plays both the homeowner who orders the work and the trade
 who does it. The contract refuses an approval from the wallet that pays, so a key created in your browser tab signs the

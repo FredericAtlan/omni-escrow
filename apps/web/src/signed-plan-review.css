@@ -1,0 +1,34 @@
+.signed-review { display: grid; gap: var(--oe-space-4); min-width: 0; }
+.signed-review-guide { padding: var(--oe-space-3) var(--oe-space-4); border: 1px solid var(--oe-accent); border-radius: var(--oe-radius-lg); background: var(--oe-surface); display: grid; gap: var(--oe-space-2); }
+.signed-review-guide-head { margin: 0; font-size: var(--oe-fs-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--oe-accent); }
+.signed-review-guide-now { margin: 0; font-size: var(--oe-fs-md); font-weight: 600; line-height: 1.4; }
+.signed-review-guide-use { margin: 0; font-family: var(--oe-font-mono); font-size: var(--oe-fs-sm); color: var(--oe-text-muted); overflow-wrap: anywhere; }
+.signed-review-guide-items { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--oe-space-1); }
+.signed-review-guide-item { display: flex; gap: var(--oe-space-2); font-size: var(--oe-fs-sm); color: var(--oe-text-muted); }
+.signed-review-guide-item.is-now { color: var(--oe-text); font-weight: 600; }
+.signed-review-guide-item.is-done { color: var(--oe-state-verified); }
+.signed-review-guide-state { min-width: 4.5em; font-size: var(--oe-fs-xs); text-transform: uppercase; letter-spacing: 0.06em; }
+.signed-review-plan, .signed-review-signatures { padding: var(--oe-space-3) var(--oe-space-4); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: var(--oe-surface); display: grid; gap: var(--oe-space-2); }
+.signed-review-title { margin: 0; font-size: var(--oe-fs-lg); color: var(--oe-text); }
+.signed-review-sub { margin: 0; font-size: var(--oe-fs-sm); color: var(--oe-text-muted); }
+.signed-review-meta { margin: 0; font-size: var(--oe-fs-sm); color: var(--oe-text-muted); }
+.signed-review-mono { font-family: var(--oe-font-mono); font-size: var(--oe-fs-sm); overflow-wrap: anywhere; }
+.signed-review-parties { margin: 0; display: grid; gap: var(--oe-space-2); }
+.signed-review-party dt { font-size: var(--oe-fs-xs); color: var(--oe-text-muted); }
+.signed-review-party dd { margin: 0; }
+.signed-review-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--oe-space-2); }
+.signed-review-step { display: grid; gap: var(--oe-space-1); padding: var(--oe-space-2); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: var(--oe-surface-2); font-size: var(--oe-fs-sm); }
+.signed-review-penalty { margin: 0; font-size: var(--oe-fs-sm); line-height: 1.5; color: var(--oe-text); }
+.signed-review-sigs { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--oe-space-1); }
+.signed-review-sig { display: flex; justify-content: space-between; gap: var(--oe-space-2); padding: var(--oe-space-2) 0; border-bottom: 1px solid var(--oe-border); font-size: var(--oe-fs-sm); }
+.signed-review-sig-state { display: inline-flex; align-items: center; gap: var(--oe-space-1); font-weight: 600; }
+.signed-review-sig.is-valid .signed-review-sig-state { color: var(--oe-state-verified); }
+.signed-review-sig.is-missing .signed-review-sig-state { color: var(--oe-text-muted); }
+.signed-review-sig.is-invalid .signed-review-sig-state { color: var(--oe-danger); }
+.signed-review-actions { display: flex; flex-wrap: wrap; gap: var(--oe-space-2); }
+.signed-review-btn { min-height: var(--oe-target); padding: 0 var(--oe-space-4); display: inline-flex; align-items: center; gap: var(--oe-space-1); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: var(--oe-surface); color: var(--oe-text); font-size: var(--oe-fs-md); cursor: pointer; }
+.signed-review-btn.is-primary { border-color: var(--oe-accent); color: var(--oe-accent); font-weight: 600; }
+.signed-review-btn:disabled { opacity: 0.6; cursor: default; }
+.signed-review-link { display: grid; gap: var(--oe-space-1); font-size: var(--oe-fs-xs); color: var(--oe-text-muted); }
+.signed-review-link input { width: 100%; min-width: 0; box-sizing: border-box; padding: var(--oe-space-2); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: var(--oe-surface-2); color: var(--oe-text); font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); }
+.signed-review-error { margin: 0; display: flex; gap: var(--oe-space-1); align-items: center; color: var(--oe-danger); font-size: var(--oe-fs-sm); }

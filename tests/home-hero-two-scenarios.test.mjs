@@ -37,7 +37,9 @@ test('two cards, side by side, with the labels of the 3D entry card', () => {
   assert.equal((CODE.match(/<article\b[^>]*className=\{`home-hero-card /g) ?? []).length, 1);
   assert.match(CODE, /\{cards\.map\(\(card\) => \(/);
   assert.match(CSS, /\.home-hero-cards \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
-  assert.match(CSS, /@media \(max-width: 760px\) \{\s*\.home-hero-cards \{ grid-template-columns: minmax\(0, 1fr\); \}/, 'stacked on phones');
+  // Signed plan (03/12): a third card; one row from 1100 px, two columns from 700 px, stacked below.
+  assert.match(CSS, /@media \(min-width: 1100px\) \{\s*\.home-hero-cards \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/, 'three on one row');
+  assert.match(CSS, /@media \(max-width: 699px\) \{\s*\.home-hero-cards \{ grid-template-columns: minmax\(0, 1fr\); \}/, 'stacked on phones');
 });
 
 test('P1 card: fact line of the real run, Real run and Replay in 3D as card buttons', () => {

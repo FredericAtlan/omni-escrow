@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { t } from '../copy/en.js';
 import { decodeUint, calls } from '../logic/wallet.js';
-import { approveStep, lockPlanFlow, resumePlanLock, resumeSequentialLock } from '../logic/plan-wallet.js';
+import { approveLadderStep, approveStep, lockPlanFlow, resumePlanLock, resumeSequentialLock } from '../logic/plan-wallet.js';
 import { readToken } from '../logic/token-amount.js';
 import { useWalletConnection } from './wallet-connection.jsx';
 import { contractsFor } from './stack-contracts.js';
@@ -104,14 +104,17 @@ export function usePlanWallet({ escrowIds = [] } = {}) {
     }
   }, [ESCROW, pendingBatch, provider, refresh, request]);
 
-  /** Click on 'Approve' of one step: the proof path of the wallet scenarios (signature, then submitProof). */
-  const approve = useCallback(async (escrowId) => {
+  /**
+   * Click on 'Approve' of one step: the proof path of the wallet scenarios (signature, then submitProof). proofHash:
+   * the proof to anchor (a signed plan's stepProofHash); without it, the proof of the wallet scenarios.
+   */
+  const approve = useCallback(async (escrowId, proofHash = null) => {
     setError(null);
     if (approved[String(escrowId)]) return;
     setBusy(`approve-${escrowId}`);
     try {
       if (!provider || !account) throw new Error(t('builder.error.connect'));
-      const receipt = await approveStep({ request, account, verifier: VERIFIER, escrowId });
+      const receipt = await approveStep({ request, account, verifier: VERIFIER, escrowId, proofHash });
       setApproved((prev) => ({ ...prev, [String(escrowId)]: receipt?.transactionHash ?? true }));
       setTick((n) => n + 1);
     } catch (e) {
@@ -120,6 +123,40 @@ export function usePlanWallet({ escrowIds = [] } = {}) {
       setBusy(null);
     }
   }, [account, approved, provider, request, VERIFIER]);
+
+  // Outcome of the last 'Approve' of a signed-plan step: { late, skipped } (escrow ids), shown under the cards.
+  const [ladderNote, setLadderNote] = useState(null);
+
+  /**
+   * Click on 'Approve' of one step of a signed plan: every escrow of the step still locked, tranches first, principal
+   * last (logic/plan-wallet.js approveLadderStep), each anchored with stepProofHash(planHash, escrowId). busyId: the
+   * escrow whose button was clicked (its card shows the wait).
+   */
+  const approveLadder = useCallback(async (entries, planHash, busyId) => {
+    setError(null);
+    setLadderNote(null);
+    const open = (entries ?? []).filter((e) => !approved[String(e.escrowId)]);
+    if (open.length === 0) return;
+    setBusy(`approve-${busyId ?? open[0].escrowId}`);
+    const mark = (done) => setApproved((prev) => ({
+      ...prev, ...Object.fromEntries(done.map((d) => [String(d.escrowId), d.receipt?.transactionHash ?? true])),
+    }));
+    try {
+      if (!provider || !account) throw new Error(t('builder.error.connect'));
+      const out = await approveLadderStep({ request, account, verifier: VERIFIER, escrow: ESCROW, planHash, entries: open });
+      mark(out.done);
+      setLadderNote({ late: out.late.map((e) => String(e.escrowId)), skipped: out.skipped.map((e) => String(e.escrowId)) });
+      setTick((n) => n + 1);
+    } catch (e) {
+      if (Array.isArray(e?.done)) mark(e.done);
+      setLadderNote(e?.late || e?.skipped
+        ? { late: (e.late ?? []).map((x) => String(x.escrowId)), skipped: (e.skipped ?? []).map((x) => String(x.escrowId)) }
+        : null);
+      setError(e?.message ?? String(e));
+    } finally {
+      setBusy(null);
+    }
+  }, [account, approved, ESCROW, provider, request, VERIFIER]);
 
   // Tracking page: on-chain state of each escrow (escrowState), read every few seconds through the wallet.
   const key = escrowIds.map(String).join(',');
@@ -144,5 +181,5 @@ export function usePlanWallet({ escrowIds = [] } = {}) {
   /** Click on 'Switch to Sepolia' (wallet_switchEthereumChain through the wallet connection): only on that click. */
   const switchToSepolia = useCallback(() => conn.switchChain?.(), [conn]);
 
-  return { conn, account, chainOk, switchToSepolia, token, busy, error, progress, partialHash, pendingBatch, chain, approved, chainReadAt, chainPollMs: STATE_POLL_MS, lockPlan, resumeLock, approve, lockFee };
+  return { conn, account, chainOk, switchToSepolia, token, busy, error, progress, partialHash, pendingBatch, chain, approved, chainReadAt, chainPollMs: STATE_POLL_MS, lockPlan, resumeLock, approve, approveLadder, ladderNote, lockFee };
 }

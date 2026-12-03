@@ -1,0 +1,140 @@
+/* Banner of a signed plan (the SignedPlanBanner component). Colours only through the --oe-… tokens of styles.css;
+   mobile first, nothing wider than the screen at 360 px. */
+
+.signed-banner {
+  display: grid;
+  gap: var(--oe-space-3);
+  min-width: 0;
+  padding: var(--oe-space-4);
+  border: 1px solid var(--oe-state-released);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface);
+  color: var(--oe-text);
+  font-size: var(--oe-fs-sm);
+  overflow-wrap: anywhere;
+}
+.signed-banner.is-warning {
+  border-color: var(--oe-state-locked);
+}
+
+.signed-banner-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oe-space-2);
+  min-width: 0;
+}
+.signed-banner-title {
+  margin: 0;
+  font-size: var(--oe-fs-lg);
+  font-weight: 600;
+}
+.signed-banner-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oe-space-2);
+  margin: 0;
+  color: var(--oe-state-released);
+  font-weight: 600;
+}
+.signed-banner-state.is-warning {
+  color: var(--oe-state-locked);
+}
+
+.signed-banner-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oe-space-2);
+  margin: 0;
+  color: var(--oe-text-muted);
+}
+.signed-banner-label {
+  font-weight: 600;
+}
+.signed-banner-mono {
+  font-family: var(--oe-font-mono);
+  font-size: var(--oe-fs-xs);
+  overflow-wrap: anywhere;
+}
+
+.signed-banner-subtitle {
+  margin: var(--oe-space-2) 0 0;
+  font-size: var(--oe-fs-sm);
+  font-weight: 600;
+  color: var(--oe-text-muted);
+}
+
+.signed-banner-parties,
+.signed-banner-steps,
+.signed-banner-totals {
+  display: grid;
+  gap: var(--oe-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.signed-banner-party {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--oe-space-1) var(--oe-space-2);
+  align-items: center;
+  min-width: 0;
+}
+.signed-banner-role {
+  font-weight: 600;
+}
+.signed-banner-sign {
+  justify-self: end;
+  white-space: nowrap;
+}
+.signed-banner-sign.is-signed {
+  color: var(--oe-state-released);
+}
+.signed-banner-sign.is-missing {
+  color: var(--oe-state-locked);
+}
+.signed-banner-party .signed-banner-mono {
+  grid-column: 1 / -1;
+  color: var(--oe-text-muted);
+}
+
+.signed-banner-step {
+  display: grid;
+  gap: var(--oe-space-1);
+  padding: var(--oe-space-2);
+  border-radius: var(--oe-radius-md);
+  background: var(--oe-surface-2);
+  min-width: 0;
+}
+.signed-banner-step-label {
+  font-weight: 600;
+}
+.signed-banner-late {
+  color: var(--oe-state-refunded);
+}
+
+.signed-banner-totals li {
+  min-width: 0;
+}
+
+.signed-banner-note {
+  margin: 0;
+  color: var(--oe-text-muted);
+  font-size: var(--oe-fs-xs);
+}
+.signed-banner-note.is-warning {
+  color: var(--oe-state-locked);
+}
+
+@media (min-width: 640px) {
+  .signed-banner-step {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .signed-banner-step-label {
+    grid-column: 1 / -1;
+  }
+}

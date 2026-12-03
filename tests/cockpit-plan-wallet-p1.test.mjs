@@ -122,11 +122,11 @@ test('"Your wallet" of P1 and "Test with your wallet" of the home page open the 
   assert.match(screen, /walletHref=\{onOpenWallet \? routeHash\(planNewRoute\(plan\.id\)\) : null\}/);
   assert.match(screen, /next === 'wallet'[\s\S]{0,40}onOpenWallet\?\.\(plan\.id\)/);
   const hero = read('apps', 'web', 'src', 'components', 'HomeHero.jsx');
-  // The P1 card's 'Try with your wallet' button opens the same pre-filled form.
+  // Signed plan (03/12): the P1 card no longer carries 'Try with your wallet'; the pre-filled form stays one click
+  // away on the pool project's screen (the trio's walletHref, asserted above).
   assert.match(hero, /card\.links\.map\(/);
-  const wallet = heroCards({})[0].links.find((l) => l.key === 'wallet');
-  assert.equal(wallet.href, routeHash(planNewRoute('P1')));
-  assert.equal(COPY[wallet.labelKey], 'Try with your wallet');
+  assert.equal(heroCards({})[0].links.find((l) => l.key === 'wallet'), undefined);
+  assert.equal(COPY['home.hero.card.wallet'], 'Try with your wallet');
   const builder = read('apps', 'web', 'src', 'components', 'PlanBuilder.jsx');
   assert.match(builder, /presetToForm\(/);
 });

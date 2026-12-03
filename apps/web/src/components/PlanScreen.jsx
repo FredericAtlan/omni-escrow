@@ -46,7 +46,12 @@ import { vaultEvents, vaultLines } from '../logic/budget-labels.js';
 import { createLiveSource } from '../logic/sources/live-source.js';
 import { usePlanWallet } from '../hooks/usePlanWallet.js';
 import ProjectTrio from './ProjectTrio.jsx';
-import { PLAN_NEW, planNewRoute, planRoute, routeHash } from '../logic/routes.js';
+import { PLAN_NEW, planNewRoute, planRoute, routeHash, trackingBase } from '../logic/routes.js';
+import SignedPlanBanner from './SignedPlanBanner.jsx';
+import { agreementFromTracking } from '../logic/signed-plan-link.js';
+import { bannerView } from '../logic/signed-plan-banner.js';
+import { planHash as signedPlanHash } from '../logic/signed-plan.js';
+import { ladderEscrows } from '../logic/signed-plan-ladder.js';
 import { planCursorForStep } from '../logic/step-cursor.js';
 import { escrowsSettled } from '../logic/subgraph-lag.js';
 import { ruleOf, stepAtCursor, tradeAtCursor, tradeLedger, walletLinks } from '../logic/trust-view.js';
@@ -80,8 +85,12 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
  * Same parts as P1: budget vault, the Real run timeline, one card per step, the final summary. A LOCKED step offers
  * 'Approve' (the proof path of the wallet scenarios); nothing is signed without that click.
  */
-function YourPlan({ yours, liveUrl, onBack }) {
+function YourPlan({ yours, hash = null, liveUrl, onBack }) {
   const plan = useMemo(() => yourPlanCatalog(yours), [yours]);
+  // Tracking address of the page, and the signed plan it may carry (the a parameter): the banner, and 'Approve' that
+  // settles every escrow of a step with the plan fingerprint as proof. The history keeps the address without it.
+  const pageHash = hash ?? (typeof window !== 'undefined' ? window.location.hash : '');
+  const agreement = useMemo(() => agreementFromTracking(pageHash), [pageHash]);
   // Contract ids (the URL, escrowState, Approve) and subgraph ids (events, kept run): the v3 main stack is indexed
   // under its offset, so a plain '88' read in the subgraph would be the v2 escrow #88, another plan's lock and refund.
   const chainIds = plan.escrowIds;
@@ -89,7 +98,7 @@ function YourPlan({ yours, liveUrl, onBack }) {
     const { indexStack } = contractsFor(null);
     return Object.freeze(chainIds.map((id) => indexedEscrowId(id, indexStack)));
   }, [chainIds]);
-  const { account, chainOk, switchToSepolia, token, busy, error, chain, approved, chainReadAt, chainPollMs, approve } = usePlanWallet({ escrowIds: chainIds });
+  const { account, chainOk, switchToSepolia, token, busy, error, chain, approved, chainReadAt, chainPollMs, approve: approveOne, approveLadder, ladderNote } = usePlanWallet({ escrowIds: chainIds });
   // Last index read (ms) and whether the reads stopped (every escrow closed): the guide counts down to the next read.
   const [indexReadAt, setIndexReadAt] = useState(null);
   const [indexDone, setIndexDone] = useState(false);
@@ -143,6 +152,35 @@ function YourPlan({ yours, liveUrl, onBack }) {
   // A step past its deadline, not refunded yet: the honest delay of the cron (browser clock, refreshed with nowSec).
   const cronNoteKey = planCronNoteKey(steps, nowSec);
 
+  // Signed plan: one row per escrow of its ladder (blocking order). With a plan that matches the rows, 'Approve' on a
+  // row settles every escrow of that step (tranches first, the principal last), each anchored with the fingerprint.
+  const decimals = token?.decimals;
+  const signedView = useMemo(() => {
+    if (!agreement || !Number.isInteger(decimals)) return null;
+    try {
+      return bannerView({ agreement, decimals, escrows: steps.map((s) => ({ escrowId: s.escrowId, status: s.status ?? null })) });
+    } catch {
+      return null;
+    }
+  }, [agreement, decimals, steps]);
+  const ladder = useMemo(() => {
+    if (!signedView?.matches) return null;
+    try {
+      return ladderEscrows(agreement.plan, decimals);
+    } catch {
+      return null;
+    }
+  }, [signedView?.matches, agreement, decimals]);
+  const approve = useCallback((escrowId) => {
+    const at = chainIds.findIndex((id) => String(id) === String(escrowId));
+    if (!ladder || at < 0) return approveOne(escrowId);
+    const step = ladder[at].stepIndex;
+    const entries = ladder.flatMap((e, j) => (e.stepIndex === step
+      ? [{ escrowId: chainIds[j], kind: e.kind, status: steps[j]?.status ?? null }]
+      : []));
+    return approveLadder(entries, signedPlanHash(agreement.plan), escrowId);
+  }, [agreement, approveOne, approveLadder, chainIds, ladder, steps]);
+
   // The run of this plan (logic/wallet-history.js): the one its form saved in this tab gets the events read here, so
   // the list of runs can audit it later. A plan locked by the connected wallet but not kept yet (locked in another tab
   // or before runs were kept) is kept too, under P1 when its labels are the pool's. Anyone else's link is audited
@@ -156,9 +194,10 @@ function YourPlan({ yours, liveUrl, onBack }) {
   const runNow = useMemo(() => runRecord({
     scenarioId: kept?.scenarioId ?? presetIdOfLabels(yours.steps.map((s) => s.label)) ?? 'PLAN',
     account: kept?.account ?? account ?? null, escrowIds: [...ids], events,
-    txs: kept?.txs ?? [], track: kept?.track ?? (typeof window !== 'undefined' ? window.location.hash : null), now: kept?.startedAt ?? nowSeconds(),
+    txs: kept?.txs ?? [], track: kept?.track ?? trackingBase(pageHash), now: kept?.startedAt ?? nowSeconds(),
+    extra: kept?.extra ?? (agreement ? { planHash: signedPlanHash(agreement.plan) } : {}),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [kept?.key, kept?.account, account, ids, events, yours]);
+  }), [kept?.key, kept?.account, account, ids, events, yours, agreement]);
   useEffect(() => {
     if ((kept || mine) && runNow) walletHistory.save(runNow);
     if (legacy && runNow && legacy.key !== runNow.key) walletHistory.forget(legacy.key);
@@ -209,6 +248,15 @@ function YourPlan({ yours, liveUrl, onBack }) {
           <button type="button" className="primary plan-switch" onClick={switchToSepolia}>{t('plan.yours.switch')}</button>
         )}
         {error && <p className="wallet-alert" role="alert">{t('wallet.error', { message: error })}</p>}
+        {ladderNote && (ladderNote.skipped.length > 0 || ladderNote.late.length > 0) && (
+          <p className="story-note" role="status">
+            <Icon name="clock" size={14} />{' '}
+            {ladderNote.skipped.length > 0 && t('plan.sign.approve.skipped', { ids: ladderNote.skipped.map((id) => `#${id}`).join(', ') })}
+            {ladderNote.skipped.length > 0 && ladderNote.late.length > 0 && ' '}
+            {ladderNote.late.length > 0 && t('plan.sign.approve.late', { ids: ladderNote.late.map((id) => `#${id}`).join(', ') })}
+          </p>
+        )}
+        <SignedPlanBanner view={signedView} decimals={decimals} symbol={token?.symbol ?? ''} />
         <div className="plan-body">
           <BudgetVault total={view.vault.total} remaining={view.vault.remaining} live lines={vaultLines({ events: vaultEvents(escrows), cursor: nowSec })} />
           <div className="plan-main">

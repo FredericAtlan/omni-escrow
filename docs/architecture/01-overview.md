@@ -48,6 +48,13 @@ the wallet that pays:
 | A trusted third party | the third party's wallet | the third party's wallet | the same reactive loop pays the trade |
 | Nobody approves | — | — | the CRON refunds you at the deadline |
 
+**Signed plan, on the same contracts.** A plan drafted by the homeowner, accepted by the trade and signed by three
+different wallets (EIP-712, off-chain) before the lock. A step becomes one main escrow plus penalty parts with earlier
+deadlines (the ladder); the contract refuses a proof after the deadline of its own escrow, so a late part is refunded
+by the Reactive CRON and the penalty needs no arbiter. Each approval submits `keccak(abi.encode(planHash, escrowId))` as
+the proof hash, which puts the plan fingerprint on the chain from the first approval. The signatures themselves are
+checked by the cockpit, not by a contract (next step).
+
 The tracking page reads the escrow state through your wallet every 5 s and the subgraph every 15 s; it never signs
 anything by itself. Played on testnet on 2 December: escrows #90 (you approve) and #89 (third party) paid by Reactive,
 #86 to #88 refunded by the CRON.

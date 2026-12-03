@@ -1,8 +1,13 @@
 import { memo, useMemo } from 'react';
 import Icon from './Icon.jsx';
+import { DEPLOYMENTS } from '../hooks/stack-contracts.js';
 import JuryPath from './JuryPath.jsx';
 import { t } from '../copy/en.js';
-import { HERO_CARD_LINK_CLASS, HERO_STEPS, heroCards, heroTitleParts } from '../logic/hero-routes.js';
+import SignedPlanCard from './SignedPlanCard.jsx';
+import SignedPlanHow from './SignedPlanHow.jsx';
+import {
+  HERO_CARD_LINK_CLASS, HERO_STEPS, heroCards, heroTitleParts, SIGNED_PLAN_HREF, signedRealRunHref,
+} from '../logic/hero-routes.js';
 import '../launchpad.css';
 import { planById, MAIN_PLAN_ID } from '../logic/scenarios.js';
 import { PLAN_NEW, routeHash } from '../logic/routes.js';
@@ -11,13 +16,14 @@ import '../plan.css';
 /**
  * Home hero: what it does and that it works, without figures (the amounts live on the pool project's screen).
  * Eyebrow, title (no sentence: the steps say it), three illustrated steps aligned on the animation (lock once, approve → paid, missed
- * deadline → back), then two cards side by side (stacked on phones), one template for both (logic/hero-routes.js
- * heroCards): title, optional badge, text, fact lines, then the same buttons in the same order: 'The plan',
- * 'Replay in 3D' (the one primary), 'On-chain proofs' (the recorded run, only once tested on testnet) and, on 'I pay
- * each trade when its step is done' only, 'Try with your wallet'. The Budget schema shows each trade under its step
- * name (plan.css, measured by logic/budget-labels.js). Under the cards, 'Plan your own' opens the empty form (#/plan/new),
- * which lists 'Your projects' once one is locked; 'Try with your wallet' opens the same form pre-filled with the pool.
- * The animation runs in CSS on transform and opacity, stopped under prefers-reduced-motion (plan.css).
+ * deadline → back), then three cards (one row from 1100 px, two columns from 700 px, stacked below): the two scenario
+ * cards from one template (logic/hero-routes.js heroCards): title, optional badge, text, fact lines, then the same
+ * buttons in the same order: 'The plan', 'Replay in 3D' (the one primary), 'On-chain proofs' (the recorded run, only
+ * once tested on testnet); then the signed-plan card (SignedPlanCard: 'Plan your own' opens #/plan/sign, 'Real run'
+ * only once a signed plan is recorded). Under the cards, on one row: the Budget schema, which shows each trade under
+ * its step name (plan.css, measured by logic/budget-labels.js), and how a signed plan works (SignedPlanHow, with the
+ * link to 'Your projects', the list at #/plan/new). The animation runs in CSS on transform and opacity, stopped under
+ * prefers-reduced-motion (plan.css).
  */
 function HomeHero({ liveScenarios }) {
   const plan = planById(MAIN_PLAN_ID);
@@ -45,7 +51,6 @@ function HomeHero({ liveScenarios }) {
         </div>
         {/* The path without a wallet first; the visitor's wallet and the negative proofs come as a bonus. */}
         <JuryPath liveScenarios={liveScenarios} />
-        <div className="home-hero-row">
         <div className="home-hero-cards" role="group" aria-label={t('home.hero.cards.aria')}>
           {cards.map((card) => (
             <article key={card.id} className={`home-hero-card is-${card.id.toLowerCase()}`} data-scenario={card.id}>
@@ -67,12 +72,12 @@ function HomeHero({ liveScenarios }) {
               </div>
             </article>
           ))}
+          {/* Third card: the signed plan (its 'Plan your own' replaces the link that sat under the cards). */}
+          <SignedPlanCard realRunHref={signedRealRunHref(DEPLOYMENTS.main)} ownHref={SIGNED_PLAN_HREF} />
         </div>
-        {/* 'Plan your own' (02/12, owner request): the empty form, which lists 'Your projects' once one is locked. */}
-        <p className="home-hero-own">
-          <a className={HERO_CARD_LINK_CLASS} href={routeHash(PLAN_NEW)}>{t('home.hero.planOwn')}</a>
-          <span>{t('home.hero.planOwn.note')}</span>
-        </p>
+        <div className="home-hero-row">
+        {/* How a signed plan works, with the link to 'Your projects' (the list, then the forms). */}
+        <SignedPlanHow projectsHref={routeHash(PLAN_NEW)} />
         <div className="home-anim" role="img" aria-label={t('home.hero.anim.aria')}>
           <div className="home-anim-vault"><span>{t('home.hero.anim.vault')}</span></div>
           <ol className="home-anim-steps">

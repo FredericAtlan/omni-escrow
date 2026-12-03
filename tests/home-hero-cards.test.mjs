@@ -85,15 +85,16 @@ test('symmetry: The plan on P1 if and only if ?scenario=P1 opens the plan view o
   const plan = p1.links.find((l) => l.label === 'The plan');
   if (expected) {
     assert.equal(plan.href, './pool-3d.html?scenario=P1');
-    // Both proven (P1 association, P4R recorded): P4's buttons on P1 in the same order, P1 adds 'Try with your wallet'.
+    // Both proven (P1 association, P4R recorded): the same buttons in the same order ('Try with your wallet' left P1
+    // with the signed plan, 03/12).
     assert.deepEqual(p4.links.map((l) => l.label), ['The plan', 'Replay in 3D', 'Real run']);
-    assert.deepEqual(p1.links.map((l) => l.label), ['The plan', 'Replay in 3D', 'Real run', 'Try with your wallet']);
+    assert.deepEqual(p1.links.map((l) => l.label), ['The plan', 'Replay in 3D', 'Real run']);
   } else {
     assert.equal(plan, undefined);
   }
   // Without a testnet association P1 has no 'Real run'.
   const bare = heroCards(null)[0];
-  assert.deepEqual(bare.links.map((l) => l.key), [...(expected ? ['plan'] : []), 'see3d', 'wallet']);
+  assert.deepEqual(bare.links.map((l) => l.key), [...(expected ? ['plan'] : []), 'see3d']);
 });
 
 test('copy: card texts in English, no 0x value, no % on P4, no 2D view button', () => {

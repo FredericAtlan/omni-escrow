@@ -782,6 +782,136 @@
         },
         "source": "Sepolia: one test wallet per role, all controlled by us. The Homeowner sends every lock, stream and purchase; Who approves is the designated signer of every task and sends its approvals; each trade receives, and checks in, from its own address; the supplier receives the purchases."
       }
+    },
+    "SP1": {
+      "date": "2026-12-03",
+      "name": "Bathroom",
+      "note": "Signed plan, two steps: step 1 approved on time, step 2 approved after its first tranche expired (that tranche went back to the homeowner).",
+      "budget": "600000",
+      "escrowIds": [
+        91,
+        92,
+        93,
+        94,
+        95,
+        96
+      ],
+      "wallets": {
+        "homeowner": "0x25d5b1a643cfce0d5da95ea696a87bec36205bef",
+        "trade": "0x18669a68f1f04c8be8ebf76f119ce2fd6973e2f7",
+        "approver": "0x9229e590fa01c521f430865ee96517a2f20d97a0"
+      },
+      "approveTx": "0xf6ccac8138fb664af274b6817c5eb2c7e3e80d475d2ea43e8c2a4dba785ebfa4",
+      "stages": [
+        {
+          "stage": "Tiling",
+          "kind": "main",
+          "escrowId": 91,
+          "amount": "270000",
+          "deadlineMinutes": 30,
+          "lockTx": "0x90ae0bd92a20240e8ecfde26df5258026a6adacb6a61a7f70be05798051d48de",
+          "outcome": "RELEASED",
+          "submitProofTx": "0xd3fe4fa09dbb1cf12d0f8bf39adde82833333f3d7a53a10e2d480a03ea65a443"
+        },
+        {
+          "stage": "Tiling · on time 1/2",
+          "kind": "tranche",
+          "escrowId": 92,
+          "amount": "15000",
+          "deadlineMinutes": 8,
+          "lockTx": "0xe204c6ce22a66f0bf97ddb62a39f7668d17e42f914dde84e15ee411a504495d9",
+          "outcome": "RELEASED",
+          "submitProofTx": "0xff633114a2b8159362bc1fae7bd25ae6e4a4960cda65fe2d33a83fc877e1442d"
+        },
+        {
+          "stage": "Tiling · on time 2/2",
+          "kind": "tranche",
+          "escrowId": 93,
+          "amount": "15000",
+          "deadlineMinutes": 12,
+          "lockTx": "0x8f88c2fa480dd25a0d3c8b50e1550ed1b9559028d586bd6f79be443dafbb649a",
+          "outcome": "RELEASED",
+          "submitProofTx": "0xec70c0a26a45acfa87f05972eb0ad7739aae5d3e2ad621da431d079f1f575a1f"
+        },
+        {
+          "stage": "Plumbing",
+          "kind": "main",
+          "escrowId": 94,
+          "amount": "270000",
+          "deadlineMinutes": 30,
+          "lockTx": "0xf4bc9b316e1468051f3db8ea197682e54f96bfba00bdd0cbb07b2a5be8b5d989",
+          "outcome": "RELEASED",
+          "submitProofTx": "0x289f2ce21e78b6b0f143450b45bfe4460fcd6ccd6560c4828ca842babaf50dcf"
+        },
+        {
+          "stage": "Plumbing · on time 1/2",
+          "kind": "tranche",
+          "escrowId": 95,
+          "amount": "15000",
+          "deadlineMinutes": 8,
+          "lockTx": "0x90e71e4a40ac5c5f86eebeb445e13b53ac8b6f1e03d749e37368bf39bd0fc57f",
+          "outcome": "REFUNDED"
+        },
+        {
+          "stage": "Plumbing · on time 2/2",
+          "kind": "tranche",
+          "escrowId": 96,
+          "amount": "15000",
+          "deadlineMinutes": 12,
+          "lockTx": "0xadc1630ceb42dce5bc29ac9c3989dd298b92da17ef4e0fa6110a8ca65af04fe0",
+          "outcome": "RELEASED",
+          "submitProofTx": "0x69dfea7021a8e90f7a3b287710b42162da1327dad8a90c8120b23ca86d6063df"
+        }
+      ],
+      "trackingHash": "#/plan/yours?n=Bathroom&s=91%3ATiling&s=92%3ATiling%2520%25C2%25B7%2520on%2520time%25201%252F2&s=93%3ATiling%2520%25C2%25B7%2520on%2520time%25202%252F2&s=94%3APlumbing&s=95%3APlumbing%2520%25C2%25B7%2520on%2520time%25201%252F2&s=96%3APlumbing%2520%25C2%25B7%2520on%2520time%25202%252F2&a=1.11155111.RiXQf9IMQyXYDlSo045N6TkVxt4.JdWxpkPPzg1dqV6mlqh77DYgW-8.GGaaaPHwTIvo6_dvEZzi_Wlz4vc.kinlkPoBxSH0MIZe6WUXovINl6A.1..2.5.4.QmF0aHJvb20.2.VGlsaW5n.0*30.8.30.UGx1bWJpbmc.0*30.8.30.coGZK-0ddqKLHf6jWvuO4yB6KAcIbgp93tvabzc3TEtIn7JJaKA3-EapPJ09a80TtosZ74nge_iyvKq8xwERRhs.5woyKdMI3jVNd1hPAvgyNXHo3BX45brtOBUilQd859RLaWA17uvUJCTQpU8f93uAE3B1EIYMsgH_2EZKunoL2hs.4lsvTTBX1TdrXnrhC3zdAGRapI_5GutcgSVlBT5McZNWm5Ns7H2ZytzrL6UI8akGKMtdTbaZNiy0VOXzctLN6hw"
+    },
+    "SP2": {
+      "date": "2026-12-03",
+      "name": "Kitchen",
+      "note": "Signed plan, one step approved very late: both penalty tranches expired and went back to the homeowner, the main escrow was paid.",
+      "budget": "300000",
+      "escrowIds": [
+        97,
+        98,
+        99
+      ],
+      "wallets": {
+        "homeowner": "0x25d5b1a643cfce0d5da95ea696a87bec36205bef",
+        "trade": "0x18669a68f1f04c8be8ebf76f119ce2fd6973e2f7",
+        "approver": "0x9229e590fa01c521f430865ee96517a2f20d97a0"
+      },
+      "approveTx": "0x9bd2c2fa4e4d00524cd6e20645556d7e936c12348d2d97ab98672f79e36496af",
+      "stages": [
+        {
+          "stage": "Cabinets",
+          "kind": "main",
+          "escrowId": 97,
+          "amount": "270000",
+          "deadlineMinutes": 20,
+          "lockTx": "0x44063ca294fda1e10550741994d9e92cdebfebe8c97a247acd52dbcc3ae2a499",
+          "outcome": "RELEASED",
+          "submitProofTx": "0x46c93a8becc50ee87d41015765a535f5f845af4277ff8c8061b0b9fe8c0607a8"
+        },
+        {
+          "stage": "Cabinets · on time 1/2",
+          "kind": "tranche",
+          "escrowId": 98,
+          "amount": "15000",
+          "deadlineMinutes": 4,
+          "lockTx": "0xdb3236fb410e9ee9e917d8b6d8dcae2166b375538e78b9a8f78050dbb2aebae9",
+          "outcome": "REFUNDED"
+        },
+        {
+          "stage": "Cabinets · on time 2/2",
+          "kind": "tranche",
+          "escrowId": 99,
+          "amount": "15000",
+          "deadlineMinutes": 7,
+          "lockTx": "0x3eede9a3814fd36a214c041a53e1aba266d2210e592e7b60a7b353a47d993d4b",
+          "outcome": "REFUNDED"
+        }
+      ],
+      "trackingHash": "#/plan/yours?n=Kitchen&s=97%3ACabinets&s=98%3ACabinets%2520%25C2%25B7%2520on%2520time%25201%252F2&s=99%3ACabinets%2520%25C2%25B7%2520on%2520time%25202%252F2&a=1.11155111.RiXQf9IMQyXYDlSo045N6TkVxt4.JdWxpkPPzg1dqV6mlqh77DYgW-8.GGaaaPHwTIvo6_dvEZzi_Wlz4vc.kinlkPoBxSH0MIZe6WUXovINl6A.1..2.5.3.S2l0Y2hlbg.1.Q2FiaW5ldHM.0*30.4.20.RsCI0wHBX3G1zLfyLloIcYGwyvBLRHrrvjmOnPRBjw1_dkYGPAOVcM0t9WBQPctBKMCoFnwVIvXCV7AHeH2mDhw.9dy7fXHssGj4uomV9p7ULGBjdkHabkFuLQ1uYaSQ3Sd91z5q36VGEI4ibcrOn-rf-tIQOAosODl0ExFyQbaZhxs.2t9fUXkDW07OrEyiNvEZyiGQnCSl37jLsdZYqXGKhxBIcPVdVocj9MNkILEsoWIAFOB6moGlR332hyax3Hp2YRw"
     }
   },
   "proofsHistory": [

@@ -6,7 +6,7 @@
 // Tones: 'ok' (green, released), 'lasna' (violet, Reactive acts), 'hold' (amber, funds locked), 'refund' (orange,
 // funds back to the DAO), 'reject' (red, refused or out of service).
 import { hasLiveRun } from './live-scenarios.js';
-import { PLAN_SIGN, planRoute, routeHash, streamPlanRoute } from './routes.js';
+import { PLAN_FLOW, planRoute, routeHash, streamPlanRoute } from './routes.js';
 import { P4, SIMULATED_LABEL, sourceLabel } from './stream-scenarios.js';
 import { t } from '../copy/en.js';
 import { resolveEntry } from '../pool3d/entry-route.js';
@@ -27,8 +27,8 @@ export function homeHeroLinks(liveScenarios) {
 /** The three cards of the home page, in order: P1 and P4 (heroCards), then the signed plan (SignedPlanCard). */
 export const HOME_CARD_IDS = Object.freeze(['P1', 'P4', 'SP']);
 
-/** 'Plan your own' of the signed-plan card: a new signed plan (#/plan/sign). */
-export const SIGNED_PLAN_HREF = routeHash(PLAN_SIGN);
+/** 'Plan your own' of the signed-plan card: a new signed plan on the one-step-at-a-time page (#/plan/flow). */
+export const SIGNED_PLAN_HREF = routeHash(PLAN_FLOW);
 
 /**
  * 'Check the proofs' of the signed-plan card: the tracking address of the first recorded signed-plan run

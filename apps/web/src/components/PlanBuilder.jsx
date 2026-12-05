@@ -18,7 +18,7 @@ import { presetById, presetToForm } from '../logic/plan-preset.js';
 import { formatTokenAmount } from '../logic/token-amount.js';
 import { txUrl } from '../logic/explorers.js';
 import { formatEth, lockFeeNote } from '../logic/lock-fee.js';
-import { PLAN_QUICK, PLAN_SIGN, routeHash } from '../logic/routes.js';
+import { PLAN_FLOW, PLAN_QUICK, routeHash } from '../logic/routes.js';
 import '../plan.css';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -148,7 +148,7 @@ export default function PlanBuilder({ preset = null, initial = null, runScenario
               runs={myRuns}
               auditOf={auditOf}
               onOpen={(r) => { if (r.track) window.location.hash = r.track; }}
-              onNew={() => { window.location.hash = routeHash(PLAN_SIGN); }}
+              onNew={() => { window.location.hash = routeHash(PLAN_FLOW); }}
             />
           ) : (
             <WalletHistory

@@ -79,7 +79,7 @@ test('actions: card buttons (one primary, Watch in 3D), then the signed-plan car
   // Signed plan (03/12): 'Plan your own' is the primary button of the third card (#/plan/sign); under the cards the
   // 'Why a signed plan' rectangle (05/12, it replaced the explainer) leads to the same form. The old paragraph is gone.
   assert.match(CODE, /<SignedPlanCard runs=\{signedRuns\} ownHref=\{SIGNED_PLAN_HREF\} \/>/);
-  assert.deepEqual({ ...parseRoute(SIGNED_PLAN_HREF) }, { screen: 'planSign' });
+  assert.deepEqual({ ...parseRoute(SIGNED_PLAN_HREF) }, { screen: 'planFlow' });
   assert.match(CODE, /<SignedPlanWhy planHref=\{SIGNED_PLAN_HREF\} \/>/);
   assert.doesNotMatch(CODE, /home-hero-own/);
   assert.doesNotMatch(CODE, /home\.hero\.testWallet|onWatch/);

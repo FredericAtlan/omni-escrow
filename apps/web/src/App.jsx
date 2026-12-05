@@ -74,6 +74,10 @@ function Cockpit() {
   const [lastId, setLastId] = useState(null);
   // Scenario selected in 'What if…?' (its detail panel and loop animation); back from a scenario, that one.
   const [heroId, setHeroId] = useState('S1');
+  // A new screen opens at its top, not where the previous one was scrolled (the home page is long).
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [route.screen, route.id, route.d, route.preset]);
   useEffect(() => {
     if (route.screen === 'scenario') {
       setLastId(route.id);

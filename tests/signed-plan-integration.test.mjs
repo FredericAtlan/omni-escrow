@@ -9,7 +9,7 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 
 import { COPY } from '../apps/web/src/copy/en.js';
-import { HOME, parseRoute, PLAN_QUICK, PLAN_SIGN, routeHash, trackingBase } from '../apps/web/src/logic/routes.js';
+import { HOME, parseRoute, PLAN_FLOW, PLAN_QUICK, PLAN_SIGN, routeHash, trackingBase } from '../apps/web/src/logic/routes.js';
 import { emptySignedPlan, normalizeSignedPlan, planHash, reviseSignedPlan, validateSignedPlan } from '../apps/web/src/logic/signed-plan.js';
 import { agreementDigest, agreementTypedData, recoverSigner, signatureStatus } from '../apps/web/src/logic/signed-plan-sign.js';
 import { ladderEscrows, ladderToBuilderPlan, stepProofHash } from '../apps/web/src/logic/signed-plan-ladder.js';
@@ -281,7 +281,7 @@ test('signed-plan screen: draft from the deployment, lock refused unless complet
   const app = read('apps/web/src/App.jsx');
   assert.match(app, /route\.screen === 'planSign'[\s\S]*<SignedPlanScreen /);
   const builder = read('apps/web/src/components/PlanBuilder.jsx');
-  assert.match(builder, /onNew=\{\(\) => \{ window\.location\.hash = routeHash\(PLAN_SIGN\); \}\}/);
+  assert.match(builder, /onNew=\{\(\) => \{ window\.location\.hash = routeHash\(PLAN_FLOW\); \}\}/);
   assert.match(builder, /href=\{routeHash\(PLAN_QUICK\)\}>\{t\('plan\.sign\.quick'\)\}/);
   // Tracking page: the banner above the cards.
   const screen = read('apps/web/src/components/PlanScreen.jsx');
@@ -308,7 +308,7 @@ test('home: three cards in the order P1, P4, SP; the 3D links of P1 and P4 uncha
   assert.ok(hero.indexOf('<JuryPath') > why, 'the path without a wallet under the Why rectangle');
   assert.equal(signedRealRunHref({}), null, 'no Real run recorded: no button');
   assert.equal(signedRealRunHref({ liveScenarios: { SP1: { trackingHash: 'https://elsewhere' } } }), null, 'only a tracking address counts');
-  assert.equal(SIGNED_PLAN_HREF, '#/plan/sign');
+  assert.equal(SIGNED_PLAN_HREF, '#/plan/flow', 'Plan your own opens the one-step-at-a-time page');
   assert.match(read('apps/web/src/components/SignedPlanCard.jsx'), /runs\.length > 0 && <ProofsMenu runs=\{runs\} \/>/);
   // Layout: three on a row from 1100 px, two columns from 900 px, one below; the Budget schema on the row above them,
   // next to the three promises (05/12: it was under the cards).
@@ -348,4 +348,30 @@ test('Real run of the signed-plan card offers one entry per recorded run, each o
   assert.notEqual(runs[0].href, runs[1].href);
   assert.deepEqual([...signedRealRuns({})], []);
   assert.deepEqual([...signedRealRuns({ liveScenarios: { SP1: { trackingHash: 'https://elsewhere' } } })], []);
+});
+
+test('a new screen opens at its top: the app scrolls to the top when the screen changes', () => {
+  const app = readFileSync(new URL('../apps/web/src/App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /window\.scrollTo\(0, 0\);\s*\}, \[route\.screen, route\.id, route\.d, route\.preset\]\)/);
+});
+
+test('prefill: a new plan starts from the last recorded run, with the next project name and no parties', async () => {
+  const { lastRecordedPlan, nextProjectName, prefillPlan } = await import('../apps/web/src/logic/flow-prefill.js');
+  const live = JSON.parse(readFileSync(new URL('../deployments/testnet.json', import.meta.url), 'utf8'));
+  const last = lastRecordedPlan(live);
+  assert.equal(last.name, 'Kitchen', 'the last recorded run is SP2');
+  assert.equal(nextProjectName('Kitchen', []), 'Kitchen 2');
+  assert.equal(nextProjectName('Kitchen', ['Kitchen 2']), 'Kitchen 3');
+  assert.equal(nextProjectName('Kitchen 2', ['Kitchen', 'Kitchen 4', 'Bathroom 9']), 'Kitchen 5');
+  assert.equal(nextProjectName('', []), 'Plan 2');
+  const draft = prefillPlan({ registry: live, existingNames: ['Kitchen 2'], escrow: '0xabc', chainId: 11155111, homeowner: '0xme' });
+  assert.equal(draft.name, 'Kitchen 3');
+  assert.deepEqual([draft.homeowner, draft.trade, draft.approver], ['0xme', '', '']);
+  assert.deepEqual(draft.steps, last.steps.map((s) => ({ label: s.label, amount: s.amount, plannedMinutes: s.plannedMinutes, finalMinutes: s.finalMinutes })));
+  assert.deepEqual(draft.penalty, last.penalty);
+  assert.equal(draft.revision, 1);
+  assert.equal(draft.previous, null);
+  assert.equal(prefillPlan({ registry: {}, escrow: '', chainId: 1 }), null, 'no recorded run: the form starts empty');
+  const screen = readFileSync(new URL('../apps/web/src/components/flow/FlowScreen.jsx', import.meta.url), 'utf8');
+  assert.match(screen, /prefillPlan\(\{\s*registry: DEPLOYMENTS\.main/);
 });

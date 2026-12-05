@@ -20,7 +20,8 @@ import { useWalletConnection } from '../../hooks/wallet-connection.jsx';
 import { useSignedPlan } from '../../hooks/useSignedPlan.js';
 import { useWalletBalances } from '../../hooks/useWalletBalances.js';
 import { usePlanWallet } from '../../hooks/usePlanWallet.js';
-import { contractsFor } from '../../hooks/stack-contracts.js';
+import { contractsFor, DEPLOYMENTS } from '../../hooks/stack-contracts.js';
+import { prefillPlan } from '../../logic/flow-prefill.js';
 import { canonicalJson, emptySignedPlan, normalizeSignedPlan, reviseSignedPlan, validateSignedPlan } from '../../logic/signed-plan.js';
 import { ROLES } from '../../logic/signed-plan-sign.js';
 import { actionsModel } from '../../logic/signed-plan-actions.js';
@@ -31,7 +32,7 @@ import { formatBaseUnits } from '../../logic/signed-plan-banner.js';
 import { flowState } from '../../logic/flow-state.js';
 import { PLAN_CAP_BASE_UNITS, planFromHash } from '../../logic/plan-builder.js';
 import { SEPOLIA_CHAIN_ID } from '../../logic/wallet.js';
-import { PLAN_SCENARIO_ID, runRecord, walletHistory } from '../../logic/wallet-history.js';
+import { PLAN_SCENARIO_ID, runPlanName, runRecord, walletHistory } from '../../logic/wallet-history.js';
 import { indexedEscrowId } from '../../logic/stacks.js';
 import { PLAN_NEW, routeHash, trackingBase } from '../../logic/routes.js';
 import { readToken } from '../../logic/token-amount.js';
@@ -125,11 +126,17 @@ export default function FlowScreen({ agreement = null, onBack, onLocked }) {
   // The plan being written (free fields may be blank, so the grey typical values show) and the agreement made from it.
   const [draft, setDraft] = useState(() => (agreement
     ? clonePlan(agreement.plan)
-    : {
+    : (prefillPlan({
+      registry: DEPLOYMENTS.main,
+      existingNames: walletHistory.getSnapshot().map(runPlanName).filter(Boolean),
+      escrow: String(escrow ?? ''),
+      chainId: SEPOLIA_CHAIN_ID,
+      homeowner: account ?? '',
+    }) ?? {
       ...emptySignedPlan({ escrow: String(escrow ?? ''), chainId: SEPOLIA_CHAIN_ID, homeowner: account ?? '' }),
       steps: [{ label: '', amount: '', plannedMinutes: '', finalMinutes: '' }],
       penalty: { tranches: 2, percent: 5, everyMinutes: 2 },
-    }));
+    })));
   const [started, setStarted] = useState(Boolean(agreement));
   const initial = useMemo(() => agreement ?? placeholderAgreement(String(escrow ?? ''), SEPOLIA_CHAIN_ID), []); // eslint-disable-line react-hooks/exhaustive-deps
   const state = useSignedPlan(initial);

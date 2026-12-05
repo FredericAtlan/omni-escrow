@@ -260,6 +260,7 @@ The values below are filled in by `scripts/readme-proofs.mjs` from `deployments/
 Each transaction was verified on-chain before entering the allowlist of the secret scanner.
 A value that was not recorded is never made up.
 Copies of these explorer pages, in case an explorer is down: [docs/captures](docs/captures/README.md).
+Every contract stack deployed since the start (v1 to v3, with the dedicated E1 and E4 stacks): [docs/CONTRACTS.md](docs/CONTRACTS.md).
 
 | Slot | Description | Value |
 |---|---|---|
@@ -369,7 +370,7 @@ full test command adds `graph codegen`, `graph build` and the cockpit build: see
 | `packages/notifier` | Notification builder (Push protocol), simulated by default |
 | `packages/reactive` | Notes on the reactive contract, which lives in `packages/contracts` |
 | `apps/web` | XYFlow cockpit (Vite + React): the home page with its three cards, the scenario screens (Simulate, Real run, Your wallet), the Signed plan pages; `pool-3d.html`, the 3D page |
-| `deployments` | Public addresses and transactions of the testnet deployments |
+| `deployments` | Public addresses and transactions of the testnet deployments; the full list of stacks is in [docs/CONTRACTS.md](docs/CONTRACTS.md) |
 | `config` | Variable names (`sponsors.json`, `env.example`), scenario lists |
 | `scripts` | Deployment, proof runs, replay campaigns, repository checks |
 | `docs` | Specification, runbook, demo script, Reactive bridge, architecture boards, security reviews |

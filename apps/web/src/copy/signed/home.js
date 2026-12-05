@@ -1,7 +1,8 @@
 // Copy of the signed plan (home part). Merged into COPY by copy/en-signed.js.
 export default Object.freeze({
   // Third card of the home page.
-  'signed.home.card.pay': '✍ SIGNED PLAN',
+  'signed.home.card.pay': 'SIGNED PLAN',
+  'signed.home.card.icon': '✍',
   'signed.home.card.title': 'I lock my money, we agree on penalties, then each step is paid on time',
   'signed.home.card.mode': 'The homeowner drafts the plan, the trade accepts it or proposes a change, and three wallets sign before any money is locked.',
   'signed.home.card.fact.tested': 'Tested for real on Ethereum Sepolia: 2 runs, 9 escrows, 6 paid, 3 late parts refunded to the homeowner.',
@@ -42,8 +43,8 @@ export default Object.freeze({
   'signed.home.why.third': 'A third party signs off each step. It holds no money and sets no penalty. Everyone signs the same plan, and any change needs every signature again. Nobody presses pay.',
   'signed.home.why.honest': 'A signed plan does not remove the risk, it prices it: penalties are capped at half a step, and the third party is chosen by both sides.',
   'signed.home.why.steps': 'See how it works, step by step',
-  'signed.home.why.projects': 'Your plans are kept under {link}.',
-  'signed.home.why.projects.link': 'Your projects',
+  'signed.home.card.projects': 'Your plans are kept under {link}.',
+  'signed.home.card.projects.link': 'Your projects',
   'signed.help.title': 'Signed plan',
   'signed.help.what': '**A contract both sides sign.** From the home page, "Plan your own" opens the signed plan: the homeowner drafts the steps, the amounts, a planned date and a final date per step, a late penalty and who approves. The trade accepts it or proposes a change; each version has its own fingerprint, so every change needs every signature again. Three different wallets sign the same plan (Homeowner, Trade, Who approves) before the homeowner locks the budget. Signing costs nothing: it is a message, not a transaction. The link in the address bar carries the plan and the signatures: send it to the other two.',
   'signed.help.penalty': '**How the penalty works.** Each step is locked as one main escrow plus a few small parts, each with its own deadline: the planned date, then one more part lost every interval. Approved before the planned date, the trade is paid in full. Every part whose deadline passes goes back to the homeowner, by Reactive, with no one to press a button. Past the final date, everything left comes back. The penalty is capped: at most half of a step.',

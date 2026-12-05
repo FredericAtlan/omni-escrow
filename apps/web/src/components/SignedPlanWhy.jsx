@@ -1,5 +1,4 @@
 import { t } from '../copy/en.js';
-import { PLAN_NEW, routeHash } from '../logic/routes.js';
 import '../signed-plan-home.css';
 
 /** Id of the rectangle: 'How it works' on the signed-plan card scrolls to it. */
@@ -12,8 +11,7 @@ const SIDES = Object.freeze(['homeowner', 'trade']);
  * 'Why a signed plan': one rectangle under the three cards. The money is locked, so both sides agree on penalties;
  * what the Homeowner and the Trade give and get; the third party; an honest line on what a signed plan does not do.
  * 'See how it works, step by step' opens the 'How to use' panel of the signed plan when the page has its button
- * (.signed-howto-open), else goes to the signed plan itself (planHref, #/plan/sign). The last line, discreet, says where
- * the plans are kept and links to 'Your projects' (PLAN_NEW).
+ * (.signed-howto-open), else goes to the signed plan itself (planHref).
  */
 function openSteps(planHref) {
   const opener = document.querySelector('.signed-howto-open');
@@ -26,7 +24,6 @@ function openSteps(planHref) {
 
 export default function SignedPlanWhy({ planHref }) {
   // 'Your plans are kept under {link}.': the sentence is one copy key, the link text another.
-  const [before, after] = t('signed.home.why.projects').split('{link}');
   return (
     <section id={WHY_SECTION_ID} className="signed-home-why" aria-labelledby="signed-home-why-title">
       <p className="lp-eyebrow">{t('signed.home.why.kicker')}</p>
@@ -52,9 +49,6 @@ export default function SignedPlanWhy({ planHref }) {
           {t('signed.home.why.steps')} <span aria-hidden="true">▸</span>
         </button>
       </div>
-      <p className="signed-home-why-projects">
-        {before}<a href={routeHash(PLAN_NEW)}>{t('signed.home.why.projects.link')}</a>{after}
-      </p>
     </section>
   );
 }

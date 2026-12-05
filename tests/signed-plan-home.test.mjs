@@ -52,7 +52,10 @@ test('SignedPlanCard: keeps the card classes, the actions block and exactly one 
 });
 
 test('SignedPlanCard: text of the card, label with icon and capitals like the other cards', () => {
-  assert.equal(t('signed.home.card.pay'), '✍ SIGNED PLAN');
+  assert.equal(t('signed.home.card.pay'), 'SIGNED PLAN');
+  assert.equal(t('signed.home.card.icon'), '✍');
+  assert.match(CARD, /<span className="signed-home-card-icon" aria-hidden="true">\{t\('signed\.home\.card\.icon'\)\}<\/span>/);
+  assert.match(CSS, /\.signed-home-card-icon \{[^}]*font-size: 1\.9em/);
   assert.equal(t('signed.home.card.title'), 'I lock my money, we agree on penalties, then each step is paid on time');
   assert.equal(t('signed.home.card.how'), 'How it works');
   assert.equal(t('signed.home.card.proofs'), 'Check the proofs');
@@ -146,12 +149,13 @@ test('CSS: no literal colour, and every selector is scoped to .signed-home-* or 
   }
 });
 
-test('SignedPlanWhy ends with a discreet line that links to Your projects (PLAN_NEW)', () => {
-  assert.match(WHY, /import \{ PLAN_NEW, routeHash \} from '\.\.\/logic\/routes\.js';/);
-  assert.match(WHY, /<a href=\{routeHash\(PLAN_NEW\)\}>\{t\('signed\.home\.why\.projects\.link'\)\}<\/a>/);
-  assert.ok(WHY.indexOf('signed-home-why-projects') > WHY.indexOf('signed-home-why-steps'), 'the line comes after the button');
+test('the card shows, under the Plan your own button, a discreet line that links to Your projects (PLAN_NEW)', () => {
+  assert.match(CARD, /import \{ PLAN_NEW, routeHash \} from '\.\.\/logic\/routes\.js';/);
+  assert.match(CARD, /<a href=\{routeHash\(PLAN_NEW\)\}>\{t\('signed\.home\.card\.projects\.link'\)\}<\/a>/);
+  assert.ok(CARD.indexOf('signed-home-card-projects') > CARD.indexOf('signed-home-own'), 'the line comes after the Plan your own button');
+  assert.ok(CARD.indexOf('signed-home-card-projects') < CARD.indexOf('signed-home-note'), 'then the wallet note');
   assert.equal(routeHash(PLAN_NEW), '#/plan/new');
-  assert.equal(t('signed.home.why.projects').replace('{link}', t('signed.home.why.projects.link')), 'Your plans are kept under Your projects.');
-  assert.equal(t('signed.home.why.projects.link'), 'Your projects');
-  assert.match(CSS, /\.signed-home-why-projects \{[^}]*color: var\(--oe-text-muted\)/);
+  assert.equal(t('signed.home.card.projects').replace('{link}', t('signed.home.card.projects.link')), 'Your plans are kept under Your projects.');
+  assert.doesNotMatch(WHY, /PLAN_NEW|why\.projects/, 'the rectangle no longer carries that line');
+  assert.match(CSS, /\.signed-home-card-projects \{[^}]*color: var\(--oe-text-muted\)/);
 });

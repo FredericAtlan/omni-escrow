@@ -48,8 +48,10 @@
 .signed-home-why-deal dt { color: var(--oe-text-muted); font-size: var(--oe-fs-sm); text-transform: uppercase; }
 .signed-home-why-deal dd { margin: 0; color: var(--oe-text); }
 .signed-home-why-honest { margin: 0; padding-top: var(--oe-space-3); border-top: 1px solid var(--oe-border); color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
-.signed-home-why-projects { margin: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
-.signed-home-why-projects a { color: var(--oe-accent); text-underline-offset: 3px; }
+.signed-home-card-projects { margin: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
+.signed-home-card-projects a { color: var(--oe-accent); text-underline-offset: 3px; }
+/* The signature icon of the card's label: larger than the text around it. */
+.signed-home-card-icon { font-size: 1.9em; line-height: 1; vertical-align: -0.2em; }
 .signed-home-why-steps { cursor: pointer; background: transparent; font-family: inherit; }
 
 @media (max-width: 900px) {

@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { t } from '../copy/en.js';
+import { PLAN_NEW, routeHash } from '../logic/routes.js';
 import { signedRunMenuEntry, signedRunMenuHead } from '../logic/project-table.js';
 import { WHY_SECTION_ID } from './SignedPlanWhy.jsx';
 import '../signed-plan-home.css';
@@ -70,9 +71,10 @@ function ProofsMenu({ runs }) {
 }
 
 export default function SignedPlanCard({ runs = [], ownHref }) {
+  const [before, after] = t('signed.home.card.projects').split('{link}');
   return (
     <article className="home-hero-card is-signed" data-scenario="SP">
-      <p className="home-hero-card-pay is-signed">{t('signed.home.card.pay')}</p>
+      <p className="home-hero-card-pay is-signed"><span className="signed-home-card-icon" aria-hidden="true">{t('signed.home.card.icon')}</span> {t('signed.home.card.pay')}</p>
       <h2 className="home-hero-card-title">{t('signed.home.card.title')}</h2>
       <p className="home-hero-card-mode">{t('signed.home.card.mode')}</p>
       <p className="home-hero-card-facts">
@@ -84,6 +86,9 @@ export default function SignedPlanCard({ runs = [], ownHref }) {
         {runs.length > 0 && <ProofsMenu runs={runs} />}
         <a className="home-hero-card-link is-primary signed-home-own" href={ownHref}>{t('signed.home.card.own')}</a>
       </div>
+      <p className="home-hero-card-facts signed-home-card-projects">
+        {before}<a href={routeHash(PLAN_NEW)}>{t('signed.home.card.projects.link')}</a>{after}
+      </p>
       <p className="home-hero-card-facts signed-home-note">{t('signed.home.card.note')}</p>
     </article>
   );

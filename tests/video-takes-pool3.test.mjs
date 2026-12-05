@@ -7,7 +7,7 @@ const SRC = readFileSync(new URL('../scripts/video-takes.mjs', import.meta.url),
 const IDS = ['v3Today', 'v3Plan', 'signedWhy', 'signedPlan', 'signedProof', 'whatIf', 'v3Numbers', 'v3Next', 'v3Cta'];
 
 test('pool3 is an accepted cut and lists the nine shots in the script order, 75 s in all', () => {
-  assert.match(SRC, /\['90', 'long', '170', 'pool', 'pool3'\]\.includes\(CUT\)/);
+  assert.match(SRC, /\['90', 'long', '170', 'pool', 'pool3', 'signed'\]\.includes\(CUT\)/);
   const start = SRC.indexOf('  pool3: [');
   const cut = SRC.slice(start, SRC.indexOf('  ],', start));
   const found = [...cut.matchAll(/\['(\w+)', \{ seconds: (\d+) \}\]/g)];

@@ -1,5 +1,20 @@
 # Reactive Omni-Escrow deployment runbook
 
+How the maintainer deploys, funds, runs and watches the loop. The cockpit, the tests and the scripts never send a
+transaction on their own: every command that does is run, and confirmed, by the maintainer.
+
+| To do | Go to |
+|---|---|
+| Deploy everything in one go | "One-command testnet deployment" |
+| Deploy step by step, or understand each step | "Live loop" (loop steps 1 to 6) and the numbered sections 1 to 6 |
+| Keep the callback gas and the lREACT reserve funded | "Callback gas in v3", "Keeping the public deployment stable" |
+| Prove a refund or the fallback | "Automatic refund and fallback claim" |
+| Index with The Graph, run the cockpit | "The Graph indexing", "Cockpit Live" |
+| Turn the proof-on-merge workflow on | "Enabling paid-on-merge" |
+
+Words: the Homeowner is the locking DAO (`dao`), the Trade is the `beneficiary`, Who approves is the designated
+`signer`. Contract names and calls keep the contract's words.
+
 Values go into a local `.env`, ignored by git. No key is ever stored in the repository.
 
 Signing goes through forge and cast, either:
@@ -23,11 +38,15 @@ scripts/deploy-testnet.sh             # real deployment
 
 If the lREACT balance is short, the script offers the official Reactive faucet on Sepolia
 (`0x9b9BB25f1A81078C544C829c5EB7822d747Cf434`, `request(address)`, 1 ETH → 100 lREACT, never more than 5 ETH per
-transaction). Total need ≈ 0.06 Sepolia ETH on the deployer.
+transaction; the address is `faucet.address` of `config/reactive-lasna.json`, and `scripts/common.sh` checks the chain and
+that the address has code before any ETH is sent). Defaults of the script: `REACTIVE_CRON` 100 (the demo
+interval), `REACTIVE_FUNDING_WEI` 1 lREACT, `CALLBACK_DEPOSIT` 0.02 ETH (paid with `depositGas()`), `FALLBACK_DELAY` 300 s,
+`FAUCET_ETH` 0.03 ETH. The deployer therefore needs about 0.06 Sepolia ETH (0.02 deposit, 0.03 faucet conversion, gas).
 
-Sepolia gas schedule observed on 2026-11-12: creating code costs ~1,700 gas per byte. DAOEscrow needs ~22 M gas
-(forge estimate ~29 M), above the 16.7 M cap on regular gas, but a simulation validated by the node
-(`eth_simulateV1`) confirms the transaction goes through: state gas is counted separately. Cost in ETH is negligible.
+Sepolia gas schedule observed on 2026-11-12, for the first version of the contracts and not measured again since:
+creating code costs ~1,700 gas per byte. DAOEscrow needed ~22 M gas (forge estimate ~29 M), above the 16.7 M cap on
+regular gas, but a simulation validated by the node (`eth_simulateV1`) confirmed the transaction goes through: state gas
+is counted separately. Cost in ETH is negligible.
 
 ## LOCAL_SIM mode
 
@@ -78,7 +97,7 @@ The script performs these operations, in order:
 
 ## 4. Fund the gas
 
-Callback gas is paid in Sepolia ETH. The Callback Proxy calls `pay(uint256)` on the escrow after each callback. If the balance is too low, the escrow goes into debt and the proxy stops delivering callbacks to it (`InDebt`).
+Callback gas is paid in Sepolia ETH. The Callback Proxy calls `pay(uint256)` on the escrow after each callback. If the balance is too low, the escrow goes into debt (`debt(address)` on the proxy) and, as Reactive documents it, the proxy stops delivering callbacks to it until the debt is covered. The proxy is not part of this repository.
 
 Fund it before the first callback, in one of these ways:
 - at deployment, with `GAS_FUNDING_WEI`;
@@ -142,9 +161,9 @@ cast send <DAOESCROW> "lock(address,uint256,address,uint64)" <TRADE> <AMOUNT> <W
 `withdrawGas` cannot take the balance below `openEscrows × GAS_RESERVE_PER_OPEN_ESCROW` (0.001 ETH per open escrow).
 StreamEscrow has no callback fee: its gas comes from `depositGas` only.
 
-**`depositGas()` (DAOEscrow and StreamEscrow, audit M9).** Anyone can call it with a non-zero `msg.value`
-(`InvalidAmount` otherwise). If the proxy reports a debt and the new balance covers it, the debt is settled first
-(`coverDebt`), then the event fires:
+**`depositGas()` (DAOEscrow and StreamEscrow, audit M9).** Anyone can call it with at least `MIN_GAS_DEPOSIT` = 0.001 ETH
+(`InvalidAmount` for zero, `GasDepositTooSmall(amount, minimum)` below the minimum, audit M3). If the proxy reports a
+debt and the new balance covers it, the debt is settled first (`coverDebt`), then the event fires:
 
 | Contract | Event | Relay that follows it |
 |---|---|---|
@@ -161,10 +180,12 @@ cast send <STREAMESCROW> "depositGas()" --value 0.05ether --rpc-url "$ORIGIN_RPC
 Callback Proxy adds gas too, but emits neither event: the relays then revive nothing.
 
 **Relay revival (both relays, audit M9).** An entry whose requests ran out (`MAX_ATTEMPTS` = 3 without effect, usually
-because the escrow was in debt) leaves the watch list (`EntryUnlisted`) and waits in a separate list; when no entry is
-listed, the relay switches its CRON off. On `EscrowGasToppedUp` / `GasToppedUp`, the relay gives those entries fresh
-attempts and lists them again, emitting `EntryRevived(id)` for each, at most `maxPerTick` per event; the rest are
-revived on the next CRON ticks while `revivePending()` is true. Listing an entry switches the CRON back on.
+because the escrow was in debt, each request given `RETRY_BLOCKS` to take effect: 1,000 Lasna blocks for
+`EscrowReactiveRelay`, 100 for `StreamReactiveRelay`) leaves the watch list (`EntryUnlisted`) and waits in a separate
+list; when no entry is listed, the relay switches its CRON off. On `EscrowGasToppedUp` / `GasToppedUp`, the relay gives
+those entries fresh attempts and lists them again, emitting `EntryRevived(id)` for each, at most `maxPerTick` per event;
+the rest are revived on the next CRON ticks while `revivePending()` is true. Listing an entry switches the CRON back
+on. A top-up below `MIN_GAS_DEPOSIT`, or with no exhausted entry, changes nothing (`GasTopUpIgnored`).
 
 ```bash
 cast call <RELAY> "exhaustedCount()(uint256)" --rpc-url "$LASNA_RPC_URL"   # entries waiting for a top-up
@@ -178,17 +199,19 @@ reviving entries on a relay in debt achieves nothing.
 
 ## Live demo
 
-Run by the maintainer only (script and shot list: `docs/DEMO.md`). The cockpit stays read-only; every transaction
-below is signed by the maintainer with their own account.
+Run by the maintainer only (script and shot list: `docs/DEMO.md`). The Real run of the tour stays read-only; every
+transaction below is signed by the maintainer with their own account.
 
 Prerequisites: live loop in place (live loop section below), subgraph published (The Graph section), `VITE_SUBGRAPH_URL`
 set in the root `.env` ("Cockpit Live" section).
 
-1. Success path: lock the demo escrow from the DAO account, with the signer whose key will be
-   `PROOF_SIGNER_PRIVATE_KEY` ("Enabling paid-on-merge" section) and a deadline several days away. Copy the escrow
-   number into the GitHub variable `ESCROW_ID`.
-2. Refund path: lock a second escrow with a short deadline (a few minutes) and submit no proof; set the demo CRON
-   interval (refund step 1, `REACTIVE_CRON`).
+1. Success path: lock the demo escrow from the Homeowner account, with Who approves = the address of the key that will
+   be `PROOF_SIGNER_PRIVATE_KEY` ("Enabling paid-on-merge" section; never the locking account) and a deadline several
+   days away (a proof after the deadline is refused: `ProofAfterDeadline`). Copy the escrow number into the GitHub
+   variable `ESCROW_ID`.
+2. Refund path: lock a second escrow with a short deadline (a few minutes) and submit no proof. The demo CRON interval
+   is not set here: it is fixed when the reactive contract is deployed (`REACTIVE_CRON`, loop step 3), and
+   `cast call "$REACTIVE_CONTRACT" "cronTopic()(uint256)" --rpc-url "$LASNA_RPC_URL"` shows the topic in force.
 3. Start the cockpit (`cd apps/web` then `../../node_modules/.bin/vite`), pick **Real run** and click **Play** when the
    escrow is locked. Merge the demo PR into main: the "paid on merge" workflow submits the proof.
 4. If a step takes more than 15 s, the cockpit falls back to simulation on its own (or click **Switch to Simulate**):
@@ -198,16 +221,16 @@ Checks:
 
 - [ ] Each live step of the feed (lock, proof, release, short lock, refund) shows a hash
   and a link to `sepolia.etherscan.io`.
-- [ ] The simulated push toast appears on release ("Grant Funds Released") and on refund ("Grant Funds
-  Refunded").
-- [ ] The tour timer stays under 01:30; in simulation, the full demo fits in 72 s of steps.
+- [ ] The simulated notification toast appears on release ("Trade Paid") and on refund ("Homeowner Refunded").
+- [ ] The tour timer stays under 01:30; in simulation, the full demo fits in 62 s of steps (`apps/web/src/logic/demo-script.js`).
 
 ## Enabling paid-on-merge
 
 Run by the maintainer only. The workflow `.github/workflows/paid-on-merge.yml` ships **disabled**: it only runs
 when a PR is merged into main **and** the repository variable `PAID_ON_MERGE_ENABLED` is `true`.
-It computes `proofHash = keccak256(merge commit SHA)`, signs the ProofVerifier EIP-712 digest and calls
-`submitProof` (`scripts/paid-on-merge/submit-proof.mjs --live`).
+It computes `proofHash = keccak256` of the UTF-8 bytes of the merge commit SHA, signs the ProofVerifier EIP-712 digest and
+calls `submitProof` (`scripts/paid-on-merge/submit-proof.mjs --live`). The key that signs is Who approves, the signer
+designated at the lock of the escrow `ESCROW_ID`.
 
 Security design (audit fixes M11 and M14, checked by `tests/paid-on-merge-workflow.test.mjs`):
 
@@ -217,7 +240,7 @@ Security design (audit fixes M11 and M14, checked by `tests/paid-on-merge-workfl
   merge), never the merged commit, the PR head or `refs/pull/*`: `scripts/paid-on-merge/` runs exactly as it was
   before the PR. The merge commit SHA is only hashed, passed through `env`, never interpolated into a `run:` line.
 - Guard (M14): the first step lists the files of the PR through the API and refuses the run (the job fails before the
-  checkout and before any key is released) if the PR touches `scripts/paid-on-merge/` (its lockfile included) or
+  checkout, and the signer key is only passed to the last step) if the PR touches `scripts/paid-on-merge/` (its lockfile included) or
   `.github/`. Such a change must be reviewed and merged on its own, then takes effect for the next PR.
 - Forks: GitHub does not pass secrets to `pull_request` runs from a fork, but it does pass them under
   `pull_request_target`; a merged fork PR therefore gets the secrets only after the maintainer's merge and the
@@ -225,7 +248,7 @@ Security design (audit fixes M11 and M14, checked by `tests/paid-on-merge-workfl
 - Protected environment `paid-on-merge`: the job only gets the signer key after a human approval.
 - Least privilege: `permissions: {}` at workflow level, `contents: read` and `pull-requests: read` for the job,
   `persist-credentials: false` on the checkout.
-- Dependencies installed with `npm ci` in `scripts/paid-on-merge` from its `package-lock.json`.
+- Dependencies installed with `npm ci --ignore-scripts` in `scripts/paid-on-merge` from its `package-lock.json`.
 
 GitHub actions pinned by commit SHA (in both `paid-on-merge.yml` and `cockpit-pages.yml`), read from the
 actions' repositories (`git ls-remote`) on 2026-11-17, when the `v4` tag pointed to `v4.4.0`:
@@ -298,25 +321,29 @@ While the deployment is public, visitors open the links and replay the cockpit i
 under their feet. Daily watch, no key needed: `scripts/watch-reactive.sh` (or `--json`); exit code 1 when an alert is
 raised.
 
-**(a) Do not redeploy the Studio subgraph.** A new `graph deploy` on `omni-escrow-sepolia` archives version
-v0.2.0, whose query URL (`subgraph.queryUrl` in `deployments/testnet.json`) is baked into the GitHub Pages build of the
+**(a) Do not redeploy the Studio subgraph.** A new `graph deploy` on `omni-escrow-sepolia` archives the current version
+(`subgraph.versionLabel` of `deployments/testnet.json`: v0.5.0 at the time of writing), whose query URL (`subgraph.queryUrl` in `deployments/testnet.json`) is baked into the GitHub Pages build of the
 cockpit (workflow `cockpit-pages`, which reads it at build time): Real run would fall back to "Not indexed". If a
 redeployment is unavoidable: update `subgraph.queryUrl` (and `versionLabel`, `deploymentId`) in
 `deployments/testnet.json`, commit, then rerun the `cockpit-pages` workflow and check S1 and S2 in Real run.
 
 **(b) Studio quota: 3,000 queries per day** (headers `x-ratelimit-limit` / `x-ratelimit-remaining`, shown by
-`scripts/watch-reactive.sh`). The cockpit queries the subgraph every few seconds during a Real run: a handful of
-visitors is enough to exhaust it. Option: publish the subgraph on The Graph's decentralized network, which requires an
+`scripts/watch-reactive.sh`). The cockpit queries the subgraph regularly (every 10 s by default in Real run, `DEFAULT_INTERVAL_MS` of
+`apps/web/src/logic/sources/live-source.js`; 15 s for open runs): a handful of visitors is enough to exhaust it. Option: publish the subgraph on The Graph's decentralized network, which requires an
 API key and GRT; the maintainer's decision and action only.
 
 **(c) lREACT reserve and `openCount()`, every day.** The CRON only consumes while at least one escrow is open
-(`cronActive()` true): about 9.6 lREACT per day with Cron100. A `lock` with a long deadline, for example a visitor who
-tries "Try it with your wallet" without finishing, keeps the CRON active until its deadline. Read:
+(`cronActive()` true): about 9.6 lREACT per day with Cron100 (measured on 13 November). An escrow whose deadline is
+more than `PARK_HORIZON` (1 day) away, for example one opened by a visitor of "Plan your own" who never finishes, is
+parked: the regular CRON stays off and only the slow clock (Cron10000, about 8 ticks a day, `slowCronActive()`) runs
+until that deadline comes within a day; from then on the regular CRON runs until the escrow closes. Read:
 
 ```bash
 cast call 0x8888888888888888888888888888888888888888 "reserves(address)(uint256)" <reactiveContract> --rpc-url <LASNA_RPC_URL>
 cast call <reactiveContract> "openCount()(uint256)" --rpc-url <LASNA_RPC_URL>
 cast call <reactiveContract> "cronActive()(bool)" --rpc-url <LASNA_RPC_URL>
+cast call <reactiveContract> "parkedCount()(uint256)" --rpc-url <LASNA_RPC_URL>
+cast call <reactiveContract> "slowCronActive()(bool)" --rpc-url <LASNA_RPC_URL>
 ```
 
 `scripts/watch-reactive.sh` alerts below 5 lREACT, or below (remaining CRON days × 9.6); `--strict` assumes the CRON
@@ -324,23 +351,30 @@ stays active until the end of the period (`WATCH_UNTIL`). Top up with `scripts/r
 `scripts/reactive-topup.sh` (maintainer). A non-zero debt (`debts(address)` on the same system contract) blocks the
 reactive contract: cover it by topping up.
 
-**(d) "Stuck" escrow.** `EscrowReactiveRelay` emits at most `MAX_ATTEMPTS` = 3 `refundExpired` requests per escrow
-(one every `RETRY_BLOCKS` = 1,000 Lasna blocks, about 18 min). A refund skipped because the deadline has not been
-reached yet on Sepolia (`CallbackSkipped` with state LOCKED) gives its attempt back. If the 3 requests go out
-without an effective callback, the relay emits no more, but the escrow stays in the open list: `_unlist` is only
-called when `FundsReleased` or `FundsRefunded` is received. The CRON therefore stays subscribed and billed indefinitely.
-Diagnosis: `scripts/watch-reactive.sh` shows, for each open escrow (`openAt`), `entryOf(<id>)` → deadline,
-`refundAttempts` and `releaseAttempts`; an unverified escrow at 3/3 is reported as "stuck". Procedure:
+**(d) "Stuck" escrow.** `EscrowReactiveRelay` sends at most `MAX_ATTEMPTS` = 3 requests per action and per escrow, one
+every `RETRY_BLOCKS` = 1,000 Lasna blocks (about 18 min). A refund skipped because the deadline has not been reached yet
+on Sepolia (`CallbackSkipped` with state LOCKED) gives its attempt back, at most `MAX_REFUND_SKIPS` = 3 times. Once the
+3 requests are used and the last one had `RETRY_BLOCKS` to take effect, the next tick removes the escrow from the watch
+list (`EntryUnlisted`) and keeps it in a waiting list (`exhaustedCount()`); with no listed escrow left, the CRON is
+switched off (v3, audit M3), so an abandoned escrow no longer keeps it billed. Until that tick the escrow is still
+listed with 3 attempts of 3: this is what `scripts/watch-reactive.sh` reports as "stuck" (for each listed escrow,
+`openAt` then `entryOf(<id>)` → deadline, `refundAttempts`, `releaseAttempts`; it does not read `exhaustedCount()`).
+Procedure:
 
-1. The DAO that locked calls `refund` on `DAOEscrow` itself, after the deadline:
+1. Find the cause. The usual one is the callback gas (escrow in debt or reserve empty): `depositGas()` (see "Callback gas
+   in v3") gives the waiting escrows fresh attempts (`EntryRevived`). `resyncTerms` by a party of the escrow does the same
+   for one escrow and registers it again if the relay missed it.
+2. Otherwise the Homeowner that locked calls `refund` on `DAOEscrow` itself, after the deadline:
    `cast send <daoEscrow> "refund(uint256)" <ESCROW_ID> --rpc-url <SEPOLIA_RPC_URL> --account <dao>`.
-2. `FundsRefunded` is emitted; the relay receives it, removes the escrow from the list (`_unlist`), then switches the
-   CRON off at the next tracked event or tick if none is left. Check `openCount()` and `cronActive()`.
-3. Only the locking DAO can call `refund`: a stuck escrow belonging to a third party (a visitor) can only be unblocked
-   by their own `refund`. Otherwise, plan for the consumption until its deadline (point c).
+3. `FundsRefunded` is emitted; the relay receives it, marks the escrow closed (`EscrowClosed`) and drops it from the
+   watch list and the waiting list, then switches the CRON off at the next tracked event or tick if none is left. Check
+   `openCount()`, `exhaustedCount()` and `cronActive()`.
+4. Only the locking Homeowner can call `refund`: a stuck escrow belonging to a third party (a visitor) can only be
+   unblocked by their own `refund`, a gas top-up, or a `resyncTerms` from a party. Otherwise, plan for the consumption
+   until its deadline (point c).
 
 On the release side, a VERIFIED escrow whose 3 release requests had no effect is unblocked by the fallback
-(refund step 3: `recordVerification` if needed, then `claimFallback` by the beneficiary after `fallbackDelay`).
+(refund step 3: `recordVerification` if needed, then `claimFallback` by the Trade after `fallbackDelayOf(escrowId)`).
 
 ## Live loop — Sepolia → Lasna → Sepolia
 
@@ -400,7 +434,7 @@ Variables read by `DeployReactive.s.sol`:
 - `REACTIVE_CRON`, interval of the automatic refund in Lasna blocks (1, 10, 100, 1000 or 10000): 1000 by default (~18 min); **100 for the demo (~2 min)**. Each tick is billed in lREACT (~81 ticks/day with Cron1000, ~807 with Cron100);
 - `REACTIVE_MAX_PER_TICK`, number of escrows examined per tick (1 to 50), 10 by default.
 
-The script deploys `EscrowReactiveRelay` (v1): release on a validated proof, deadline registry and automatic refund by CRON.
+The script deploys `EscrowReactiveRelay`: release on a validated proof, deadline registry, automatic refund by CRON, bounded retries. The CRON interval is fixed at construction (`cronTopic` is immutable). `scripts/deploy-testnet.sh` sets `REACTIVE_CRON` to 100 and `REACTIVE_FUNDING_WEI` to 1 lREACT when they are empty; the script above defaults to 1000 and 0.
 
 ```bash
 forge script packages/contracts/script/DeployReactive.s.sol:DeployReactive --rpc-url "$LASNA_RPC_URL" --account <lasna_name> --broadcast
@@ -431,20 +465,25 @@ cast send "$REACTIVE_CONTRACT" --value 0.1ether --rpc-url "$LASNA_RPC_URL" --acc
 cast send "$REACTIVE_CONTRACT" "coverDebt()" --rpc-url "$LASNA_RPC_URL" --account <lasna_name>
 ```
 
-A contract in debt no longer receives callbacks.
+A contract in debt no longer receives callbacks. From v3 on, `depositGas()` on the escrow is the preferred way to fund the Sepolia side (see "Callback gas in v3").
 
 ### Loop 5. Trigger a proof
 
 Automated by `scripts/proof-run.sh` (simulation: `--dry-run`), started from the interactive runner or the terminal: approve, "success" lock and short-deadline "refund" lock, digest, signature, `submitProof`, wait for RELEASED then REFUNDED, record in `deployments/testnet.json` (`proofs` section). lREACT top-up of the reactive contract: `scripts/reactive-topup.sh`. The commands below remain the manual reference.
 
+`lock` is payable since v3: `--value` must equal `callbackFee()`. Who approves (`<SIGNER>`) must be another account than the one that locks (`SignerIsPayer`), and the proof must be submitted before the deadline (`ProofAfterDeadline`).
+
 ```bash
 cast send "$USDC_ADDRESS" "approve(address,uint256)" "$ESCROW_ADDR" <AMOUNT> --rpc-url "$SEPOLIA_RPC_URL" --account <dao>
-cast send "$ESCROW_ADDR" "lock(address,uint256,address,uint64)" <BENEFICIARY> <AMOUNT> <SIGNER> <DEADLINE_UNIX> --rpc-url "$SEPOLIA_RPC_URL" --account <dao>
+cast call "$ESCROW_ADDR" "callbackFee()(uint256)" --rpc-url "$SEPOLIA_RPC_URL"
+cast send "$ESCROW_ADDR" "lock(address,uint256,address,uint64)" <BENEFICIARY> <AMOUNT> <SIGNER> <DEADLINE_UNIX> --value <CALLBACK_FEE_WEI> --rpc-url "$SEPOLIA_RPC_URL" --account <dao>
 cast call "$ESCROW_ADDR" "escrowCount()(uint256)" --rpc-url "$SEPOLIA_RPC_URL"
 cast call "$PROOF_VERIFIER_ADDR" "digest(uint256,bytes32)(bytes32)" <ESCROW_ID> <PROOF_HASH> --rpc-url "$SEPOLIA_RPC_URL"
 cast wallet sign --no-hash <DIGEST_PRINTED_ABOVE> --account <signer>
 cast send "$PROOF_VERIFIER_ADDR" "submitProof(uint256,bytes32,bytes)" <ESCROW_ID> <PROOF_HASH> <SIGNATURE_PRINTED_ABOVE> --rpc-url "$SEPOLIA_RPC_URL" --account <beneficiary>
 ```
+
+`--no-hash` signs the raw digest, which is what `ProofVerifier` expects (no `personal_sign` prefix). `submitProof` is open to any account: here the Trade sends it, but Who approves or a bot can.
 
 ### Loop 6. Record the 3 hashes
 
@@ -487,37 +526,41 @@ cast call "$ESCROW_ADDR" "claimableAt(uint256)(uint64)" <ESCROW_ID> --rpc-url "$
 cast send "$ESCROW_ADDR" "claimFallback(uint256)" <ESCROW_ID> --rpc-url "$SEPOLIA_RPC_URL" --account <beneficiary>   # after claimableAt
 ```
 
-### Refund 4. Extend a deadline (locking DAO)
+### Refund 4. Extend a deadline (locking Homeowner)
 
 ```bash
 cast send "$ESCROW_ADDR" "extendDeadline(uint256,uint64)" <ESCROW_ID> <NEW_DEADLINE> --rpc-url "$SEPOLIA_RPC_URL" --account <dao>
 ```
 
-### Refund 5. Automatic CRON (v1.5, full redeployment)
+The new deadline must be later than the current one, in the future and at most 365 days away (`DeadlineNotExtended`, `DeadlineInPast`, `DeadlineTooFar`); at most one extension every 10 minutes and 5 per escrow (`ExtendCooldown`, `ExtendLimit`).
+
+### Refund 5. CRON on demand (full redeployment)
 
 The reactive contract no longer pays for an idle CRON: it subscribes when the first escrow opens and unsubscribes when
-the last one closes (specification, "Subscriptions" section). The escrow only accepts callbacks from a single reactive
+the last one closes (`docs/ESCROW-SPEC.md`, section 7, "Subscriptions"). The escrow only accepts callbacks from a single reactive
 contract, fixed at creation (`_CALLBACK_SENDER`, immutable): switching to another reactive contract means **redeploying
 all three contracts**, then replaying the proofs and republishing the subgraph.
 
 1. `scripts/deploy-testnet.sh --dry-run`, then `scripts/deploy-testnet.sh` (the previous record moves to `deployments/archive/`).
 2. Check on Lasna that the CRON is idle: `cast call <reactiveContract> "cronActive()(bool)" --rpc-url "$LASNA_RPC_URL"` → `false`.
-3. `scripts/proof-run.sh`: on the first `lock`, the contract emits `CronSwitched(true, 1)` and `cronActive()` turns `true`;
-   once both proof escrows are closed, `CronSwitched(false, 0)` and `cronActive()` goes back to `false`.
+3. `scripts/proof-run.sh`: on the first `lock` (its deadlines are within an hour, so nothing is parked), the contract emits
+   `CronSwitched(true, 1)` and `cronActive()` turns `true`; once both proof escrows are closed, `CronSwitched(false, 0)` and
+   `cronActive()` goes back to `false`. An escrow whose deadline is more than a day away is parked instead and only turns
+   the slow clock on (`slowCronActive()`).
 4. If `cronActive()` stays `false` while an escrow is open (`CronSwitchFailed(true)` event): call
    `cast send <reactiveContract> "syncCron()" --rpc-url "$LASNA_RPC_URL"` with the maintainer's Lasna account.
 5. Republish the subgraph on the new addresses (subgraph steps 1 to 5), then check the cockpit in Real run ("Cockpit Live" section).
 
 ## The Graph indexing (Ethereum Sepolia)
 
-Run by the maintainer only: `graph deploy` is never run automatically. The subgraph lives in `packages/subgraph` (manifest `subgraph.yaml`, schema `schema.graphql`, mappings `src/`). The ABIs come from `packages/contracts/abi/` without a copy. Tools: `@graphprotocol/graph-cli` 0.98.1 and `@graphprotocol/graph-ts` 0.38.2, installed at the root by the setup command.
+Run by the maintainer only: `graph deploy` is never run automatically. The subgraph lives in `packages/subgraph` (manifest `subgraph.yaml`, schema `schema.graphql`, mappings `src/`). The ABIs come without a copy: the v2 sources read `packages/contracts/abi/`, the v3 sources read `deployments/abi/v3/` (`node scripts/abi-v3.mjs --check` verifies it against the forge artifacts). Tools: `@graphprotocol/graph-cli` 0.98.1 and `@graphprotocol/graph-ts` 0.38.2, installed at the root by the setup command.
 
 Variables used, declared in `config/sponsors.json` and listed empty in `config/env.example`:
 
 | Variable | Role |
 |---|---|
-| `ESCROW_ADDR`, `PROOF_VERIFIER_ADDR` | Sepolia addresses printed by the deployment (loop step 2) |
-| `ESCROW_START_BLOCK`, `PROOF_VERIFIER_START_BLOCK` | Sepolia blocks of these deployments (`startBlock`) |
+| `ESCROW_ADDR`, `PROOF_VERIFIER_ADDR` | Sepolia addresses printed by the deployment (loop step 2); optional for the v2 main stack (see subgraph step 2) |
+| `ESCROW_START_BLOCK`, `PROOF_VERIFIER_START_BLOCK` | Sepolia blocks of these deployments (`startBlock`); same |
 | `GRAPH_STUDIO_SUBGRAPH_SLUG` | slug of the subgraph created in Subgraph Studio, generic |
 | `GRAPH_DEPLOY_KEY` | Subgraph Studio deploy key (secret: only in `.env`, never in the repository) |
 | `SUBGRAPH_MOCK_PORT` | port of the local mock, 8000 by default |
@@ -541,11 +584,17 @@ set +a
 node scripts/subgraph-networks.mjs
 ```
 
-The script writes `packages/subgraph/networks.json` (`sepolia` key, `DAOEscrow` and `ProofVerifier` sources, plus the
-sources of the dedicated stacks `DAOEscrowE1`/`ProofVerifierE1` and `DAOEscrowE4`/`ProofVerifierE4`, read from
-`deployments/testnet-outage.json` and `deployments/testnet-dry.json`). It exits with an error naming the variable (or the
-stack file) when one of them is missing or invalid. Do not commit this filled-in file: the repository keeps the
-placeholder values; write with `--out` outside the repository for a deployment.
+One subgraph version indexes several stacks on `sepolia`, each a data source of `subgraph.yaml`. The script writes
+`packages/subgraph/networks.json` with: the v2 main stack (`DAOEscrow`, `ProofVerifier`: the four variables above when
+all are set, otherwise the archived v2 registry `deployments/archive/testnet-v2.json`); the dedicated stacks
+`DAOEscrowE1`/`ProofVerifierE1` and `DAOEscrowE4`/`ProofVerifierE4` (read from `deployments/testnet-outage.json` and
+`deployments/testnet-dry.json`); and the v3 stack (`DAOEscrowV3`, `ProofVerifierV3`, `StreamEscrowV3`), read from
+`deployments/testnet.json` once it says `"version": "v3"`. Until then the v3 sources are pending (zero address, a warning
+on stderr); `--require-v3` turns that into an error. The script exits with an error naming the variable, the field or the
+file when one is missing or invalid. The stacks share the index, so their escrow ids carry an offset: v2 main none,
+E1 1,000,000, E4 2,000,000, v3 3,000,000 (`packages/subgraph/shared/stacks.mjs`): escrow #91 of the v3 contract is `3000091`
+in the subgraph. Do not commit this filled-in file: the repository keeps the placeholder values; write with `--out`
+outside the repository for a deployment, for example `node scripts/subgraph-networks.mjs --out <FILE> --require-v3`.
 
 ### Subgraph 3. graph codegen and graph build
 
@@ -570,7 +619,7 @@ Options taken from the installed code of graph-cli 0.98.1 (`--deploy-key`, `--ne
 ### Subgraph 5. Checks after deployment
 
 - [ ] Studio shows the subgraph synced on Ethereum Sepolia, with no indexing error (Logs tab: only "transition … rejected" warnings are tolerated).
-- [ ] The following query, sent to the query URL shown by Studio, returns the escrows of loop step 5 with their status and hashes:
+- [ ] The following query, sent to the query URL shown by Studio, returns the escrows of loop step 5 with their status and hashes (ids of the v3 stack start at 3000000, see subgraph step 2):
 
 ```bash
 curl -s -X POST -H 'content-type: application/json' --data '{"query":"{ escrows(first: 10, orderBy: updatedAtBlock, orderDirection: desc) { id status dao beneficiary amount lockTxHash proofTxHash releaseTxHash refundTxHash } }"}' <QUERY_URL_SHOWN_BY_STUDIO>
@@ -587,9 +636,9 @@ node packages/subgraph/mock/server.mjs
 curl -s -X POST -H 'content-type: application/json' --data '{"query":"{ escrows(where: { status: REFUNDED }) { id status refundTxHash } }"}' http://127.0.0.1:8000/graphql
 ```
 
-### Subgraph 7. v1 redeployment (EscrowVerified, DeadlineExtended, FallbackClaimed, CallbackSkipped)
+### Subgraph 7. Redeployment with the v1 fields (EscrowVerified, DeadlineExtended, FallbackClaimed, CallbackSkipped)
 
-Run by the maintainer only. The v1 subgraph additionally indexes the four v1 events of `DAOEscrow` (frozen ABI `packages/contracts/abi/DAOEscrow.json`) and exposes `verifyTxHash`, `claimableAt`, `releasePath` (`REACTIVE` or `FALLBACK`), `releasedAmount`, `callbackSkippedCount`, `deadlineExtensionCount`, as well as the `deadlineExtensions` and `callbackSkips` logs. Addresses and `startBlock` do not change (same `networks.json`, subgraph step 2); if `DAOEscrow` was redeployed in v1, first regenerate `networks.json` with the new values of `ESCROW_ADDR` and `ESCROW_START_BLOCK`.
+Run by the maintainer only. The subgraph additionally indexes the four v1 events of `DAOEscrow` (frozen ABI `packages/contracts/abi/DAOEscrow.json`), the v2 `EscrowResynced` and, on the v3 sources, `EscrowPaymentCredited`, `EscrowCreditWithdrawn`, `EscrowGasToppedUp` and `CallbackFeeSet`; it exposes `verifyTxHash`, `claimableAt`, `releasePath` (`REACTIVE` or `FALLBACK`), `releasedAmount`, `callbackSkippedCount`, `deadlineExtensionCount`, as well as the `deadlineExtensions` and `callbackSkips` logs. Addresses and `startBlock` do not change (same `networks.json`, subgraph step 2); if `DAOEscrow` was redeployed in v1, first regenerate `networks.json` with the new values of `ESCROW_ADDR` and `ESCROW_START_BLOCK`.
 
 1. Compile (no network required):
 
@@ -624,7 +673,7 @@ Simulation mode: the mock (subgraph step 6) also replays these v1 scenarios (esc
 
 ## Cockpit Live
 
-Run by the maintainer. The cockpit `apps/web` (Vite, React, XYFlow) is read-only: it neither signs nor sends any transaction. The simulation (**Simulate** button) runs without any variable; Live mode needs a single variable, declared in `config/sponsors.json` and empty in `config/env.example`:
+Run by the maintainer. The cockpit `apps/web` (Vite, React, XYFlow) is a static page: it deploys nothing, holds no funds and sends nothing on its own. **Real run** and the replays only read. The wallet modes (the "Your wallet" scenarios, **Plan your own**, the signed plan) sign and send from the visitor's own wallet, on a click, on Ethereum Sepolia only (the app checks `eth_chainId` first and refuses another network); the only key the page ever creates is the in-tab approval key of "You approve", kept in memory. The simulation (**Simulate** button) runs without any variable; Live mode needs a single variable, declared in `config/sponsors.json` and empty in `config/env.example`:
 
 | Variable | Role |
 |---|---|
@@ -643,7 +692,7 @@ cd apps/web
 - [ ] The **Real run** mode is enabled (otherwise: `VITE_SUBGRAPH_URL` missing from `.env`).
 - [ ] In Live, **Real run** follows the demo steps ("Live demo" section) and the feed shows the events of the latest escrow of the subgraph (`FundsLocked`, `MilestoneVerified`, `EscrowVerified`, `FundsReleased` or `FundsRefunded`, `FallbackClaimed`, `DeadlineExtended`) and animates the matching edges; a newly locked escrow appears less than 3 s after it is indexed.
 - [ ] Each hash in the feed opens the transaction on `sepolia.etherscan.io`; the hash of the callback tx (loop step 6) matches the `FundsReleased` line.
-- [ ] The reactive transaction recorded in loop step 6 opens on `lasna.reactscan.net` at path `/tx/<hash>`: confirm this link format (cockpit assumption) and report it if it differs.
+- [ ] The reactive transaction recorded in loop step 6 opens on `lasna.reactscan.net` at path `/tx/<hash>` (the format of the links of `docs/captures/README.md`): report it if it differs.
 - [ ] The DAOEscrow padlock opens at `RELEASED` or `REFUNDED`; the animation stays smooth (browser Performance tool: ~60 frames/s during an animation).
 
 Production build (output `apps/web/dist/`, ignored by git): `../../node_modules/.bin/vite build` from `apps/web`. Nothing is published automatically.
@@ -661,9 +710,9 @@ cast call "$USDC_ADDRESS" "symbol()(string)" --rpc-url "$SEPOLIA_RPC_URL"
 
 ## Push notifications (live)
 
-> **Update, Nov 14:** Push discontinued its notification product (docs return 404, staging and dev backends unreachable, only the old prod backend answers). Notifications are now **real browser notifications** (Web Notifications API): "Enable browser notifications" button in `#/try` and in Real run, notification on release or refund. The procedure below is kept for reference but is no longer used.
+> **Update, Nov 14:** the Push notification product was found discontinued (documentation returning 404, staging and dev backends unreachable, only the old prod backend answering; observed on that date, not re-checked since). Notifications are now **real browser notifications** (Web Notifications API): "Enable browser notifications" button on the wallet-mode screen (`#/try`, scenario S1 in "Your wallet" mode) and in Real run, notification on release or refund. The procedure below is kept for reference but is no longer used.
 
-Run by the maintainer only. By default (`PUSH_LIVE_ENABLED` not set to `validated`), notifications are simulated toasts in the cockpit (phone frame at the bottom right), with no network and no key; their content is built by `packages/notifier/src/message.mjs`, exactly what Push would receive. Notified events: `FundsReleased` ("Grant Funds Released", to the beneficiary), `FallbackClaimed` (fallback path, to the beneficiary), `FundsRefunded` (to the DAO), `EscrowVerified` and `DeadlineExtended` (beneficiary and DAO), and "deadline in 24 h" computed from the subgraph (beneficiary and DAO).
+Run by the maintainer only. By default (`PUSH_LIVE_ENABLED` not set to `validated`), notifications are simulated toasts in the cockpit (phone frame at the bottom right), with no network and no key; their content is built by `packages/notifier/src/message.mjs`, exactly what Push would receive. Notified events: `FundsReleased` ("Trade Paid", to the Trade), `FallbackClaimed` (fallback path, to the Trade), `FundsRefunded` ("Homeowner Refunded", to the Homeowner), `EscrowVerified` and `DeadlineExtended` (Trade and Homeowner), and "deadline in 24 h" computed from the subgraph (Trade and Homeowner).
 
 Official SDK: `@pushprotocol/restapi` 1.7.32 with `ethers` 5.8.0, installed at the root by the setup (`PushAPI.initialize(signer, { env })` then `user.channel.send(recipients, { notification, payload })`).
 
@@ -680,7 +729,7 @@ Variables (declared in `config/sponsors.json`, empty in `config/env.example`, se
 ### Push 1. Prerequisite: channel created on the target environment
 
 - [ ] The "Omni-Escrow" channel is created on the target Push environment (`PUSH_ENV`), with the wallet whose key is `PUSH_CHANNEL_PRIVATE_KEY` (created by the maintainer, following the current Push docs).
-- [ ] The test recipient wallet (beneficiary or DAO of an escrow of the live loop) is subscribed to the channel.
+- [ ] The test recipient wallet (Trade or Homeowner of an escrow of the live loop) is subscribed to the channel.
 - [ ] The maintainer turns the live switch on: `PUSH_LIVE_ENABLED` set to `validated` in `.env`. Without it, the script refuses to run.
 
 ### Push 2. Run the notifier once
@@ -697,7 +746,7 @@ The script queries `SUBGRAPH_URL`, builds one notification per indexed event (re
 ### Push 3. Reception check
 
 - [ ] The output shows `live · FundsReleased:<id>:<hash> → <address>` for the escrow released in loop step 5.
-- [ ] The recipient wallet receives the notification "Grant Funds Released — escrow #<id>" (Push app or extension, on the `PUSH_ENV` environment) with the amount, the escrow number and the explorer link.
+- [ ] The recipient wallet receives the notification "Trade Paid — escrow #<id>" (Push app or extension, on the `PUSH_ENV` environment) with the amount, the escrow number and the explorer link.
 - [ ] The link opens the release transaction (`releaseTxHash` of the subgraph); the content is identical to the cockpit toast for the same escrow.
 - [ ] A second run sends nothing new (deduplication).
 

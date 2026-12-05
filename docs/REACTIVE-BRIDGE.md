@@ -1,18 +1,36 @@
 # Reactive bridge — Sepolia → Lasna → Sepolia
 
 How the reactive contract connects the proof on Sepolia to the release on Sepolia, and where each piece lives. The
-results are those of the test suites listed below; this page states none on its own.
+results are those of the test suites listed below and of the public chain; this page states none on its own. The
+behaviour of each contract is specified in `docs/ESCROW-SPEC.md` (section 7 for the reactive contract).
+
+## The loop
+
+```text
+Sepolia  Who approves signs (EIP-712) ... anyone calls ProofVerifier.submitProof        -> MilestoneVerified
+Lasna    EscrowReactiveRelay.react(MilestoneVerified)                                   -> ReleaseRequested
+         requestCallbackV_1_0(destination = Sepolia, recipient = DAOEscrow, payload = releaseFunds(address(0), id, proofHash))
+Sepolia  Callback Proxy rewrites address(0) with the reactive contract's address, calls DAOEscrow.releaseFunds   -> FundsReleased
+```
+
+The escrow accepts that call only if the caller is the Callback Proxy (`onlyServiceProvider`) and the first argument is
+its `reactiveRvmId()` (`onlyCallbackSender`); both addresses are immutable constructor arguments. The refund path is
+the same loop started by a CRON tick (`refundExpired`, `FundsRefunded`).
 
 ## Components
 
+The contract deployed on Lasna is `EscrowReactiveRelay`; it extends `OmniEscrowReactive`, which holds the release.
+
 | File | Role |
 |---|---|
-| `packages/contracts/src/reactive/OmniEscrowReactive.sol` | Reactive contract. Inherits `AbstractReactive` (`@reactive`). Subscribes to `MilestoneVerified`, requests `releaseFunds` through `requestCallbackV_1_0` and exposes `coverDebt()`. |
+| `packages/contracts/src/reactive/OmniEscrowReactive.sol` | Base reactive contract. Inherits `AbstractReactive` (`@reactive`). Subscribes to `MilestoneVerified`, requests `releaseFunds` through `requestCallbackV_1_0` (`ReleaseRequested`) and exposes `coverDebt()`. Rejects a callback gas limit below 100,000 (`ReactiveGasLimitTooLow`). |
+| `packages/contracts/src/reactive/EscrowReactiveRelay.sol` | The deployed contract. Adds the deadline registry fed by the escrow's events, the CRON that requests `refundExpired`, bounded retries (`RETRY_BLOCKS` = 1000, `MAX_ATTEMPTS` = 3), parking of far deadlines and revival after a gas top-up. |
 | `packages/contracts/test/mocks/MockSystemContract.sol` | Fake system contract placed at `0x8888888888888888888888888888888888888888` with `vm.etch`. |
-| `packages/contracts/test/ReactiveBridge.t.sol` | Local simulation: subscription, filtering, payload, lock → proof → react → releaseFunds loop, unauthorized callbacks, gas guard. |
+| `packages/contracts/test/ReactiveBridge.t.sol` | Local simulation of the base contract through a harness: subscription, filtering by chain, contract and topic, payload, gas guard, lock → proof → react → `releaseFunds` loop, unauthorized callbacks, a second callback skipped, a refunded escrow never released. |
+| `packages/contracts/test/EscrowReactiveRelay.t.sol`, `packages/contracts/test/security/RelayCron.t.sol`, `packages/contracts/test/security/ResyncAttacks.t.sol` | The relay: registry, CRON on and off, automatic refund, retries, duplicates, resync bounds. |
 | `packages/contracts/test/ReactiveCoverDebt.t.sol` | `coverDebt()` called in a typed way, with a strict fake system contract after deployment. |
-| `packages/contracts/test/ReactiveCoverDebtLedger.t.sol` | `coverDebt()` tested against a per-address debt ledger: zero debt, exact payment, another contract's debt ignored, underfunding, direct transfer followed by `coverDebt()`, no double payment, fuzzing. |
-| `packages/contracts/script/DeployReactive.s.sol` | Deployment of the reactive contract on Lasna. Parameters come from environment variables. |
+| `packages/contracts/test/ReactiveCoverDebtLedger.t.sol` | `coverDebt()` against a per-address debt ledger: zero debt, exact payment, another contract's debt ignored, underfunding, direct transfer followed by `coverDebt()`, no double payment, fuzzing. |
+| `packages/contracts/script/DeployReactive.s.sol` | Deployment of `EscrowReactiveRelay` on Lasna. Parameters come from environment variables. |
 | `packages/contracts/test/DeployReactive.t.sol` | Test of the script, with a fake environment. |
 | `tests/reactive-omni.test.mjs`, `tests/reactive-integration.test.mjs` | Forbidden patterns, consistency between the escrow and the reactive contract, LocalSim → EscrowTestBase → MockCallbackProxy chain. |
 | `tests/checklist.test.mjs` | Generated files identical to the rendering; variables of the script and of the runbook declared. |
@@ -26,6 +44,9 @@ At the root, with no network and no key:
 forge test -vv && node --test
 ```
 
+The JavaScript tests read the forge artifacts of `out/` (specification and ABI checks), hence the order. Without forge,
+`node --test tests/reactive-omni.test.mjs tests/checklist.test.mjs` still runs the source-level checks.
+
 ## Variables
 
 The variables are declared in `config/sponsors.json`, the single source. `config/env.example` and
@@ -36,7 +57,8 @@ Variables used (names only):
 - `SEPOLIA_RPC_URL`, `LASNA_RPC_URL`, `LASNA_EXPLORER`, `LASNA_SYSTEM_CONTRACT`;
 - `CALLBACK_PROXY_ADDR`, `LASNA_DEPLOYER_ADDR`, `REACTIVE_CONTRACT`;
 - `ESCROW_ADDR`, `PROOF_VERIFIER_ADDR`;
-- `ORIGIN_CHAIN_ID`, `DESTINATION_CHAIN_ID`, `CALLBACK_GAS_LIMIT`, `REACTIVE_FUNDING_WEI`.
+- `ORIGIN_CHAIN_ID`, `DESTINATION_CHAIN_ID`, `CALLBACK_GAS_LIMIT`, `REACTIVE_FUNDING_WEI`;
+- `REACTIVE_CRON`, `REACTIVE_MAX_PER_TICK`.
 
 ## The 3 hashes of a live loop
 
@@ -44,9 +66,17 @@ Variables used (names only):
 - [ ] Reactive tx, on Lasna: transaction of the reactive contract, visible on the Lasna explorer.
 - [ ] Callback tx, on Sepolia: transaction that emits `FundsReleased`.
 
+The recorded run is `proofs.success` of `deployments/testnet.json` (`originSubmitProofTx`,
+`reactiveReleaseRequestedTx`, `callbackFundsReleasedTx`); `node scripts/onchain-ledger.mjs --run proofs.success` reads
+the escrow on chain and checks that every token is accounted for. The refund run is `proofs.cronRefund`.
+
 ## Known limits
 
 - The Callback Proxy relay is simulated in the test, which gives the same guarantee: `msg.sender` is the proxy
-  registered in `DAOEscrow`.
+  registered in `DAOEscrow`. The proxy itself is not in this repository.
 - The `coverDebt()` tests assume that the library's vendor is the system contract `0x8888…8888`, as documented by
   Reactive Network.
+- The verifier and the escrow are on the same chain (Sepolia): `submitProof` reads the escrow's deadline with a
+  synchronous call (`docs/ESCROW-SPEC.md`, section 14).
+- The reactive contract pays its own reactions in lREACT: with no funds or in debt it stops reacting. The manual exits
+  (`recordVerification` then `claimFallback`, `refund`, `resyncTerms`) do not depend on it.

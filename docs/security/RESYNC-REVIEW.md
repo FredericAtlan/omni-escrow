@@ -2,8 +2,12 @@
 
 > Local simulation only: no on-chain call, no key, no secret.
 > Tests: `packages/contracts/test/security/ResyncAttacks.t.sol` (run by the project's test command).
-> The review found five defects (F1–F5). F1 to F4 were fixed before the v2 deployment; F5 is accepted for the
-> submission cut. Their status is given in each finding sheet.
+> The review found five defects (F1–F5). F1 to F4 were fixed before the v2 deployment. F5 was accepted when this review
+> was written and was fixed afterwards, in the third version (deployed on 20 November). Their status is given in each
+> finding sheet.
+>
+> The contract vocabulary is used here: the DAO is the Homeowner who locks, the beneficiary is the Trade, the signer is
+> Who approves.
 
 ## 1. Scope
 
@@ -12,7 +16,7 @@
 | `DAOEscrow.resyncTerms(uint256)` | `packages/contracts/src/DAOEscrow.sol` | re-announcement of an open escrow (LOCKED or VERIFIED) by the DAO, the beneficiary or the signer, at most once per `RESYNC_COOLDOWN` (10 min) per escrow, and at most `MAX_RESYNCS` times over the escrow's lifetime |
 | `event EscrowResynced(uint256 indexed escrowId, address indexed by, uint8 status, uint64 deadline, bytes32 proofHash)` | same | announces the state, the deadline and the proofHash (non-zero only if VERIFIED) |
 | `lastResyncAt(uint256)`, `RESYNC_COOLDOWN()`, `resyncCount(uint256)`, `MAX_RESYNCS()` | same | cooldown and lifetime cap |
-| `EscrowReactiveRelay._onResynced(...)` | `packages/contracts/src/reactive/EscrowReactiveRelay.sol` | re-registration, deadline brought up to date, attempts reset, immediate release if VERIFIED, never reopens a terminal entry |
+| `EscrowReactiveRelay._onResynced(...)` | `packages/contracts/src/reactive/EscrowReactiveRelay.sol` | re-registration, deadline brought up to date, attempts reset, immediate release if VERIFIED, never reopens a terminal entry; since the third version a deadline more than a day away is parked rather than watched (`docs/ESCROW-SPEC.md` section 7) |
 | `DeadlineExtended` → `_list` | same | an extension re-registers an escrow whose `EscrowTermsSet` was missed |
 
 The review covers the sources in this repository. Reference specification: `docs/ESCROW-SPEC.md` §4.1
@@ -25,7 +29,7 @@ drain"), §7 (subscriptions, duplicates and event ordering).
 |---|---|---|
 | Any third party (EOA or contract) | call `resyncTerms` on any escrow | make the relay pay for reactions (lREACT) |
 | Party to an escrow (DAO, beneficiary, signer) | re-announce its escrow | drain the gas of the relay or of the escrow, reopen a closed escrow, obtain a release or a refund outside the rules |
-| Sybil account | open many minimal-amount escrows while being every party | multiply the billed reactions |
+| Sybil account | open many minimal-amount escrows while being every party (in the third version the signer must be a second address, each lock pays the callback fee and locks at least the minimum amount) | multiply the billed reactions |
 | Disordered network | deliver logs late, twice or out of order (EscrowResynced before EscrowTermsSet) | cause an inconsistent registration or a double outcome |
 | Log forger | present a LogRecord from another emitter or another chain | reopen an entry, inject a proofHash |
 
@@ -63,7 +67,7 @@ are therefore authentic logs from another contract or another chain, not direct 
 | A12 | Caller = the escrow itself | `test_Defense_IllegitimateCaller_EscrowItselfAndInfra` | defense proven (`NotEscrowParty`); see F4 |
 | A13 | Caller = a contract | `test_Defense_IllegitimateCaller_ThirdPartyContractAndAccount`, `test_Defense_ContractParty_BatchInSameTxBounded` | defense proven |
 | — | Relay topics consistent with delivered events | `test_Defense_TopicsAlignedWithDeliveredEvents` | compliant |
-| — | Refund loop (found during the review) | `test_Finding_VerifiedAtVerifierMissed_RefundRetriesUnbounded` | **finding F5** (low), accepted |
+| — | Refund loop (found during the review) | `test_Finding_VerifiedAtVerifierMissed_RefundRetriesUnbounded` | **finding F5** (low), accepted at the time, fixed in the third version |
 
 Details of the proven defenses:
 - **A4/A5.** After the outcome, a re-announcement by each party reverts with `EscrowNotOpen(id)`. The EscrowResynced
@@ -87,7 +91,8 @@ Details of the proven defenses:
 - **Contract · function**: `DAOEscrow.resyncTerms` / `DAOEscrow.lock` → `EscrowReactiveRelay.react` (`_onResynced`)
 - **Step-by-step scenario** (before the fix):
   1. A single account opens N escrows of 1 token unit. It is their DAO, beneficiary and signer, and sets a distant
-     deadline (365 days).
+     deadline (365 days). (Today `lock` refuses a signer equal to the DAO, takes the callback fee and a minimum amount
+     of 0.01 token, so the account needs a second address as signer; the test uses one.)
   2. Every `RESYNC_COOLDOWN` period, it re-announces the N escrows. Each re-announcement is accepted: the cooldown
      is counted per escrow, not per account.
   3. The relay pays N reactions per period (billed in lREACT), forever. The attacker only pays the gas of the
@@ -157,7 +162,7 @@ Details of the proven defenses:
 - **Severity**: low
 - **Contract · function**: `EscrowReactiveRelay._onSkipped` (decrement of `refundAttempts` on LOCKED state) and
   `_onResynced` (re-announcing a LOCKED escrow does not carry the "proof validated at the verifier" information)
-- **Step-by-step scenario**:
+- **Step-by-step scenario** (before the fix):
   1. The proof is validated, but the relay misses `MilestoneVerified`, and nobody calls `recordVerification`.
   2. The deadline passes and the CRON requests `refundExpired`. The escrow skips it (proof validated) with the
      LOCKED state, and the relay decrements `refundAttempts`.
@@ -165,13 +170,19 @@ Details of the proven defenses:
      delivered callback is billed to the escrow's gas. Re-announcing does not change this.
   4. Remedy open to anyone: `recordVerification`, which emits EscrowVerified and triggers the release. The test
      checks it.
-- **Test**: `test_Finding_VerifiedAtVerifierMissed_RefundRetriesUnbounded`
-- **Proposed fix**: in `_onSkipped`, only decrement if the deadline seen by the relay is after `block.timestamp`
-  (the real clock-skew case). Other options: have `CallbackSkipped` carry the reason for the skip, or have
-  `resyncTerms` announce the verifier's status (`isVerified`, `proofHashOf`) for a LOCKED escrow.
-- **Status**: accepted for the submission cut. Rationale: the beneficiary has every reason to call
-  `recordVerification` (or a third party does), which stops the loop; the rate is bounded to 1 request per
-  `RETRY_BLOCKS`. The defect predates v2 (status *inferred*), and the re-announcement does not repair it.
+- **Test**: `test_Finding_VerifiedAtVerifierMissed_RefundRetriesUnbounded` (the name is kept; since the fix it asserts
+  that refund requests stay within `MAX_ATTEMPTS` and that the relay releases the escrow, once).
+- **Fix options considered** (when the review was written): in `_onSkipped`, only decrement if the deadline seen by the
+  relay is after `block.timestamp` (the real clock-skew case). Other options: have `CallbackSkipped` carry the reason for
+  the skip, or have `resyncTerms` announce the verifier's status (`isVerified`, `proofHashOf`) for a LOCKED escrow.
+- **Status**: accepted for the submission cut when this review was written (rationale: the beneficiary has every reason
+  to call `recordVerification`, or a third party does, which stops the loop; the rate was bounded to 1 request per
+  `RETRY_BLOCKS`; the defect predates v2, status *inferred*). **Fixed in the third version** (control audit M6), by two
+  changes: `DAOEscrow.refundExpired` on a LOCKED escrow whose proof the verifier has already validated records VERIFIED
+  (`EscrowVerified` carries the proofHash) and answers `CallbackSkipped` with state VERIFIED, so the relay requests the
+  release and stops asking for a refund; and a refund skipped on a LOCKED escrow (clock skew) gives its attempt back at
+  most `MAX_REFUND_SKIPS` (3) times per escrow, so a refund is requested at most `MAX_ATTEMPTS + MAX_REFUND_SKIPS`
+  times between two deadline changes.
 
 ## 6. Low and info findings
 
@@ -179,8 +190,8 @@ Details of the proven defenses:
 |---|---|---|---|
 | F2 | low | re-arming MAX_ATTEMPTS through re-announcement | sheet §F2 |
 | F4 | low | beneficiary = escrow | sheet §F4 |
-| F5 | low | refund loop on a validated but missed proof | sheet §F5 |
-| I1 | info | The frozen v1 ABI list does not include `resyncTerms`, `EscrowResynced`, `lastResyncAt` or `RESYNC_COOLDOWN`; `packages/contracts/abi/DAOEscrow.json` contains them, as does the node ABI test. They are the documented v2 ABI additions (spec §13). | — |
+| F5 | low | refund loop on a validated but missed proof (fixed in the third version) | sheet §F5 |
+| I1 | info | The frozen v1 ABI list does not include `resyncTerms`, `EscrowResynced`, `lastResyncAt` or `RESYNC_COOLDOWN`; `packages/contracts/abi/DAOEscrow.json` contains them, as does the node ABI test. They are the documented v2 ABI additions (version labels at the top of `docs/ESCROW-SPEC.md`). The third-version additions (`callbackFee`, `depositGas`, `totalOwed`, `withdrawCredit`…) are in `deployments/abi/v3/DAOEscrow.json`, not in that file. | — |
 | I2 | info | Exact cooldown boundary. Spec §4.1 says `ResyncCooldown(uint64)` "gives the next possible time"; the code accepts at `nextAt` and rejects at `nextAt - 1`. Compliant, proven. | `test_Defense_CooldownExactBoundary`, `testFuzz_CooldownBoundary` |
 | I3 | info | "A second release reverts." `claimFallback` does revert (`NotVerified`), but a second `releaseFunds` callback is skipped without reverting (`CallbackSkipped`), as spec §4.1 and §5 invariant 8 require. No second transfer in either case. | `test_Defense_DoubleRelease` |
 | I4 | info | `FallbackClaimed` is always emitted together with `FundsReleased` (spec §4.1). The "single outcome" invariant is therefore expressed as FundsReleased + FundsRefunded ≤ 1 and FallbackClaimed ≤ FundsReleased. | `invariant_ResyncSingleOutcome` |
@@ -210,5 +221,6 @@ interpretation.
 ## 9. Outcome
 
 F1, F2, F3 and F4 are fixed in the code before the v2 redeployment of the three stacks; their observation tests were
-replaced by defense tests (`test_Defense_*`). F5 stays accepted for the submission cut (rationale above:
-`recordVerification`, open to anyone, stops the loop).
+replaced by defense tests (`test_Defense_*`). F5 was accepted when this review was written (`recordVerification`, open
+to anyone, stops the loop) and was fixed in the third version: its test was rewritten to assert the fixed behavior but
+keeps its original name.

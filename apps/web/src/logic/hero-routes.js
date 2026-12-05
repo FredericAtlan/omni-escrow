@@ -31,9 +31,9 @@ export const HOME_CARD_IDS = Object.freeze(['P1', 'P4', 'SP']);
 export const SIGNED_PLAN_HREF = routeHash(PLAN_SIGN);
 
 /**
- * 'Real run' of the signed-plan card: the tracking address of the first recorded signed-plan run
+ * 'Check the proofs' of the signed-plan card: the tracking address of the first recorded signed-plan run
  * (liveScenarios.SP1 of the live deployment record), or null when none is recorded (the card then shows no
- * 'Real run' button).
+ * proofs menu button).
  */
 export function signedRealRunHref(registry) {
   const hash = registry?.liveScenarios?.SP1?.trackingHash;
@@ -42,7 +42,7 @@ export function signedRealRunHref(registry) {
 
 /**
  * Recorded signed-plan runs of the live deployment record, in order (SP1, SP2, ...): [{ key, name, href }], only those
- * with a tracking address. The 'Real run' of the signed-plan card offers one entry per run.
+ * with a tracking address. Kept for the record; the menu of the signed-plan card reads recordedSignedRuns (logic/project-table.js).
  */
 export function signedRealRuns(registry) {
   const live = registry?.liveScenarios ?? {};
@@ -53,7 +53,7 @@ export function signedRealRuns(registry) {
   }));
 }
 
-/** Links of the hero cards: 'The plan' opens the plan view, 'Replay in 3D' the 3D scene (plan view without WebGL). */
+/** Links of the hero cards: 'See the plan' opens the plan view, 'Watch in 3D' the 3D scene (plan view without WebGL). */
 export const P4_PLAN_HREF = './pool-3d.html?scenario=P4';
 export const P4_3D_HREF = './pool-3d.html?scenario=P4&view=3d';
 export const P1_PLAN_HREF = './pool-3d.html?scenario=P1';
@@ -62,13 +62,13 @@ export const P1_3D_HREF = './pool-3d.html?scenario=P1&view=3d';
 /** The one class of every button of the two hero cards (its font-size lives in launchpad.css, nowhere else). */
 export const HERO_CARD_LINK_CLASS = 'home-hero-card-link';
 
-/** 'The plan' is offered for P1 only if the 3D page opens the 3D planning of P1 for ?scenario=P1. */
+/** 'See the plan' is offered for P1 only if the 3D page opens the 3D planning of P1 for ?scenario=P1. */
 export function p1HasPlanView() {
   const entry = resolveEntry(P1_PLAN_HREF.slice(P1_PLAN_HREF.indexOf('?')));
   return entry.scenario === 'P1' && entry.screen === 'planning';
 }
 
-/** Screen of the 3D page a hero link opens ('planning' for 'The plan', 'animation' for 'Replay in 3D'), or null. */
+/** Screen of the 3D page a hero link opens ('planning' for 'See the plan', 'animation' for 'Watch in 3D'), or null. */
 export function heroLinkScreen(href) {
   const i = String(href).indexOf('pool-3d.html');
   if (i < 0) return null;
@@ -94,8 +94,8 @@ const button = (key, labelKey, href, primary = false) =>
  * proof line of the real run, shown only when P1 ran on testnet) and 'I buy the kit and hire the trades' (P4, figures
  * counted from config/stream-scenarios.json, badge 'Simulated' while no run P4R is recorded, otherwise its proof line
  * first, with the live dot). No amount here.
- * Buttons, same class and same order on both cards: 'The plan' (P1 only when ?scenario=P1 opens its plan view),
- * 'Replay in 3D' (the one primary button), 'Real run' (the cockpit's recorded run with its audit window open, only
+ * Buttons, same class and same order on both cards: 'See the plan' (P1 only when ?scenario=P1 opens its plan view),
+ * 'Watch in 3D' (the one primary button), 'Check the proofs' (the cockpit's recorded run with its audit window open, only
  * once the scenario ran on testnet). 'Try with your wallet' left the P1 card when the signed plan came: the
  * pre-filled form stays reachable from the pool project's screen ('Try it yourself').
  */
@@ -128,14 +128,17 @@ export function heroCards(liveScenarios = null, scenario = P4) {
 
 /** The three steps of the hero, aligned on its animation: lock once, approve → paid, missed deadline → back. */
 /**
- * The hero title cut into plain text and its two accents (the two ways to pay): 'per task' in violet,
- * 'continuously' in green (plan.css). A title without them comes back whole.
- * @returns {{ text: string, accent?: 'step'|'second' }[]}
+ * The hero title cut into plain text and its accents (the ways to pay): 'per task' in violet, 'continuously' in
+ * green and, when the title says it after them, 'on a signed plan' in blue (plan.css). A title without the first
+ * two comes back whole; one without the third keeps its two accents as before.
+ * @returns {{ text: string, accent?: 'step'|'second'|'signed' }[]}
  */
 export function heroTitleParts(title) {
   const m = /^(.*?)(per task)(.*?)(continuously)(.*)$/i.exec(String(title));
   if (!m) return [{ text: String(title) }];
-  return [{ text: m[1] }, { text: m[2], accent: 'step' }, { text: m[3] }, { text: m[4], accent: 'second' }, { text: m[5] }]
+  const tail = /^(.*?)(on a signed plan)(.*)$/i.exec(m[5]);
+  const rest = tail ? [{ text: tail[1] }, { text: tail[2], accent: 'signed' }, { text: tail[3] }] : [{ text: m[5] }];
+  return [{ text: m[1] }, { text: m[2], accent: 'step' }, { text: m[3] }, { text: m[4], accent: 'second' }, ...rest]
     .filter((p) => p.text);
 }
 

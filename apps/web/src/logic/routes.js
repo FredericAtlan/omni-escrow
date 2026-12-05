@@ -64,6 +64,14 @@ export const PLAN_QUICK = Object.freeze({ screen: 'planNew', quick: true });
 /** Signed plan, a new draft (#/plan/sign): the homeowner writes the plan the three parties will sign. */
 export const PLAN_SIGN = Object.freeze({ screen: 'planSign' });
 
+/** Signed plan, new flow (#/plan/flow, #/plan/flow?d=…): same agreement as #/plan/sign, on the one-step-at-a-time screen. */
+export const PLAN_FLOW = Object.freeze({ screen: 'planFlow' });
+export function planFlowRoute(d) {
+  if (d === undefined || d === null) return PLAN_FLOW;
+  const agreement = agreementFromSignHash(`#/plan/sign?d=${d}`);
+  return agreement ? Object.freeze({ screen: 'planFlow', d: String(d), agreement }) : null;
+}
+
 /**
  * Signed plan received by link (#/plan/sign?d=…, logic/signed-plan-link.js): the review of the agreement. A d that
  * does not decode gives null (parseRoute then opens the home page).
@@ -91,6 +99,8 @@ export function parseRoute(hash) {
   if (path === '/tour') return TOUR;
   if (path === '/plan/new') return PLAN_NEW;
   if (path === '/plan/quick') return PLAN_QUICK;
+  if (path === '/plan/flow') return PLAN_FLOW;
+  if (path.startsWith('/plan/flow?d=')) return planFlowRoute(path.slice('/plan/flow?d='.length)) ?? HOME;
   if (path === '/plan/sign') return PLAN_SIGN;
   if (path.startsWith('/plan/sign?d=')) return planSignRoute(path.slice('/plan/sign?d='.length)) ?? HOME;
   if (path.startsWith('/plan/new?')) return planNewRoute(new URLSearchParams(path.slice('/plan/new?'.length)).get('preset'));
@@ -150,6 +160,7 @@ export function truthfulStreamRoute(route, shown) {
 export function routeHash(route) {
   if (route.screen === 'tour') return '#/tour';
   if (route.screen === 'planNew' && route.quick) return '#/plan/quick';
+  if (route.screen === 'planFlow') return route.d ? `#/plan/flow?d=${route.d}` : '#/plan/flow';
   if (route.screen === 'planSign') return route.d ? `#/plan/sign?d=${route.d}` : '#/plan/sign';
   if (route.screen === 'planNew') return route.preset ? `#/plan/new?preset=${route.preset}` : '#/plan/new';
   if (route.screen === 'planYours') return route.hash;

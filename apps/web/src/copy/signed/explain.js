@@ -1,0 +1,21 @@
+// Copy of the signed plan (explain part: step bar, blocks, form hints). Merged into COPY by copy/en-signed.js.
+export default Object.freeze({
+  'signed.explain.bar.1': 'Plan',
+  'signed.explain.bar.2': 'Wallets and funds',
+  'signed.explain.bar.3': 'Timeline',
+  'signed.explain.bar.4': 'Sign and lock',
+  'signed.explain.bar.5': 'Follow and proofs',
+  'signed.explain.bar.aria': 'Steps of the signed plan',
+  'signed.explain.done': 'Done',
+  'signed.explain.edit': 'Edit',
+  'signed.explain.close': 'Close',
+  'signed.explain.block.1.intro': 'The plan lists the steps of the work, the amount of each one, and the dates that decide who gets what. Once the three parties have signed it, it is locked as escrows: one per step and per penalty tranche. Until then, nothing moves.',
+  'signed.explain.block.2.intro': 'Three different wallets take part. The Homeowner pays, the Trade receives the payments, and Who approves confirms that the work is done. Each wallet needs the tokens and the network fees shown below.',
+  'signed.explain.hint.name': 'The name the three parties see on the plan. Example: Kitchen refit.',
+  'signed.explain.hint.parties': 'Homeowner pays the escrows, Trade receives the payments, Who approves confirms the work. Use three different wallets.',
+  'signed.explain.hint.step': 'One part of the work, with its own amount and label. It is paid in full if it is approved in time. Example: Cabinets, 0.20 tokens.',
+  'signed.explain.hint.dates': 'Minutes counted from the lock. The step is paid in full if approved before the planned minute; whatever is left comes back after the final minute. Example: planned 3, final 10.',
+  'signed.explain.hint.penalty': 'Each tranche is a share of the step that goes back to the Homeowner for every late interval. Example: 2 tranches of 5 % every 2 minutes.',
+  'signed.explain.draft.fill': 'Fill in the plan above: this block appears here as soon as the plan is valid.',
+  'signed.explain.draft.next': 'Next: click "Review and sign" under the plan, then each of the three wallets signs it.',
+});

@@ -15,6 +15,7 @@
 .home-hero-title { font-size: 32px; line-height: 1.15; margin: var(--oe-space-2) 0; color: var(--oe-text); text-transform: uppercase; letter-spacing: 0.01em; }
 .home-hero-title .is-step { color: var(--oe-accent); }
 .home-hero-title .is-second { color: var(--oe-state-released); }
+.home-hero-title .is-signed { color: var(--oe-state-verified); }
 .home-hero-stats { margin-top: var(--oe-space-5); }
 
 .home-anim {
@@ -424,17 +425,28 @@
 .plan-summary__detail { display: block; margin-top: var(--oe-space-1); font-size: var(--oe-fs-sm); font-weight: 400; color: var(--oe-text-muted); }
 
 /* ---------- Home hero: three illustrated steps, proof line, discreet 'plan your own' link (fits 1280×720) ---------- */
-/* Title block on the left, the three steps on its right (one column below 760 px). */
-.home-hero-top { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--oe-space-6); align-items: center; }
-.home-hero-top .home-hero-steps { margin: 0; }
-/* The budget animation first, then the two scenario cards. */
-.home-hero-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--oe-space-3); align-items: stretch; margin: var(--oe-space-5) 0 var(--oe-space-4); }
-.home-hero-row .home-hero-cards { margin: 0; }
-.home-hero-row .home-anim { order: -1; grid-template-columns: 72px minmax(0, 1fr); gap: var(--oe-space-3); padding: var(--oe-space-3); }
-.home-hero-row .home-anim-vault { height: 100%; min-height: 120px; }
-.home-hero-row .home-anim-step { padding: 6px var(--oe-space-2); font-size: var(--oe-fs-sm); }
-.home-hero-steps { list-style: none; margin: 0 0 var(--oe-space-3); padding: 0; display: grid; gap: var(--oe-space-2); }
-.home-hero-step { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: var(--oe-space-3); }
+/* Under the title, one row: 'Where the budget goes' (the Budget schema) on the left, the three promises stacked on its
+   right; one column below 900 px. */
+.home-hero-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--oe-space-4); align-items: stretch; margin: var(--oe-space-4) 0; }
+.home-budget {
+  display: flex; flex-direction: column; gap: var(--oe-space-2); min-width: 0; padding: var(--oe-space-4);
+  border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: var(--oe-surface);
+}
+.home-budget .lp-eyebrow { margin: 0; }
+.home-budget-title { margin: 0; font-size: var(--oe-fs-xl); line-height: 1.2; color: var(--oe-text); }
+.home-budget-lead { margin: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
+.home-budget .home-anim { flex: 1; margin-top: var(--oe-space-2); padding: 0; border: 0; background: none; grid-template-columns: 120px minmax(0, 1fr); }
+.home-budget .home-anim-vault { height: 100%; min-height: 120px; }
+.home-budget .home-anim-step { padding: 6px var(--oe-space-2); font-size: var(--oe-fs-sm); }
+@media (max-width: 480px) {
+  .home-budget .home-anim { grid-template-columns: 64px minmax(0, 1fr); }
+}
+/* The three promises: one framed line each, the same height, stacked. */
+.home-hero-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-rows: 1fr; gap: var(--oe-space-3); }
+.home-hero-step {
+  display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: var(--oe-space-3); min-width: 0;
+  padding: var(--oe-space-3); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: var(--oe-surface);
+}
 .home-hero-step-icon {
   display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px;
   border-radius: var(--oe-radius-pill); border: 1px solid var(--oe-border); background: var(--oe-surface); color: var(--oe-state-locked);
@@ -448,12 +460,15 @@
 .home-hero-proof-link { color: var(--oe-accent); font-weight: 600; }
 /* "Or plan your own project": a full button (same look as "Try it with your wallet"), not a footnote. */
 
+/* One column under 900 px: the budget schema, then the promises. */
+@media (max-width: 900px) {
+  .home-hero-row { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* ---------- 390 px ---------- */
 @media (max-width: 760px) {
   .home-hero { grid-template-columns: minmax(0, 1fr); padding: var(--oe-space-4) 16px; }
   .home-hero-title { font-size: 24px; }
-  .home-hero-top { grid-template-columns: minmax(0, 1fr); gap: var(--oe-space-3); }
-  .home-hero-row { grid-template-columns: minmax(0, 1fr); }
   .home-hero-step-icon { width: 32px; height: 32px; }
   .home-hood { padding: var(--oe-space-5) 16px; }
   .plan-screen { padding: var(--oe-space-3) 16px var(--oe-space-5); }
@@ -620,3 +635,10 @@
 .projects-row-actions .wallet-run-actions { display: contents; }
 .projects-row-actions button { width: 100%; min-height: var(--oe-target); padding: 0 var(--oe-space-2); font-size: var(--oe-fs-xs); justify-content: flex-start; }
 .projects-empty { color: var(--oe-text-muted); text-align: center; }
+
+/* 'Your projects': recorded signed-plan runs, read-only examples under the table. */
+.projects-recorded { margin-top: var(--oe-space-5); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: var(--oe-surface); padding: var(--oe-space-4); }
+.projects-recorded h3 { margin: 0 0 var(--oe-space-1); font-size: var(--oe-fs-md); }
+.projects-recorded-list { list-style: none; margin: var(--oe-space-3) 0 0; padding: 0; display: grid; gap: var(--oe-space-2); }
+.projects-recorded-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--oe-space-2) var(--oe-space-4); font-size: var(--oe-fs-sm); color: var(--oe-text-muted); }
+.projects-recorded-list li strong { color: var(--oe-text); }

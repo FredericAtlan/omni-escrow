@@ -18,6 +18,8 @@ export default Object.freeze({
   'signed.review.action.sign': 'Sign the plan',
   'signed.review.action.signing': 'Waiting for your wallet…',
   'signed.review.action.propose': 'Propose a change',
+  'signed.review.action.proposeComplete': 'Change the plan (erases the 3 signatures)',
+  'signed.review.confirm.propose': 'Changing the plan erases the three signatures: everyone will have to sign the new version again. Continue?',
   'signed.review.action.copy': 'Copy the link',
   'signed.review.action.copied': 'Copied',
   'signed.review.action.lock': 'Lock the plan',

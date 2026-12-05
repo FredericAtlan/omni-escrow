@@ -59,7 +59,7 @@ test('journey:without WebGL or under reduced motion the flat fallback, which kee
   assert.equal([...flat.matchAll(/data-proof-link=/g)].length, 17);
 });
 
-test('entry:The plan → planning, Replay in 3D → animation, for P1 and P4; the hero links are unchanged', () => {
+test('entry:See the plan → planning, Watch in 3D → animation, for P1 and P4; the hero links are unchanged', () => {
   assert.deepEqual({ ...heroLinkScreen(P1_PLAN_HREF) }, { scenario: 'P1', screen: 'planning', auto: false });
   assert.deepEqual({ ...heroLinkScreen(P4_PLAN_HREF) }, { scenario: 'P4', screen: 'planning', auto: false });
   // 20/11: 'Replay in 3D' opens the plan too; Play starts the animation (it opened the animation at once).
@@ -68,11 +68,11 @@ test('entry:The plan → planning, Replay in 3D → animation, for P1 and P4; th
   const [p1, p4] = heroCards(CONFIG);
   const hrefs = (c) => Object.fromEntries(c.links.map((l) => [l.label, l.href]));
   assert.deepEqual(hrefs(p1), {
-    'The plan': './pool-3d.html?scenario=P1', 'Replay in 3D': './pool-3d.html?scenario=P1&view=3d',
-    'Real run': '#/scenario/P1/real-run?audit=1',
+    'See the plan': './pool-3d.html?scenario=P1', 'Watch in 3D': './pool-3d.html?scenario=P1&view=3d',
+    'Check the proofs': '#/scenario/P1/real-run?audit=1',
   });
   assert.deepEqual(hrefs(p4), {
-    'The plan': './pool-3d.html?scenario=P4', 'Replay in 3D': './pool-3d.html?scenario=P4&view=3d', 'Real run': '#/scenario/P4/real-run?audit=1',
+    'See the plan': './pool-3d.html?scenario=P4', 'Watch in 3D': './pool-3d.html?scenario=P4&view=3d', 'Check the proofs': '#/scenario/P4/real-run?audit=1',
   });
 });
 

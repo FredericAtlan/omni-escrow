@@ -1,7 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { t } from '../copy/en.js';
-import { useWalletConnection } from '../hooks/wallet-connection.jsx';
 import '../signed-plan-review.css';
 
 const ROLES = ['homeowner', 'trade', 'approver'];
@@ -10,50 +8,22 @@ const SIGNATURE_ICON = { valid: 'check', missing: 'pending', invalid: 'cross' };
 const middle = (text) => (typeof text === 'string' && text.length > 20 ? `${text.slice(0, 10)}…${text.slice(-8)}` : text);
 
 /**
- * Read-only review of a signed plan: the guide, the plan, the signatures and the actions.
- * props: state (useSignedPlan), guide (agreementGuide), decimals, symbol, canLock, onLock, onPropose.
+ * Read-only review of a signed plan: the plan and the table of signatures, with 'Propose a change'. The buttons that
+ * move the plan forward (connect, sign, lock, copy the link) are in 'What to do now' on the page.
+ * props: state (useSignedPlan), symbol, onPropose.
  */
-export default function SignedPlanReview({ state, guide, symbol = '', canLock = false, onLock, onPropose }) {
-  const { chainOk, account, switchChain } = useWalletConnection();
-  const [copied, setCopied] = useState(false);
-  const timer = useRef(null);
-  useEffect(() => () => clearTimeout(timer.current), []);
+export default function SignedPlanReview({ state, symbol = '', onPropose }) {
   if (!state) return null;
-  const { agreement, hash, status, role, busy, error, sign, shareHash } = state;
+  const { agreement, hash, status, role } = state;
+  // Once the three signatures are there, any change erases them all (the fingerprint changes): ask first.
+  const askPropose = () => {
+    if (!status.complete || window.confirm(t('signed.review.confirm.propose'))) onPropose();
+  };
   const { plan } = agreement;
-  const link = `${window.location.origin}${window.location.pathname}${shareHash}`;
-  const locked = guide?.phase === 'locked';
   const penalty = plan.penalty ?? { tranches: 0 };
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  };
-
   return (
-    <section className="signed-review" aria-labelledby="signed-review-guide-title">
-      {guide && (
-        <div className="signed-review-guide" aria-live="polite">
-          <h2 id="signed-review-guide-title" className="signed-review-guide-head">{t('signed.guide.heading')}</h2>
-          <p className="signed-review-guide-now"><Icon name="bolt" size={16} /> {t(guide.title.key, guide.title.params)}</p>
-          {guide.use && <p className="signed-review-guide-use">{t(guide.use.key, { address: guide.use.params.address })}</p>}
-          <ol className="signed-review-guide-items">
-            {guide.items.map((it) => (
-              <li key={it.key} className={`signed-review-guide-item is-${it.state}`}>
-                <span className="signed-review-guide-state">{t(`signed.guide.state.${it.state}`)}</span>
-                <span>{t(it.key, it.params)}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
-
+    <section className="signed-review">
       <div className="signed-review-plan">
         <h3 className="signed-review-title">{plan.name}</h3>
         <p className="signed-review-meta">{t('signed.review.plan.version', { n: plan.revision })}</p>
@@ -100,36 +70,13 @@ export default function SignedPlanReview({ state, guide, symbol = '', canLock = 
         </ul>
       </div>
 
-      <div className="signed-review-actions">
-        {role && status[role] !== 'valid' && !locked && (
-          chainOk || !account ? (
-            <button type="button" className="signed-review-btn is-primary" onClick={sign} disabled={busy}>
-              {busy ? t('signed.review.action.signing') : t('signed.review.action.sign')}
-            </button>
-          ) : (
-            <button type="button" className="signed-review-btn is-primary" onClick={switchChain}>
-              {t('signed.review.action.switchChain')}
-            </button>
-          )
-        )}
-        {role && !locked && (
-          <button type="button" className="signed-review-btn" onClick={onPropose}>{t('signed.review.action.propose')}</button>
-        )}
-        <button type="button" className="signed-review-btn" onClick={copy}>
-          <Icon name="external" size={14} /> {copied ? t('signed.review.action.copied') : t('signed.review.action.copy')}
-        </button>
-        {canLock && (
-          <button type="button" className="signed-review-btn is-primary" onClick={onLock}>
-            <Icon name="lock" size={14} /> {t('signed.review.action.lock')}
+      {role && (
+        <div className="signed-review-actions">
+          <button type="button" className="signed-review-btn" onClick={askPropose}>
+            {status.complete ? t('signed.review.action.proposeComplete') : t('signed.review.action.propose')}
           </button>
-        )}
-      </div>
-      <label className="signed-review-link">
-        <span>{t('signed.review.link.label')}</span>
-        <input type="text" readOnly value={link} onFocus={(e) => e.target.select()} />
-      </label>
-
-      {error && <p className="signed-review-error" role="alert"><Icon name="cross" size={14} /> {error}</p>}
+        </div>
+      )}
     </section>
   );
 }

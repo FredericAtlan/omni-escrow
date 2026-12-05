@@ -1,0 +1,21 @@
+// Copy of the signed plan (timeline part). Merged into COPY by copy/en-signed.js.
+export default Object.freeze({
+  'signed.timeline.title': 'Timeline',
+  'signed.timeline.intro': 'The timeline shows when each escrow of the plan is due, counted in minutes after the lock. Each step is paid to the Trade when Who approves releases it before its planned date. Each penalty tranche not released by its date goes back to the Homeowner, and the principal is due by the final date.',
+  'signed.timeline.before': 'Before the lock',
+  'signed.timeline.sign.homeowner': 'Homeowner signs the plan',
+  'signed.timeline.sign.trade': 'Trade signs the plan',
+  'signed.timeline.sign.approver': 'Who approves signs the plan',
+  'signed.timeline.lock': 'Lock the escrows',
+  'signed.timeline.axis': 'Minutes after the lock',
+  'signed.timeline.point': '{label}: minute {minute}, {amount} {symbol}, {state}',
+  'signed.timeline.state.planned': 'planned',
+  'signed.timeline.state.done': 'paid to the Trade',
+  'signed.timeline.state.late': 'returned to the Homeowner',
+  'signed.timeline.state.now': 'approved, payout pending',
+  'signed.timeline.segments': 'Phases',
+  'signed.timeline.segment.paid': 'Paid in full',
+  'signed.timeline.segment.lost': 'Tranches returned: {percent}% of each step',
+  'signed.timeline.segment.final': 'Until the final date',
+  'signed.timeline.range': '{from} to {to} min',
+});

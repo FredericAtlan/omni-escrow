@@ -49,3 +49,16 @@ test('the table is shown for Plan your own, with its copy', () => {
   assert.ok(keys.length >= 25);
   for (const k of keys) assert.doesNotMatch(COPY[k], /DAO|beneficiar|signer/i, k);
 });
+
+test('recordedSignedRuns lists the signed-plan runs of the registry as read-only examples', async () => {
+  const { recordedSignedRuns } = await import('../apps/web/src/logic/project-table.js');
+  const { readFileSync } = await import('node:fs');
+  const live = JSON.parse(readFileSync(new URL('../deployments/testnet.json', import.meta.url), 'utf8'));
+  const runs = recordedSignedRuns(live);
+  assert.deepEqual(runs.map((r) => r.key), ['SP1', 'SP2']);
+  assert.equal(runs[0].range, '#91 to #96');
+  assert.deepEqual([runs[0].paid, runs[0].refunded, runs[1].paid, runs[1].refunded], [5, 1, 1, 2]);
+  assert.ok(runs.every((r) => r.href.startsWith('#/plan/yours?')));
+  assert.deepEqual([...recordedSignedRuns({})], []);
+  assert.deepEqual([...recordedSignedRuns({ liveScenarios: { SP1: { trackingHash: 'https://x' } } })], []);
+});

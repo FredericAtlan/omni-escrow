@@ -20,8 +20,8 @@ const CSS = read('apps', 'web', 'src', 'launchpad.css');
 const MAIN = read('apps', 'web', 'src', 'pool3d', 'main.js');
 const CONFIG = JSON.parse(read('config', 'live-scenarios.json'));
 
-test('the title speaks of both ways to pay', () => {
-  assert.equal(t('home.hero.title'), 'Build a pool. The budget is locked; Reactive pays each trade — per task or continuously.');
+test('the title speaks of the three ways to pay', () => {
+  assert.equal(t('home.hero.title'), 'Build a pool. The budget is locked; Reactive pays each trade — per task, continuously or on a signed plan.');
 });
 
 test('two cards, side by side, with the labels of the 3D entry card', () => {
@@ -37,12 +37,12 @@ test('two cards, side by side, with the labels of the 3D entry card', () => {
   assert.equal((CODE.match(/<article\b[^>]*className=\{`home-hero-card /g) ?? []).length, 1);
   assert.match(CODE, /\{cards\.map\(\(card\) => \(/);
   assert.match(CSS, /\.home-hero-cards \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
-  // Signed plan (03/12): a third card; one row from 1100 px, two columns from 700 px, stacked below.
+  // Signed plan (03/12): a third card; one row from 1100 px, two columns from 900 px (05/12: was 700), stacked below.
   assert.match(CSS, /@media \(min-width: 1100px\) \{\s*\.home-hero-cards \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/, 'three on one row');
-  assert.match(CSS, /@media \(max-width: 699px\) \{\s*\.home-hero-cards \{ grid-template-columns: minmax\(0, 1fr\); \}/, 'stacked on phones');
+  assert.match(CSS, /@media \(max-width: 899px\) \{\s*\.home-hero-cards \{ grid-template-columns: minmax\(0, 1fr\); \}/, 'stacked under 900 px');
 });
 
-test('P1 card: fact line of the real run, Real run and Replay in 3D as card buttons', () => {
+test('P1 card: fact line of the real run, Check the proofs and Watch in 3D as card buttons', () => {
   const links = homeHeroLinks(CONFIG);
   assert.equal(t(links.proof.textKey), 'Tested for real on Ethereum Sepolia: 6 escrows, 5 steps paid by Reactive Network, 1 refund by the Reactive cron, re-assigned to a new trade.');
   assert.equal(t(links.proof.linkKey), 'Real run, with proofs');
@@ -50,14 +50,14 @@ test('P1 card: fact line of the real run, Real run and Replay in 3D as card butt
   assert.deepEqual([...p1.facts], [t(links.proof.textKey)]);
   assert.equal(p1.live, true);
   const byKey = Object.fromEntries(p1.links.map((l) => [l.key, l]));
-  assert.equal(byKey.proofs.label, 'Real run');
+  assert.equal(byKey.proofs.label, 'Check the proofs');
   assert.equal(byKey.proofs.href, links.proof.href);
-  assert.equal(byKey.see3d.label, 'Replay in 3D');
+  assert.equal(byKey.see3d.label, 'Watch in 3D');
   assert.equal(byKey.see3d.href, './pool-3d.html?scenario=P1&view=3d');
   assert.match(CODE, /className=\{`\$\{HERO_CARD_LINK_CLASS\}\$\{l\.primary \? ' is-primary' : ''\}`\} href=\{l\.href\}>\{l\.label\}<\/a>/);
 });
 
-test('P4 card: 8 steps, 7 trades, 2 paid by the day, materials bought directly, no badge once run, proof line first, The plan, Replay in 3D and Real run', () => {
+test('P4 card: 8 steps, 7 trades, 2 paid by the day, materials bought directly, no badge once run, proof line first, See the plan, Watch in 3D and Check the proofs', () => {
   const p4 = heroCards(CONFIG)[1];
   assert.deepEqual({ ...heroCardCounts() }, { steps: 8, trades: 7, byDay: 2 });
   assert.equal(t('home.hero.p4.facts', heroCardCounts()), '8 steps, 7 trades, 2 paid continuously (money flows every second), materials bought directly.');
@@ -71,9 +71,9 @@ test('P4 card: 8 steps, 7 trades, 2 paid by the day, materials bought directly, 
   assert.equal(t('home.hero.p4.badge'), 'Simulated');
   assert.equal('badge' in p4, false);
   assert.deepEqual(p4.links.map((l) => [t(l.labelKey), l.href]), [
-    ['The plan', './pool-3d.html?scenario=P4'],
-    ['Replay in 3D', './pool-3d.html?scenario=P4&view=3d'],
-    ['Real run', '#/scenario/P4/real-run?audit=1'],
+    ['See the plan', './pool-3d.html?scenario=P4'],
+    ['Watch in 3D', './pool-3d.html?scenario=P4&view=3d'],
+    ['Check the proofs', '#/scenario/P4/real-run?audit=1'],
   ]);
   assert.equal(P4_PLAN_HREF, './pool-3d.html?scenario=P4');
   assert.equal(P4_3D_HREF, './pool-3d.html?scenario=P4&view=3d');

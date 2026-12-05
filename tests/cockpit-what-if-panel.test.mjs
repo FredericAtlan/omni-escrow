@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { t } from '../apps/web/src/copy/en.js';
 import { parseRoute } from '../apps/web/src/logic/routes.js';
 import { SCENARIOS } from '../apps/web/src/logic/scenarios.js';
-import { panelFor, rowIds, selectNext, selectPrev, whatIfKey, whatIfModel } from '../apps/web/src/logic/what-if.js';
+import { panelFor, rowIds, selectNext, selectPrev, signedCaseRows, whatIfKey, whatIfModel } from '../apps/web/src/logic/what-if.js';
+import { recordedSignedRuns } from '../apps/web/src/logic/project-table.js';
 import { read } from './cockpit-scenario-helpers.mjs';
 
 const CONFIG = JSON.parse(read('config', 'live-scenarios.json'));
@@ -102,4 +103,26 @@ test('What if…?: the animated architecture right under the title, sticky; thre
   const css = read('apps', 'web', 'src', 'launchpad.css').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(css, /\.what-if-dock \{\n\s*position: sticky; top: 0;/);
   for (const a of panelFor('S1', {}).actions) assert.ok(a.hint, a.kind);
+});
+
+test('What if…?: the two recorded cases of the signed plan (A · Slight delay, B · Very late) open their tracking pages', () => {
+  const runs = recordedSignedRuns(JSON.parse(read('deployments', 'testnet.json')));
+  const rows = signedCaseRows(runs);
+  assert.deepEqual(rows.map((r) => r.title), ['A · Slight delay', 'B · Very late']);
+  assert.deepEqual(rows.map((r) => r.key), ['SP1', 'SP2']);
+  for (const [i, r] of rows.entries()) {
+    assert.equal(r.href, runs[i].href);
+    assert.ok(r.href.startsWith('#/plan/yours?'), 'the tracking page of the recorded run');
+    assert.ok(r.where && r.refunded, r.key);
+    assert.ok(Object.isFrozen(r));
+  }
+  assert.deepEqual(signedCaseRows([]), []);
+  assert.deepEqual(signedCaseRows(null), []);
+  // They are not scenarios of the catalog: the three groups, the arrow-key walk and the panel stay as they were.
+  assert.equal(rowIds(MODEL).some((id) => rows.some((r) => r.key === id)), false);
+  const section = read('apps', 'web', 'src', 'components', 'WhatIfSection.jsx');
+  assert.match(section, /signedCaseRows\(signedRuns \?\? recordedSignedRuns\(DEPLOYMENTS\.main\)\)/);
+  assert.match(section, /<a className="what-if-row what-if-case" href=\{c\.href\}/);
+  assert.match(section, /e\.target\.closest\('a'\)\) return;/);
+  assert.equal(t('whatIf.group.signed'), 'Signed plan');
 });

@@ -1,0 +1,26 @@
+/* 'How to use' of the signed plan: a button and a panel sliding in from the right (components/SignedPlanHowTo.jsx). */
+.signed-howto-open { margin: 0 0 var(--oe-space-3); }
+.signed-howto {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 60;
+  width: min(26rem, 100%); box-sizing: border-box; overflow-y: auto;
+  padding: var(--oe-space-4) var(--oe-space-5) var(--oe-space-6);
+  background: var(--oe-surface); color: var(--oe-text);
+  border-left: 1px solid var(--oe-border); box-shadow: var(--oe-shadow);
+  transform: translateX(100%); visibility: hidden;
+  transition: transform 0.2s ease, visibility 0s linear 0.2s;
+}
+.signed-howto.is-open { transform: none; visibility: visible; transition: transform 0.2s ease, visibility 0s; }
+@media (prefers-reduced-motion: reduce) { .signed-howto, .signed-howto.is-open { transition: none; } }
+.signed-howto-head { display: flex; align-items: center; justify-content: space-between; gap: var(--oe-space-2); margin-bottom: var(--oe-space-3); }
+.signed-howto-head h2 { margin: 0; font-size: var(--oe-fs-lg); }
+.signed-howto-close { width: var(--oe-target); min-height: var(--oe-target); justify-content: center; padding: 0; }
+.signed-howto section { margin-top: var(--oe-space-4); }
+.signed-howto h3 { margin: 0 0 var(--oe-space-1); font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--oe-state-verified); }
+.signed-howto p, .signed-howto li { margin: 0 0 var(--oe-space-2); font-size: var(--oe-fs-sm); line-height: 1.5; color: var(--oe-text-muted); }
+.signed-howto strong { color: var(--oe-text); }
+.signed-howto ul { margin: 0; padding-left: var(--oe-space-4); }
+.signed-howto-table { width: 100%; border-collapse: collapse; font-size: var(--oe-fs-sm); }
+.signed-howto-table caption { text-align: left; color: var(--oe-text-muted); font-size: var(--oe-fs-xs); padding-bottom: var(--oe-space-1); }
+.signed-howto-table th, .signed-howto-table td { text-align: left; padding: var(--oe-space-2); border-bottom: 1px solid var(--oe-border); vertical-align: top; }
+.signed-howto-table thead th { font-size: var(--oe-fs-xs); color: var(--oe-text-muted); }
+.signed-howto-table tbody th { font-weight: 600; color: var(--oe-text); }

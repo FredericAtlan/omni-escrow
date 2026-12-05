@@ -28,7 +28,7 @@ test("the home hero's P1 card links to the 3D page beside 'On-chain proofs'", ()
   const see3d = p1.links.find((l) => l.key === 'see3d');
   assert.equal(see3d.labelKey, 'home.hero.card.replay3d');
   assert.equal(see3d.label, t('home.hero.card.replay3d'));
-  assert.equal(see3d.label, 'Replay in 3D');
+  assert.equal(see3d.label, 'Watch in 3D');
   assert.equal(see3d.primary, true);
   assert.equal(see3d.href, './pool-3d.html?scenario=P1&view=3d');
   assert.match(see3d.href, /^\.\/pool-3d\.html\?/, 'relative URL');

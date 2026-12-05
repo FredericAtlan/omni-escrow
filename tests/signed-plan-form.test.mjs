@@ -69,3 +69,33 @@ test('the limits of the ladder bound the penalty choice and the add-step button'
   assert.match(SOURCE, /maxTranchesFor\(steps\.length\)/);
   assert.match(SOURCE, /steps\.length < maxStepsFor\(tranches\)/);
 });
+
+test('every free field of the form shows a typical value as a placeholder', () => {
+  const src = readFileSync(new URL('../apps/web/src/components/SignedPlanForm.jsx', import.meta.url), 'utf8');
+  for (const k of ['address', 'name', 'label', 'amount', 'planned', 'final', 'percent', 'every']) {
+    assert.ok(hasCopy(`signed.form.ph.${k}`), k);
+    assert.match(src, new RegExp(`placeholder=\\{t\\('signed.form.ph.${k}'\\)\\}`), k);
+  }
+  assert.equal((src.match(/placeholder=/g) ?? []).length, 8);
+});
+
+test('"Load an example" fills only the free fields of a draft, from copy keys', () => {
+  const src = read('../apps/web/src/components/SignedPlanForm.jsx');
+  assert.match(src, /onClick=\{loadExample\}/);
+  assert.match(src, /!propose && \(\s*<button type="button" className="signed-form-link" onClick=\{loadExample\}/);
+  const fn = src.slice(src.indexOf('const loadExample'), src.indexOf('const partyInput'));
+  for (const k of ['name', 'label']) assert.ok(hasCopy(`signed.form.example.${k}`), k);
+  assert.match(fn, /\.\.\.plan,/);
+  assert.doesNotMatch(fn, /homeowner|trade|approver|escrow/, 'parties and escrow are left alone');
+  assert.ok(hasCopy('signed.form.example'));
+});
+
+test('the grey typical values and the example are the same quick test (0.20, dates 3 and 10, every 2 minutes)', () => {
+  const src = read('../apps/web/src/components/SignedPlanForm.jsx');
+  const ph = (k) => form[`signed.form.ph.${k}`];
+  assert.deepEqual([ph('amount'), ph('planned'), ph('final'), ph('percent'), ph('every')], ['0.20', '3', '10', '5', '2']);
+  assert.match(src, /amount: '0\.20', plannedMinutes: 3, finalMinutes: 10/);
+  assert.match(src, /percent: 5, everyMinutes: 2/);
+  const screen = read('../apps/web/src/components/SignedPlanScreen.jsx');
+  assert.match(screen, /plannedMinutes: '', finalMinutes: ''/, 'a new draft starts with empty free fields');
+});

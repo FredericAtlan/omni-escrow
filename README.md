@@ -61,6 +61,11 @@ trade accepts the plan or proposes a change; every version has its own fingerpri
 again. Three different wallets sign the same plan with EIP-712 (Homeowner, Trade, Who approves), then the homeowner
 locks the budget. Signing is a message, not a transaction.
 
+Why this plan: the homeowner locks the whole budget up front, with no certainty that the work will be done, or done on
+time, and in return both sides negotiate penalties for lateness. The trade gets the certainty of being paid, because
+the money is already locked. A third party signs off each step; it holds no money and sets no penalty. The plan does
+not remove the risk, it prices it: the penalty is capped at half a step.
+
 The penalty is a ladder, on the contracts already deployed: each step is locked as one main escrow plus a few small
 parts, each with its own deadline (the planned date, then one more every interval). Approved before the planned date,
 the trade is paid in full. Every part whose deadline passes goes back to the homeowner through the Reactive CRON, and
@@ -70,7 +75,7 @@ fingerprint of the signed plan on the chain.
 Played on Ethereum Sepolia on 3 December, in two runs: escrows #91 to #96 (one step on time, one step with a late part:
 five paid, one refunded) and #97 to #99 (very late: the main escrow paid, both late parts refunded). Both runs were sent
 in two stages because the public RPC refused a transaction mid-run; every transaction is on the chain, and the deadlines
-are those of the plan. The "Real run" button of its home card opens the tracking page of the first run.
+are those of the plan. The "Check the proofs" menu of its home card opens the tracking page of either recorded case.
 
 What this version does not do yet: the penalty moves in steps, not day by day; lateness is measured when Who approves
 signs off, not when the trade says it is done; the signatures are checked by the cockpit and the audit file, not by the

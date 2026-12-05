@@ -1,0 +1,21 @@
+// Copy of the signed plan flow (flowglance part). Merged into COPY by copy/en-signed.js.
+export default Object.freeze({
+  'signed.flowglance.title': 'Your plan at a glance',
+  'signed.flowglance.timeline': 'Timeline',
+  'signed.flowglance.axis': 'Minutes after the lock',
+  'signed.flowglance.empty': 'Fill in the plan to see its timeline.',
+  'signed.flowglance.point': '{label}: minute {minute}, {amount} {symbol}',
+  'signed.flowglance.state.planned': 'planned',
+  'signed.flowglance.state.done': 'paid to the Trade',
+  'signed.flowglance.state.late': 'returned to the Homeowner',
+  'signed.flowglance.state.now': 'approved, payout pending',
+  'signed.flowglance.funds': 'Funds before the lock',
+  'signed.flowglance.role.homeowner': 'Homeowner',
+  'signed.flowglance.role.trade': 'Trade',
+  'signed.flowglance.role.approver': 'Who approves',
+  'signed.flowglance.fund.ok': 'funded',
+  'signed.flowglance.fund.none': 'nothing to provide',
+  'signed.flowglance.fund.missing': 'missing funds',
+  'signed.flowglance.fund.unknown': 'balance unknown',
+  'signed.flowglance.next': 'Next',
+});

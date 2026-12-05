@@ -7,6 +7,7 @@ import { routeHash, scenarioRoute } from './routes.js';
 import { cardCopy, scenarioById, whatIfGroups } from './scenarios.js';
 import { walletScriptFor } from './wallet-scripts.js';
 import { isNegativeProof } from './jury-path.js';
+import { signedRunMenuEntry } from './project-table.js';
 
 /**
  * List model: groups of compact rows { id, title, outcome, simulated, negative }. `negative`: a negative proof
@@ -26,6 +27,19 @@ export function whatIfModel(scenarios, liveScenarios, groups = whatIfGroups) {
       })),
     }))),
   });
+}
+
+/**
+ * The recorded cases of the signed plan (A · Slight delay, B · Very late), listed after the scenario groups: one entry
+ * per recorded run (recordedSignedRuns, logic/project-table.js), { key, title, where, refunded, href }. They are not
+ * scenarios of the catalog: no panel and no loop, the entry opens the tracking page of the recorded run. The texts are
+ * those of the 'Check the proofs' menu of the signed-plan card (copy keys signed.home.run.*).
+ */
+export function signedCaseRows(runs) {
+  return Object.freeze((runs ?? []).map((run) => {
+    const entry = signedRunMenuEntry(run);
+    return Object.freeze({ key: entry.key, title: entry.label, where: entry.where, refunded: entry.refunded, href: entry.href });
+  }));
 }
 
 /** Ids of the list, in display order. */

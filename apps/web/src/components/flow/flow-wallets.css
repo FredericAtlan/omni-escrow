@@ -1,0 +1,207 @@
+/* Wallets step of the signed plan flow (components/flow/FlowWalletsStep.jsx). Mobile first, 360 px wide and up.
+   Colours come from the shared tokens only. */
+
+.signed-wallets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oe-space-4);
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  color: var(--oe-text);
+  font-size: var(--oe-fs-md);
+  overflow-wrap: anywhere;
+}
+
+.signed-wallets *,
+.signed-wallets *::before,
+.signed-wallets *::after {
+  box-sizing: border-box;
+}
+
+.signed-wallets-title {
+  margin: 0;
+  font-size: var(--oe-fs-lg);
+}
+
+.signed-wallets-intro {
+  margin: 0;
+  color: var(--oe-text-muted);
+  font-size: var(--oe-fs-sm);
+}
+
+.signed-wallets-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oe-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.signed-wallets-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oe-space-2);
+  min-width: 0;
+  padding: var(--oe-space-4);
+  border: 1px solid var(--oe-border);
+  border-left-width: 4px;
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface);
+}
+
+.signed-wallets-card.is-ok {
+  border-left-color: var(--oe-state-verified);
+}
+
+.signed-wallets-card.is-missing {
+  border-left-color: var(--oe-danger);
+}
+
+.signed-wallets-card.is-unknown,
+.signed-wallets-card.is-none {
+  border-left-color: var(--oe-border);
+}
+
+.signed-wallets-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--oe-space-2);
+  margin: 0;
+}
+
+.signed-wallets-number {
+  color: var(--oe-text-muted);
+  font-size: var(--oe-fs-xs);
+  text-transform: uppercase;
+}
+
+.signed-wallets-role {
+  font-weight: 600;
+}
+
+.signed-wallets-pitch,
+.signed-wallets-need,
+.signed-wallets-have {
+  margin: 0;
+  font-size: var(--oe-fs-sm);
+}
+
+.signed-wallets-pitch,
+.signed-wallets-have {
+  color: var(--oe-text-muted);
+}
+
+.signed-wallets-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oe-space-1);
+  min-width: 0;
+}
+
+.signed-wallets-label {
+  margin: 0;
+  color: var(--oe-text-muted);
+  font-size: var(--oe-fs-xs);
+}
+
+.signed-wallets-address {
+  margin: 0;
+  min-width: 0;
+}
+
+.signed-wallets-address code,
+.signed-wallets-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font-family: var(--oe-font-mono);
+  font-size: var(--oe-fs-sm);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.signed-wallets-input {
+  min-height: var(--oe-target);
+  padding: var(--oe-space-2);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface-2);
+  color: var(--oe-text);
+}
+
+.signed-wallets-input[aria-invalid="true"] {
+  border-color: var(--oe-danger);
+}
+
+.signed-wallets-error {
+  margin: 0;
+  color: var(--oe-text);
+  font-size: var(--oe-fs-sm);
+}
+
+.signed-wallets-field.is-error .signed-wallets-error {
+  border-left: 3px solid var(--oe-danger);
+  padding-left: var(--oe-space-2);
+}
+
+.signed-wallets-error-plan {
+  padding: var(--oe-space-2) var(--oe-space-3);
+  border-left: 3px solid var(--oe-danger);
+}
+
+.signed-wallets-state {
+  display: flex;
+  align-items: center;
+  gap: var(--oe-space-2);
+  margin: 0;
+  font-size: var(--oe-fs-sm);
+  font-weight: 600;
+}
+
+.signed-wallets-state.is-ok {
+  color: var(--oe-state-verified);
+}
+
+.signed-wallets-state.is-missing {
+  color: var(--oe-text);
+}
+
+.signed-wallets-state.is-unknown,
+.signed-wallets-state.is-none {
+  color: var(--oe-text-muted);
+}
+
+.signed-wallets-refresh {
+  align-self: flex-start;
+  min-height: var(--oe-target);
+  padding: var(--oe-space-2) var(--oe-space-4);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface-2);
+  color: var(--oe-text);
+  font: inherit;
+  font-size: var(--oe-fs-sm);
+  cursor: pointer;
+}
+
+.signed-wallets-faucets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oe-space-2);
+  min-width: 0;
+}
+
+.signed-wallets-faucets-text {
+  margin: 0;
+  font-size: var(--oe-fs-sm);
+}
+
+@media (min-width: 600px) {
+  .signed-wallets-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -3,7 +3,8 @@ import Icon from './Icon.jsx';
 import { downloadAuditFile } from './RunAudit.jsx';
 import { WalletRunActions } from './WalletHistory.jsx';
 import { t } from '../copy/en.js';
-import { PROJECT_FILTERS, projectCounts, projectRows } from '../logic/project-table.js';
+import { DEPLOYMENTS } from '../hooks/stack-contracts.js';
+import { PROJECT_FILTERS, projectCounts, projectRows, recordedSignedRuns } from '../logic/project-table.js';
 
 const short = (a) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '—');
 const when = (s) => (Number.isFinite(s) ? `${new Date(s * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC` : '—');
@@ -18,6 +19,7 @@ export default function ProjectsTable({ runs, auditOf, onOpen, onNew }) {
   const [query, setQuery] = useState('');
   const nowSec = Math.floor(Date.now() / 1000);
   const rows = useMemo(() => projectRows(runs, { nowSec, filter, query }), [runs, filter, query, nowSec]);
+  const recorded = useMemo(() => recordedSignedRuns(DEPLOYMENTS.main), []);
   const counts = useMemo(() => projectCounts(runs, nowSec), [runs, nowSec]);
   const downloadAll = () => downloadAuditFile({
     name: `omni-escrow-your-projects-${new Date().toISOString().slice(0, 10)}.json`,
@@ -86,6 +88,23 @@ export default function ProjectsTable({ runs, auditOf, onOpen, onNew }) {
         </table>
       </div>
       <p className="cell-note">{t('wallet.projects.kept')}</p>
+      {recorded.length > 0 && (
+        <section className="projects-recorded" aria-labelledby="projects-recorded-title">
+          <h3 id="projects-recorded-title">{t('projects.recorded.title')}</h3>
+          <p className="wallet-note">{t('projects.recorded.lead')}</p>
+          <ul className="projects-recorded-list">
+            {recorded.map((r) => (
+              <li key={r.key}>
+                <strong>{r.name}</strong>
+                <span className="projects-mono">{r.date}</span>
+                <span className="projects-mono">{t('projects.recorded.escrows', { range: r.range })}</span>
+                <span>{t('projects.recorded.outcome', { paid: r.paid, refunded: r.refunded })}</span>
+                <a className="ghost" href={r.href}><Icon name="check" size={12} /> {t('projects.recorded.open')}</a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </section>
   );
 }

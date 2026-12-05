@@ -454,6 +454,9 @@
 .what-if-row-id { font-family: var(--oe-font-mono); font-size: var(--oe-fs-sm); color: var(--oe-accent); }
 .what-if-row-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .what-if-row-outcome { grid-column: 2 / span 2; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.what-if-case { grid-template-columns: minmax(0, 1fr); text-decoration: none; }
+.what-if-case .what-if-row-outcome { grid-column: 1; }
+.lp-group.is-signed { --lp-group-tone: var(--oe-state-verified); }
 .what-if-row .what-if-sim { grid-column: 3; grid-row: 1; font-size: var(--oe-fs-xs); color: var(--oe-text-muted); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-pill); padding: 0 var(--oe-space-2); }
 /* Animated architecture: a band right under the title, sticky at the top; the panel sticks just under it. */
 .what-if { --what-if-dock-h: 232px; }
@@ -496,12 +499,12 @@
 }
 
 /* ---------- Home hero: the three cards (P1, P4, signed plan) at the same level: one row from 1100 px, two columns
-   from 700 px, stacked below. The Budget schema and the signed-plan explainer share the row under them. ---------- */
+   from 900 px, stacked below. A small kicker sits above them. ---------- */
+.home-hero-cards-kicker { margin: var(--oe-space-4) 0 var(--oe-space-2); }
 .home-hero-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--oe-space-3); margin: var(--oe-space-4) 0; }
 @media (min-width: 1100px) {
   .home-hero-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-.home-hero .home-hero-row .signed-home-how { margin: 0; }
 .home-hero-card {
   display: flex; flex-direction: column; gap: var(--oe-space-2); padding: var(--oe-space-4);
   border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: linear-gradient(180deg, var(--oe-surface-2) 0%, var(--oe-surface) 100%);
@@ -540,12 +543,12 @@
   border: 1px solid var(--oe-state-locked); border-radius: var(--oe-radius-md); color: var(--oe-state-locked);
   font-size: var(--oe-fs-sm); font-weight: 600;
 }
-@media (max-width: 699px) {
+@media (max-width: 899px) {
   .home-hero-cards { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Path without a wallet (JuryPath.jsx): three numbered steps, then the bonus set apart. */
-.jury-path { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--oe-space-3); margin: var(--oe-space-4) 0 0; }
+.jury-path { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--oe-space-4); margin: var(--oe-space-4) 0 0; }
 .jury-path-main, .jury-path-bonus { padding: var(--oe-space-3) var(--oe-space-4); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: var(--oe-surface); }
 .jury-path-bonus { border-style: dashed; background: transparent; }
 .jury-path-title, .jury-path-bonus-title { margin: 0; font-size: var(--oe-fs-lg); color: var(--oe-text); }
@@ -559,7 +562,7 @@
 .jury-path-proofs a, .jury-path-more { color: var(--oe-accent); }
 .jury-path-more { font: inherit; font-size: 13px; font-weight: 600; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .what-if-negative { margin-left: var(--oe-space-1); padding: 0 var(--oe-space-1); border: 1px solid var(--oe-danger); border-radius: var(--oe-radius-pill); color: var(--oe-danger); font-size: 11px; white-space: nowrap; }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .jury-path { grid-template-columns: minmax(0, 1fr); }
   .jury-path-steps { grid-template-columns: minmax(0, 1fr); }
 }

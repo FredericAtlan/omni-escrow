@@ -68,7 +68,7 @@ test('"Plan your own": the form #/plan/new, reached from the hero pre-filled wit
   // The hero has no button element (its card actions are links); since 02/12 (owner request) it links the empty form.
   const code = hero.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   assert.equal((code.match(/<button\b/g) ?? []).length, 0, 'no button element: links styled as buttons');
-  assert.match(code, /projectsHref=\{routeHash\(PLAN_NEW\)\}/, "the 'Your projects' link under the cards (signed-plan explainer)");
+  assert.match(code, /<SignedPlanWhy planHref=\{SIGNED_PLAN_HREF\} \/>/, "the 'Why a signed plan' rectangle under the cards (it replaced the explainer and its 'Your projects' link, 05/12)");
   assert.doesNotMatch(code, /PLAN_YOUR_OWN_ENABLED|heroStats/);
 });
 

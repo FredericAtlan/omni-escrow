@@ -1,0 +1,157 @@
+/* Step 1 of the flow (FlowPlanStep). Tokens only: no colour literal. Mobile first; nothing wider than 360 px. */
+
+.signed-flowplan {
+  display: grid;
+  gap: var(--oe-space-4);
+  min-width: 0;
+  color: var(--oe-text);
+  overflow-wrap: anywhere;
+}
+
+.signed-flowplan-head,
+.signed-flowplan-section-head,
+.signed-flowplan-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oe-space-2);
+}
+
+.signed-flowplan-title {
+  margin: 0;
+  font-size: var(--oe-fs-lg);
+}
+
+.signed-flowplan-subtitle {
+  margin: 0;
+  font-size: var(--oe-fs-md);
+}
+
+.signed-flowplan-section {
+  display: grid;
+  gap: var(--oe-space-3);
+  min-width: 0;
+}
+
+.signed-flowplan-step {
+  display: grid;
+  gap: var(--oe-space-2);
+  min-width: 0;
+  padding: var(--oe-space-3);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface-2);
+}
+
+.signed-flowplan-grid {
+  display: grid;
+  gap: var(--oe-space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 480px) {
+  .signed-flowplan-pair {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.signed-flowplan-field {
+  display: grid;
+  gap: var(--oe-space-1);
+  min-width: 0;
+}
+
+.signed-flowplan-label {
+  font-size: var(--oe-fs-sm);
+  color: var(--oe-text-muted);
+}
+
+.signed-flowplan-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--oe-target);
+  padding: var(--oe-space-2) var(--oe-space-3);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface);
+  color: var(--oe-text);
+  font: inherit;
+  font-size: var(--oe-fs-md);
+}
+
+.signed-flowplan-input.is-mono {
+  font-family: var(--oe-font-mono);
+}
+
+.signed-flowplan-input:disabled {
+  opacity: 0.6;
+}
+
+.signed-flowplan-field.is-error .signed-flowplan-input,
+.signed-flowplan-input[aria-invalid="true"] {
+  border-color: var(--oe-danger);
+}
+
+.signed-flowplan-hint {
+  margin: 0;
+  font-size: var(--oe-fs-sm);
+  color: var(--oe-text-muted);
+}
+
+.signed-flowplan-error,
+.signed-flowplan-alert {
+  margin: 0;
+  padding: 0;
+  font-size: var(--oe-fs-sm);
+  color: var(--oe-danger);
+  list-style: none;
+}
+
+.signed-flowplan-link,
+.signed-flowplan-add,
+.signed-flowplan-summary {
+  min-height: var(--oe-target);
+  padding: 0 var(--oe-space-3);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-lg);
+  background: none;
+  color: var(--oe-accent);
+  font: inherit;
+  font-size: var(--oe-fs-sm);
+  cursor: pointer;
+}
+
+.signed-flowplan-add {
+  justify-self: start;
+}
+
+.signed-flowplan-advanced {
+  display: grid;
+  gap: var(--oe-space-3);
+  padding: var(--oe-space-2) var(--oe-space-3) var(--oe-space-3);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-lg);
+  min-width: 0;
+}
+
+.signed-flowplan-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oe-space-2);
+  padding: var(--oe-space-2) 0;
+  border: 0;
+  color: var(--oe-text);
+}
+
+.signed-flowplan-summary-value {
+  font-family: var(--oe-font-mono);
+  color: var(--oe-text-muted);
+}
+
+.signed-flowplan-penalty {
+  min-width: 0;
+}

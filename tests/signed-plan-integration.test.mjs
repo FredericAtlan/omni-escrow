@@ -289,7 +289,7 @@ test('signed-plan screen: draft from the deployment, lock refused unless complet
   assert.ok(screen.indexOf('<SignedPlanBanner') < screen.indexOf('className="plan-cards is-yours"'));
 });
 
-test('home: three cards in the order P1, P4, SP; the 3D links of P1 and P4 unchanged; no Real run on SP yet', () => {
+test('home: three cards in the order P1, P4, SP; the 3D links of P1 and P4 unchanged; no proofs menu on SP without a recorded run', () => {
   const config = JSON.parse(read('config/live-scenarios.json'));
   assert.deepEqual([...HOME_CARD_IDS], ['P1', 'P4', 'SP']);
   const [p1, p4] = heroCards(config);
@@ -303,18 +303,21 @@ test('home: three cards in the order P1, P4, SP; the 3D links of P1 and P4 uncha
   const group = hero.indexOf('className="home-hero-cards"');
   const map = hero.indexOf('cards.map(', group);
   const sp = hero.indexOf('<SignedPlanCard', group);
-  const close = hero.indexOf('<div className="home-hero-row">', group);
-  assert.ok(group > 0 && map > group && sp > map && close > sp, 'P1, P4, then SP in the cards group');
+  const why = hero.indexOf('<SignedPlanWhy', group);
+  assert.ok(group > 0 && map > group && sp > map && why > sp, 'P1, P4, then SP in the cards group, then the Why rectangle');
+  assert.ok(hero.indexOf('<JuryPath') > why, 'the path without a wallet under the Why rectangle');
   assert.equal(signedRealRunHref({}), null, 'no Real run recorded: no button');
   assert.equal(signedRealRunHref({ liveScenarios: { SP1: { trackingHash: 'https://elsewhere' } } }), null, 'only a tracking address counts');
   assert.equal(SIGNED_PLAN_HREF, '#/plan/sign');
-  assert.match(read('apps/web/src/components/SignedPlanCard.jsx'), /realRuns\.length === 1/);
-  // Layout: three on a row from 1100 px, two columns from 700 px, one below; the Budget schema on the row under them.
+  assert.match(read('apps/web/src/components/SignedPlanCard.jsx'), /runs\.length > 0 && <ProofsMenu runs=\{runs\} \/>/);
+  // Layout: three on a row from 1100 px, two columns from 900 px, one below; the Budget schema on the row above them,
+  // next to the three promises (05/12: it was under the cards).
   const css = read('apps/web/src/launchpad.css');
   assert.match(css, /@media \(min-width: 1100px\) \{\s*\.home-hero-cards \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/);
   assert.match(css, /\.home-hero-cards \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
-  assert.match(css, /@media \(max-width: 699px\) \{\s*\.home-hero-cards \{ grid-template-columns: minmax\(0, 1fr\); \}/);
-  assert.ok(hero.indexOf('className="home-anim"') > close, 'the Budget schema under the cards');
+  assert.match(css, /@media \(max-width: 899px\) \{\s*\.home-hero-cards \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+  assert.ok(hero.indexOf('className="home-anim"') > hero.indexOf('className="home-hero-row"') && hero.indexOf('className="home-anim"') < group, 'the Budget schema above the cards');
+  assert.ok(hero.indexOf('HERO_STEPS.map') > hero.indexOf('className="home-anim"') && hero.indexOf('HERO_STEPS.map') < group, 'the three promises beside it');
 });
 
 test('the recorded signed-plan runs open as tracking pages and carry a complete agreement', () => {

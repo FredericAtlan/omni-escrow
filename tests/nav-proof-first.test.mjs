@@ -63,8 +63,8 @@ test('audit focus: the step named by the 3D page, or the first step Reactive set
   assert.match(comp, /querySelector\('\.run-audit-step\.is-focus'\)\?\.scrollIntoView\(\{ block: 'center'/);
 });
 
-test('one name: Real run on every door of the recorded runs; Reactive on the home proof lines', () => {
-  assert.equal(t('home.hero.card.proofs'), 'Real run');
+test('one name: Real run on every door of the recorded runs (the home cards say Check the proofs since 05/12); Reactive on the home proof lines', () => {
+  assert.equal(t('home.hero.card.proofs'), 'Check the proofs');
   assert.equal(t('home.hero.proofLink'), 'Real run, with proofs');
   assert.equal(t('whatIf.action.run'), 'Real run, with proofs');
   assert.equal(t('mode.realRun'), 'Real run');

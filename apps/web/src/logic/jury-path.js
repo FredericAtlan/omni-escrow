@@ -1,5 +1,5 @@
 // Jury path, no wallet: three clicks from the home page to a transaction of our recorded run on its explorer.
-// 1) open a recorded run of the pool project with the 'Real run' button of either card below (no link of its own
+// 1) open a recorded run of the pool project with the 'Check the proofs' button of any card above (no link of its own
 // since 20/11), 2) play it step by step, 3) open any
 // transaction on its explorer. Then, as a bonus, 'Try to break it': the negative proofs (what the escrow refuses,
 // each named as such) and 'More scenarios', down to the 'What if…?' list (20/11: the wallet link, a repeat of the

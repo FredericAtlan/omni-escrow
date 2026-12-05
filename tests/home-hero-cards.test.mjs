@@ -66,29 +66,29 @@ test('link class: every card link has the same class; one font-size for it, neve
   for (const [, css] of CSS_FILES) for (const r of rules(css)) if (/\.home-hero-card-links(?![\w-])/.test(r.selector)) assert.doesNotMatch(r.body, /font-size/);
 });
 
-test('3D button: Replay in 3D of P1 opens the replay of P1; Real run keeps its target (audit open); P4 3D button has scenario=P4', () => {
+test('3D button: Watch in 3D of P1 opens the replay of P1; Check the proofs keeps its target (audit open); P4 3D button has scenario=P4', () => {
   const [p1, p4] = heroCards(CONFIG);
-  const see3d = p1.links.find((l) => l.label === 'Replay in 3D');
+  const see3d = p1.links.find((l) => l.label === 'Watch in 3D');
   assert.equal(see3d.href, './pool-3d.html?scenario=P1&view=3d');
-  const proofs = p1.links.find((l) => l.label === 'Real run');
+  const proofs = p1.links.find((l) => l.label === 'Check the proofs');
   assert.equal(proofs.href, homeHeroLinks(CONFIG).proof.href);
   assert.equal(proofs.href, '#/scenario/P1/real-run?audit=1');
-  assert.match(p4.links.find((l) => l.label === 'Replay in 3D').href, /scenario=P4/);
-  assert.equal(p4.links.find((l) => l.label === 'Real run').href, '#/scenario/P4/real-run?audit=1');
+  assert.match(p4.links.find((l) => l.label === 'Watch in 3D').href, /scenario=P4/);
+  assert.equal(p4.links.find((l) => l.label === 'Check the proofs').href, '#/scenario/P4/real-run?audit=1');
 });
 
-test('symmetry: The plan on P1 if and only if ?scenario=P1 opens the plan view of P1; same buttons in the same order', () => {
+test('symmetry: See the plan on P1 if and only if ?scenario=P1 opens the plan view of P1; same buttons in the same order', () => {
   const entry = resolveEntry('?scenario=P1');
   const expected = entry.scenario === 'P1' && entry.screen === 'planning';
   assert.equal(p1HasPlanView(), expected);
   const [p1, p4] = heroCards(CONFIG);
-  const plan = p1.links.find((l) => l.label === 'The plan');
+  const plan = p1.links.find((l) => l.label === 'See the plan');
   if (expected) {
     assert.equal(plan.href, './pool-3d.html?scenario=P1');
     // Both proven (P1 association, P4R recorded): the same buttons in the same order ('Try with your wallet' left P1
     // with the signed plan, 03/12).
-    assert.deepEqual(p4.links.map((l) => l.label), ['The plan', 'Replay in 3D', 'Real run']);
-    assert.deepEqual(p1.links.map((l) => l.label), ['The plan', 'Replay in 3D', 'Real run']);
+    assert.deepEqual(p4.links.map((l) => l.label), ['See the plan', 'Watch in 3D', 'Check the proofs']);
+    assert.deepEqual(p1.links.map((l) => l.label), ['See the plan', 'Watch in 3D', 'Check the proofs']);
   } else {
     assert.equal(plan, undefined);
   }
@@ -104,7 +104,7 @@ test('copy: card texts in English, no 0x value, no % on P4, no 2D view button', 
   assert.doesNotMatch(text, /0x[0-9a-fA-F]/);
   const p4 = cards[1];
   assert.doesNotMatch([p4.title, p4.text, ...p4.facts, ...p4.links.map((l) => l.label)].join(' '), /%/);
-  assert.equal(COPY['home.hero.p1.plan'], 'The plan');
+  assert.equal(COPY['home.hero.p1.plan'], 'See the plan');
   assert.doesNotMatch(HERO, /2D view/);
 });
 
@@ -114,12 +114,18 @@ test('hero title: the two ways to pay stand out (violet step, green second); but
   assert.deepEqual(parts.map((p) => p.accent ?? ''), ['', 'step', '', 'second', '']);
   assert.equal(parts.map((p) => p.text).join(''), 'Build a pool. The budget is locked; Reactive pays each trade — per task or continuously.');
   assert.deepEqual(heroTitleParts('Other title'), [{ text: 'Other title' }]);
+  // 05/12: the title names the third way to pay; 'on a signed plan' takes its own accent (blue), the first two are unchanged.
+  const three = heroTitleParts('Build a pool. The budget is locked; Reactive pays each trade — per task, continuously or on a signed plan.');
+  assert.deepEqual(three.map((p) => p.accent ?? ''), ['', 'step', '', 'second', '', 'signed', '']);
+  assert.equal(three.map((p) => p.text).join(''), 'Build a pool. The budget is locked; Reactive pays each trade — per task, continuously or on a signed plan.');
+  assert.equal(three[5].text, 'on a signed plan');
   const { readFileSync } = await import('node:fs');
   const css = (f) => readFileSync(new URL(`../apps/web/src/${f}`, import.meta.url), 'utf8');
   assert.match(css('styles.css'), /--oe-primary-bg: linear-gradient/);
   assert.match(css('styles.css'), /button\.primary \{ background: var\(--oe-primary-bg\)/);
   assert.match(css('launchpad.css'), /\.home-hero-card-link\.is-primary \{ background: var\(--oe-primary-bg\)/);
   assert.match(css('plan.css'), /\.home-hero-title \.is-second \{ color: var\(--oe-state-released\); \}/);
+  assert.match(css('plan.css'), /\.home-hero-title \.is-signed \{ color: var\(--oe-state-verified\); \}/);
 });
 
 test('"What if…?" panel: the story of the scenario is shown whole, never cut by an ellipsis', async () => {

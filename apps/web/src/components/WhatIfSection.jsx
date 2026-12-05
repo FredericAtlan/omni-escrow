@@ -1,7 +1,9 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import HeroLoop from './HeroLoop.jsx';
 import { t } from '../copy/en.js';
-import { panelFor, whatIfKey, whatIfModel } from '../logic/what-if.js';
+import { panelFor, signedCaseRows, whatIfKey, whatIfModel } from '../logic/what-if.js';
+import { recordedSignedRuns } from '../logic/project-table.js';
+import { DEPLOYMENTS } from '../hooks/stack-contracts.js';
 import { SCENARIOS } from '../logic/scenarios.js';
 import '../launchpad.css';
 
@@ -48,8 +50,11 @@ function WhatIfPanel({ panel, accordion }) {
  * right, a panel that stays in view too (sticky): the selected scenario's title and story and the actions once, the proof first: 'Real run, with proofs', 'Simulation', 'Test with your wallet'. Keyboard: ↑ ↓
  * choose a scenario, Enter opens it. Phone: the panel opens under the clicked row (accordion).
  * A scenario without testnet association carries 'Simulated'. focusId: the scenario the visitor comes back from.
+ * After the groups, 'Signed plan' lists the recorded cases of the signed plan (A · Slight delay, B · Very late) as links:
+ * each opens the tracking page of its recorded run (not a scenario: no panel, not in the arrow-key walk).
  */
-function WhatIfSection({ liveScenarios, onOpen, onSelect, selectedId = null, focusId = null }) {
+function WhatIfSection({ liveScenarios, onOpen, onSelect, selectedId = null, focusId = null, signedRuns = null }) {
+  const recorded = useMemo(() => signedCaseRows(signedRuns ?? recordedSignedRuns(DEPLOYMENTS.main)), [signedRuns]);
   const model = useMemo(() => whatIfModel(SCENARIOS, liveScenarios), [liveScenarios]);
   const selected = selectedId ?? model.groups[0]?.rows[0]?.id ?? null;
   const panel = useMemo(() => (selected ? panelFor(selected, liveScenarios) : null), [selected, liveScenarios]);
@@ -60,6 +65,7 @@ function WhatIfSection({ liveScenarios, onOpen, onSelect, selectedId = null, foc
   }, [focusId]);
   const onKey = useCallback((e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.target instanceof Element && e.target.closest('a')) return; // a recorded case is a link: Enter follows it
     const action = whatIfKey(model, selected, e.key);
     if (!action) return;
     e.preventDefault();
@@ -120,6 +126,25 @@ function WhatIfSection({ liveScenarios, onOpen, onSelect, selectedId = null, foc
               </ul>
             </section>
           ))}
+          {recorded.length > 0 && (
+            <section className="lp-group is-signed" aria-labelledby="what-if-signed">
+              <h3 id="what-if-signed" className="lp-group-title">
+                {t('whatIf.group.signed')}
+                <span className="lp-group-note">{t('whatIf.group.signed.note')}</span>
+              </h3>
+              <ul className="what-if-rows">
+                {recorded.map((c) => (
+                  <li key={c.key} className="what-if-item">
+                    <a className="what-if-row what-if-case" href={c.href} data-signed-case={c.key}>
+                      <span className="what-if-row-title">{c.title}</span>
+                      <span className="what-if-row-outcome">{c.where}</span>
+                      <span className="what-if-row-outcome">{c.refunded}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
         {!mobile && panel && <WhatIfPanel panel={panel} accordion={false} />}
       </div>

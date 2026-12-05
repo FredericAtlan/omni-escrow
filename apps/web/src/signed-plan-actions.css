@@ -1,0 +1,17 @@
+.signed-actions { padding: var(--oe-space-3) var(--oe-space-4); border: 1px solid var(--oe-accent); border-radius: var(--oe-radius-lg); background: var(--oe-surface); display: grid; gap: var(--oe-space-3); min-width: 0; }
+.signed-actions-head { margin: 0; font-size: var(--oe-fs-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--oe-accent); }
+.signed-actions-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--oe-space-1); }
+.signed-actions-step { display: flex; align-items: center; flex-wrap: wrap; gap: var(--oe-space-2); font-size: var(--oe-fs-sm); color: var(--oe-text-muted); }
+.signed-actions-step.is-now { color: var(--oe-text); font-weight: 600; }
+.signed-actions-step.is-done { color: var(--oe-state-verified); }
+.signed-actions-state { min-width: 4.5em; font-size: var(--oe-fs-xs); text-transform: uppercase; letter-spacing: 0.06em; }
+.signed-actions-wallets { display: grid; gap: var(--oe-space-2); }
+.signed-actions-wallet { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--oe-space-2); font-size: var(--oe-fs-sm); color: var(--oe-text-muted); min-width: 0; }
+.signed-actions-wallet.is-ok { color: var(--oe-state-verified); }
+.signed-actions-wallet.is-no { color: var(--oe-danger); }
+.signed-actions-address { font-family: var(--oe-font-mono); font-size: var(--oe-fs-sm); color: var(--oe-text); overflow-wrap: anywhere; word-break: break-all; }
+.signed-actions-match { font-weight: 600; }
+.signed-actions-buttons { display: flex; flex-wrap: wrap; gap: var(--oe-space-2); }
+.signed-actions-btn { min-height: var(--oe-target); max-width: 100%; padding: var(--oe-space-1) var(--oe-space-4); display: inline-flex; align-items: center; gap: var(--oe-space-1); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: var(--oe-surface); color: var(--oe-text); font-size: var(--oe-fs-md); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.signed-actions-btn.is-primary { border-color: var(--oe-accent); color: var(--oe-accent); font-weight: 600; }
+.signed-actions-btn:disabled { opacity: 0.5; cursor: not-allowed; }

@@ -1,43 +1,58 @@
-/* Home card and explainer of the signed plan. The card reuses .home-hero-card (launchpad.css); this file only adds
+/* Home card and rectangle of the signed plan. The card reuses .home-hero-card (launchpad.css); this file only adds
    .is-signed and the .signed-home-* classes. Colours come from the theme variables only. */
 
-.home-hero-card.is-signed { border-color: var(--oe-state-verified); }
+.home-hero-card.is-signed {
+  border-color: var(--oe-state-verified);
+  box-shadow: 0 0 0 1px var(--oe-state-verified), 0 0 22px color-mix(in srgb, var(--oe-state-verified) 22%, transparent);
+}
 .home-hero-card-pay.is-signed { color: var(--oe-state-verified); }
+.signed-home-own { grid-column: 1 / -1; }
+.signed-home-note { font-size: var(--oe-fs-sm); }
+.signed-home-penalty { overflow-wrap: anywhere; }
 
-.signed-home-how {
+/* 'Check the proofs': a menu laid over the page under its button (absolute, so the card keeps its height). */
+.signed-home-menu { position: relative; display: grid; min-width: 0; }
+.signed-home-menu > .home-hero-card-link { cursor: pointer; background: transparent; font-family: inherit; }
+.signed-home-menu-caret { margin-left: var(--oe-space-1); }
+.signed-home-menu-panel {
+  position: absolute; top: calc(100% + var(--oe-space-2)); right: 0; z-index: 20;
+  display: grid; gap: var(--oe-space-2); width: 330px; max-width: calc(100vw - 72px); box-sizing: border-box;
+  padding: var(--oe-space-3); border: 1px solid var(--oe-state-verified); border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface-2); box-shadow: 0 8px 24px color-mix(in srgb, var(--oe-bg) 70%, transparent);
+  font-size: var(--oe-fs-sm); overflow-wrap: anywhere;
+}
+.signed-home-menu-panel[hidden] { display: none; }
+.signed-home-menu-head { margin: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-xs); letter-spacing: 0.08em; text-transform: uppercase; }
+.signed-home-menu-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--oe-space-2); }
+.signed-home-menu-entry {
+  display: grid; gap: 2px; padding: var(--oe-space-2) var(--oe-space-3); min-height: 44px; box-sizing: border-box;
+  border: 1px solid var(--oe-border); border-radius: var(--oe-radius-md); color: var(--oe-text-muted); text-decoration: none;
+}
+.signed-home-menu-entry:hover, .signed-home-menu-entry:focus-visible { border-color: var(--oe-state-verified); }
+.signed-home-menu-label { color: var(--oe-state-verified); font-size: var(--oe-fs-md); }
+
+/* 'Why a signed plan': one rectangle under the cards. */
+.signed-home-why {
   display: flex; flex-direction: column; gap: var(--oe-space-3); min-width: 0;
-  margin: var(--oe-space-4) 0; padding: var(--oe-space-4);
-  border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg);
-  background: linear-gradient(180deg, var(--oe-surface-2) 0%, var(--oe-surface) 100%);
+  margin: var(--oe-space-5) 0 var(--oe-space-4); padding: var(--oe-space-5);
+  border: 1px solid var(--oe-state-verified); border-radius: var(--oe-radius-lg); background: var(--oe-surface);
   overflow-wrap: anywhere;
 }
-.signed-home-how-title { margin: 0; font-size: var(--oe-fs-lg); line-height: 1.3; color: var(--oe-text); }
-.signed-home-how-steps {
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--oe-space-3);
-  margin: 0; padding: 0; list-style: none;
-}
-.signed-home-how-step { display: flex; align-items: flex-start; gap: var(--oe-space-3); min-width: 0; }
-.signed-home-how-num {
-  display: grid; place-items: center; flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%;
-  border: 1px solid var(--oe-state-verified); color: var(--oe-state-verified);
-  font-family: var(--oe-font-mono); font-size: var(--oe-fs-sm); font-weight: 700;
-}
-.signed-home-how-text { display: flex; flex-direction: column; gap: var(--oe-space-1); min-width: 0; }
-.signed-home-how-step-title { color: var(--oe-text); font-size: var(--oe-fs-md); font-weight: 600; }
-.signed-home-how-who { color: var(--oe-state-verified); font-family: var(--oe-font-mono); font-size: var(--oe-fs-xs); letter-spacing: 0.04em; }
-.signed-home-how-body { color: var(--oe-text-muted); font-size: var(--oe-fs-sm); line-height: 1.45; }
-.signed-home-how-projects { margin: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
-.signed-home-how-projects a { color: var(--oe-accent); }
+.signed-home-why .lp-eyebrow { margin: 0; }
+.signed-home-why-title { margin: 0; font-size: var(--oe-fs-xl); line-height: 1.25; color: var(--oe-text); }
+.signed-home-why-text { margin: 0; color: var(--oe-text); font-size: var(--oe-fs-md); line-height: 1.5; }
+.signed-home-why-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--oe-space-4); }
+.signed-home-why-col { min-width: 0; padding: var(--oe-space-4); border: 1px solid var(--oe-border); border-radius: var(--oe-radius-lg); background: var(--oe-surface-2); }
+.signed-home-why-side { margin: 0 0 var(--oe-space-2); color: var(--oe-state-verified); font-family: var(--oe-font-mono); font-size: var(--oe-fs-sm); letter-spacing: 0.1em; text-transform: uppercase; }
+.signed-home-why-deal { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: var(--oe-space-2) var(--oe-space-3); margin: 0; }
+.signed-home-why-deal dt { color: var(--oe-text-muted); font-size: var(--oe-fs-sm); text-transform: uppercase; }
+.signed-home-why-deal dd { margin: 0; color: var(--oe-text); }
+.signed-home-why-honest { margin: 0; padding-top: var(--oe-space-3); border-top: 1px solid var(--oe-border); color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
+.signed-home-why-projects { margin: 0; color: var(--oe-text-muted); font-size: var(--oe-fs-sm); }
+.signed-home-why-projects a { color: var(--oe-accent); text-underline-offset: 3px; }
+.signed-home-why-steps { cursor: pointer; background: transparent; font-family: inherit; }
 
-@media (min-width: 700px) {
-  .signed-home-how-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) {
+  .signed-home-why-cols { grid-template-columns: minmax(0, 1fr); }
+  .signed-home-why { padding: var(--oe-space-4); }
 }
-
-/* 'Real run' of the signed-plan card: one entry per recorded run, opened from a native <details>. */
-.signed-home-runs { display: grid; gap: var(--oe-space-2); }
-.signed-home-runs > summary { cursor: pointer; list-style: none; }
-.signed-home-runs > summary::-webkit-details-marker { display: none; }
-.signed-home-runs > summary::after { content: ' \25BE'; }
-.signed-home-runs[open] > summary::after { content: ' \25B4'; }
-.signed-home-runs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--oe-space-2); }
-.signed-home-runs-list .home-hero-card-link { width: 100%; box-sizing: border-box; justify-content: center; text-align: center; }

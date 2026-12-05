@@ -5,6 +5,7 @@ import { MeasuredHero } from './components/MeasuredLine.jsx';
 import PlanBuilder from './components/PlanBuilder.jsx';
 import PlanScreen from './components/PlanScreen.jsx';
 import SignedPlanScreen from './components/SignedPlanScreen.jsx';
+import FlowScreen from './components/flow/FlowScreen.jsx';
 import ScenarioScreen from './components/ScenarioScreen.jsx';
 import StreamPlanScreen from './components/StreamPlanScreen.jsx';
 import { p4Mode, streamPlanById } from './logic/stream-plan.js';
@@ -134,6 +135,14 @@ function Cockpit() {
   }
   // Signed plan: the draft (#/plan/sign) or the agreement received by link (#/plan/sign?d=…); once locked, its tracking
   // page carries the agreement (the a parameter).
+  if (route.screen === 'planFlow') {
+    return (
+      <>
+        {abiAlert}
+        <FlowScreen key={route.d ?? 'draft'} agreement={route.agreement ?? null} onBack={goHome} onLocked={openYourPlan} />
+      </>
+    );
+  }
   if (route.screen === 'planSign') {
     return (
       <>

@@ -110,9 +110,12 @@ test('component source: no literal text, every copy key exists, alert and guarde
   for (const m of hookSource.matchAll(/'(signed\.review\.[A-Za-z.]+)'/g)) assert.ok(hasCopy(m[1]), m[1]);
   // No text node written in the markup: every visible string is a copy lookup or an expression.
   assert.equal(/>\s*[A-Za-z][^<>{}]*</.test(src.replace(/=>/g, '')), false);
-  assert.ok(/role="alert"/.test(src));
-  assert.ok(/try\s*{\s*await navigator\.clipboard\.writeText/.test(src));
-  assert.ok(/switchChain/.test(src) && /signed\.review\.action\.switchChain/.test(src));
+  assert.ok(/role="alert"/.test(read('components/SignedPlanScreen.jsx')), 'sign errors are an alert on the page');
+  // The buttons moved to 'What to do now' on the page: the review keeps the plan, the signature table and 'Propose a change'.
+  const screen = read('components/SignedPlanScreen.jsx');
+  assert.ok(/try\s*{\s*await navigator\.clipboard\.writeText/.test(screen));
+  assert.ok(/onSwitchChain=\{conn\.switchChain\}/.test(screen) && /onSign=\{state\.sign\}/.test(screen) && /onLock=\{onLock\}/.test(screen));
+  assert.equal(/clipboard|switchChain|useWalletConnection|agreementGuide|onLock/.test(src), false);
   assert.ok(/title=\{hash\}/.test(src));
   assert.ok(/import '\.\.\/signed-plan-review\.css'/.test(src));
   assert.equal(/\b0x[0-9a-fA-F]{40}\b|https?:\/\//.test(src + hookSource), false);
@@ -122,4 +125,29 @@ test('stylesheet has no literal color and only signed- classes', () => {
   const css = read('signed-plan-review.css');
   assert.equal(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(css), false);
   for (const sel of css.match(/^\.[\w-]+/gm)) assert.ok(sel.startsWith('.signed-'), sel);
+});
+
+test('once the three signatures are there, changing the plan is labelled as such and asks for confirmation', () => {
+  const src = readFileSync(new URL('../apps/web/src/components/SignedPlanReview.jsx', import.meta.url), 'utf8');
+  assert.match(src, /!status\.complete \|\| window\.confirm\(t\('signed\.review\.confirm\.propose'\)\)/);
+  assert.match(src, /status\.complete \? t\('signed\.review\.action\.proposeComplete'\)/);
+  assert.match(src, /onClick=\{askPropose\}/);
+  for (const k of ['signed.review.action.proposeComplete', 'signed.review.confirm.propose']) assert.ok(hasCopy(k), k);
+});
+
+test('page: step bar, four blocks, the buttons in block 4, the first block not done is open', () => {
+  const screen = read('components/SignedPlanScreen.jsx');
+  assert.match(screen, /<SignedPlanStepBar current=\{active\}/);
+  for (const n of [1, 2, 3, 4]) assert.match(screen, new RegExp(`<SignedPlanBlock\\s+n=\\{${n}\\}`));
+  assert.match(screen, /const active = \[1, 2, 3, 4\]\.find\(\(n\) => !doneOf\[n\]\)/);
+  assert.match(screen, /<SignedPlanActions[\s\S]*onConnect=\{onConnect\}[\s\S]*onSwitchAccount=[\s\S]*onCopy=\{copyLink\}/);
+  assert.match(screen, /actionsModel\(\{ plan, status, account, chainOk/);
+  assert.match(screen, /fundsNeeds\(plan, \{ decimals, callbackFeeWei: lockFee \?\? FALLBACK_CALLBACK_FEE_WEI \}\)/);
+});
+
+test('the funds blocks never understate the ETH needed: a fallback callback fee is used until a wallet reads the real one', () => {
+  const src = readFileSync(new URL('../apps/web/src/components/SignedPlanScreen.jsx', import.meta.url), 'utf8');
+  assert.match(src, /FALLBACK_CALLBACK_FEE_WEI = 500_000_000_000_000n/);
+  assert.equal((src.match(/callbackFeeWei: lockFee \?\? FALLBACK_CALLBACK_FEE_WEI/g) ?? []).length, 2);
+  assert.doesNotMatch(src, /lockFee \?\? 0n/);
 });

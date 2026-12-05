@@ -1,0 +1,126 @@
+/* "Your plan at a glance" panel (the FlowGlance component). Colours only through the --oe-… tokens of styles.css;
+   mobile first, nothing wider than the screen at 320 px: no fixed width, the track and the lists wrap. */
+
+.signed-glance {
+  display: grid;
+  gap: var(--oe-space-3);
+  min-width: 0;
+  padding: var(--oe-space-4);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface);
+  color: var(--oe-text);
+  font-size: var(--oe-fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.signed-glance-title {
+  margin: 0;
+  font-size: var(--oe-fs-lg);
+}
+.signed-glance-block {
+  display: grid;
+  gap: var(--oe-space-2);
+  min-width: 0;
+}
+.signed-glance-subtitle {
+  margin: 0;
+  font-size: var(--oe-fs-md);
+}
+.signed-glance-empty {
+  margin: 0;
+  color: var(--oe-text-muted);
+}
+
+.signed-glance-track {
+  position: relative;
+  height: 20px;
+  margin: 0 var(--oe-space-3);
+}
+.signed-glance-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: var(--oe-border);
+}
+.signed-glance-segment {
+  position: absolute;
+  top: calc(50% - 3px);
+  height: 6px;
+  border-radius: var(--oe-radius-sm);
+  background: var(--oe-state-released);
+}
+.signed-glance-segment.is-lost {
+  background: var(--oe-state-refunded);
+}
+.signed-glance-marker {
+  position: absolute;
+  top: 50%;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border: 2px solid var(--oe-text);
+  border-radius: 50%;
+  background: var(--oe-surface);
+  color: var(--oe-text);
+}
+.signed-glance-marker.is-done {
+  border-color: var(--oe-state-released);
+  color: var(--oe-state-released);
+}
+.signed-glance-marker.is-late {
+  border-color: var(--oe-state-refunded);
+  color: var(--oe-state-refunded);
+}
+.signed-glance-marker.is-now {
+  border-color: var(--oe-state-locked);
+  color: var(--oe-state-locked);
+}
+
+.signed-glance-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--oe-space-2);
+  margin: 0;
+  color: var(--oe-text-muted);
+  font-size: var(--oe-fs-xs);
+}
+.signed-glance-axis-end {
+  font-family: var(--oe-font-mono);
+}
+
+.signed-glance-points,
+.signed-glance-funds {
+  display: grid;
+  gap: var(--oe-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.signed-glance-point,
+.signed-glance-fund {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--oe-space-2);
+  min-width: 0;
+}
+.signed-glance-point.is-done .icon,
+.signed-glance-fund.is-ok .icon,
+.signed-glance-fund.is-none .icon { color: var(--oe-state-released); }
+.signed-glance-point.is-late .icon { color: var(--oe-state-refunded); }
+.signed-glance-point.is-now .icon { color: var(--oe-state-locked); }
+.signed-glance-fund.is-missing .icon { color: var(--oe-danger); }
+.signed-glance-fund.is-unknown .icon { color: var(--oe-text-muted); }
+
+.signed-glance-role {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+
+.signed-glance-next p {
+  margin: 0;
+}

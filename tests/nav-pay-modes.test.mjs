@@ -14,11 +14,11 @@ import { MODE_LABELS } from '../apps/web/src/logic/stream-sim.js';
 const read = (...p) => readFileSync(join(ROOT, ...p), 'utf8');
 const CONFIG = JSON.parse(read('config', 'live-scenarios.json'));
 
-test('the home title names both ways to pay and says Reactive pays', () => {
+test('the home title names the three ways to pay and says Reactive pays', () => {
   const title = t('home.hero.title');
   assert.match(title, /Reactive pays/);
   const accents = heroTitleParts(title).filter((p) => p.accent);
-  assert.deepEqual(accents.map((p) => [p.accent, p.text]), [['step', 'per task'], ['second', 'continuously']]);
+  assert.deepEqual(accents.map((p) => [p.accent, p.text]), [['step', 'per task'], ['second', 'continuously'], ['signed', 'on a signed plan']]);
 });
 
 test('each home card opens with its way to pay, from the copy', () => {
@@ -27,7 +27,7 @@ test('each home card opens with its way to pay, from the copy', () => {
   assert.deepEqual([p1.pay, p4.pay], [t('pay.perTask'), t('pay.continuous')]);
   const hero = read('apps', 'web', 'src', 'components', 'HomeHero.jsx');
   assert.match(hero, /home-hero-card-pay is-\$\{card\.id === 'P1' \? 'task' : 'stream'\}/);
-  assert.ok(hero.indexOf('home-hero-card-pay') < hero.indexOf('<h2'), 'the way to pay comes before the card title');
+  assert.ok(hero.indexOf('home-hero-card-pay') < hero.indexOf('<h2 className="home-hero-card-title"'), 'the way to pay comes before the card title');
 });
 
 test('the 3D entry choices carry the same labels as the cockpit', () => {

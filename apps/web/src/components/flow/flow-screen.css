@@ -1,0 +1,287 @@
+/* Shell of the signed plan flow (FlowScreen, FlowStepNav, FlowWalletPill, FlowActionBar). Colours only through the
+   --oe-... tokens of styles.css. Mobile first: one column, the main button fixed at the bottom; from 900 px two columns,
+   the panel sticky on the right and the main button at the foot of the left column. */
+
+.signed-flowscreen {
+  max-width: 1180px;
+  min-width: 0;
+  /* Room under the content for the fixed main button of the narrow layout. */
+  padding-bottom: calc(var(--oe-target) * 3);
+}
+
+/* Header row: the help panel button and the wallet pill. */
+.signed-flowscreen-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oe-space-2);
+  min-width: 0;
+}
+.signed-flowscreen-head .signed-howto-open { margin: 0; }
+
+.signed-flowpill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oe-space-2);
+  min-height: var(--oe-target);
+  max-width: 100%;
+  margin: 0;
+  padding: var(--oe-space-1) var(--oe-space-3);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface);
+  color: var(--oe-text);
+  font-size: var(--oe-fs-sm);
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+.signed-flowpill.is-ok .icon { color: var(--oe-state-verified); }
+.signed-flowpill.is-wrongNetwork { border-color: var(--oe-danger); }
+.signed-flowpill.is-wrongNetwork .icon { color: var(--oe-danger); }
+.signed-flowpill.is-notInPlan .icon { color: var(--oe-text-muted); }
+
+/* Step bar. */
+.signed-flownav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oe-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--oe-fs-sm);
+}
+.signed-flownav-step { flex: 1 1 0; min-width: 0; }
+.signed-flownav-step.is-shown { flex-grow: 3; }
+.signed-flownav-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--oe-space-2);
+  width: 100%;
+  min-height: var(--oe-target);
+  padding: var(--oe-space-1) var(--oe-space-2);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface);
+  color: var(--oe-text-muted);
+  font: inherit;
+  box-sizing: border-box;
+  min-width: 0;
+}
+button.signed-flownav-button { cursor: pointer; color: var(--oe-text); }
+.signed-flownav-step.is-shown .signed-flownav-button {
+  border-color: var(--oe-accent);
+  color: var(--oe-text);
+  font-weight: 600;
+}
+.signed-flownav-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-family: var(--oe-font-mono);
+  font-size: var(--oe-fs-xs);
+}
+.signed-flownav-step.is-done .signed-flownav-num { color: var(--oe-state-verified); }
+.signed-flownav-label { min-width: 0; white-space: nowrap; }
+/* The words 'Done' (check mark) and 'Current' (step on screen) are kept for assistive technology on narrow screens, shown from 600 px. */
+.signed-flownav-done,
+.signed-flownav-now {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  /* Five steps at 360 px: the number alone, the label is read by assistive technology. */
+  .signed-flownav-step:not(.is-shown) .signed-flownav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@media (min-width: 600px) {
+  .signed-flownav-done,
+  .signed-flownav-now {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    color: var(--oe-state-verified);
+    font-size: var(--oe-fs-xs);
+  }
+  .signed-flownav-now { color: var(--oe-text-muted); }
+}
+
+/* Two blocks: the step on screen and the panel. */
+.signed-flowscreen-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oe-space-4);
+  align-items: start;
+  min-width: 0;
+}
+.signed-flowscreen-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oe-space-3);
+  min-width: 0;
+}
+.signed-flowscreen-side { min-width: 0; }
+.signed-flowscreen-error {
+  margin: 0;
+  color: var(--oe-danger);
+  font-size: var(--oe-fs-sm);
+}
+.signed-flowscreen-partial { justify-self: start; min-height: var(--oe-target); }
+
+/* Secondary buttons: plain links under the step. */
+.signed-flowscreen-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oe-space-2) var(--oe-space-4);
+}
+.signed-flowscreen-link {
+  min-height: var(--oe-target);
+  padding: 0 var(--oe-space-1);
+  border: 0;
+  background: transparent;
+  color: var(--oe-accent);
+  font: inherit;
+  font-size: var(--oe-fs-sm);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* The one main button: fixed at the bottom on a narrow screen. */
+.signed-flowbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  padding: var(--oe-space-3) var(--oe-space-4);
+  border-top: 1px solid var(--oe-border);
+  background: var(--oe-surface);
+  box-sizing: border-box;
+}
+.signed-flowbar-primary {
+  display: block;
+  width: 100%;
+  min-height: calc(var(--oe-target) + var(--oe-space-2));
+  padding: var(--oe-space-2) var(--oe-space-4);
+  border: 1px solid var(--oe-accent);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-accent);
+  color: var(--oe-bg);
+  font: inherit;
+  font-size: var(--oe-fs-md);
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.signed-flowbar-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Step 3 and step 4. */
+.signed-flowsign,
+.signed-flowlock {
+  display: grid;
+  gap: var(--oe-space-3);
+  min-width: 0;
+  padding: var(--oe-space-4);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface);
+  color: var(--oe-text);
+  font-size: var(--oe-fs-sm);
+}
+.signed-flowsign-title,
+.signed-flowlock-title { margin: 0; font-size: var(--oe-fs-lg); }
+.signed-flowsign-intro,
+.signed-flowlock-text { margin: 0; color: var(--oe-text-muted); }
+.signed-flowsign-list {
+  display: grid;
+  gap: var(--oe-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.signed-flowsign-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--oe-space-1) var(--oe-space-3);
+  padding: var(--oe-space-2) var(--oe-space-3);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-lg);
+  min-width: 0;
+}
+.signed-flowsign-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oe-space-2);
+  min-width: 0;
+}
+.signed-flowsign-row.is-valid .icon { color: var(--oe-state-verified); }
+.signed-flowsign-row.is-invalid .icon { color: var(--oe-danger); }
+.signed-flowsign-row.is-missing .icon { color: var(--oe-text-muted); }
+.signed-flowsign-state { color: var(--oe-text-muted); text-align: right; }
+.signed-flowsign-address {
+  grid-column: 1 / -1;
+  color: var(--oe-text-muted);
+  font-size: var(--oe-fs-xs);
+  overflow-wrap: anywhere;
+}
+.signed-flowsign-linkbox {
+  display: grid;
+  gap: var(--oe-space-1);
+  color: var(--oe-text-muted);
+}
+.signed-flowsign-linkbox input {
+  min-width: 0;
+  min-height: var(--oe-target);
+  padding: 0 var(--oe-space-2);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface-2);
+  color: var(--oe-text);
+  font-family: var(--oe-font-mono);
+  font-size: var(--oe-fs-xs);
+}
+
+@media (min-width: 900px) {
+  .signed-flowscreen { padding-bottom: var(--oe-space-6); }
+  .signed-flowscreen-layout { grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); }
+  .signed-flowscreen-side {
+    position: sticky;
+    top: var(--oe-space-4);
+    max-height: calc(100vh - var(--oe-space-6));
+    max-height: calc(100dvh - var(--oe-space-6));
+    overflow-y: auto;
+  }
+  /* The left column is as tall as the screen: whatever the step, the main button ends it, at the same place. When a
+     step is taller than the screen, the button stays at the bottom of the window until the column ends. */
+  .signed-flowscreen-main { min-height: calc(100vh - 220px); min-height: calc(100dvh - 220px); }
+  .signed-flowbar {
+    position: sticky;
+    bottom: 0;
+    margin-top: auto;
+    padding: var(--oe-space-3) 0;
+    border-top: 0;
+    background: var(--oe-bg);
+    display: flex;
+    justify-content: flex-end;
+  }
+  .signed-flowbar-primary { width: auto; min-width: 220px; max-width: 100%; }
+}

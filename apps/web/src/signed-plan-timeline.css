@@ -1,0 +1,109 @@
+/* Timeline of a signed plan (the SignedPlanTimeline component). Colours only through the --oe-… tokens of styles.css;
+   mobile first, nothing wider than the screen at 360 px: the axis scrolls sideways in its own frame. */
+
+.signed-timeline {
+  display: grid;
+  gap: var(--oe-space-3);
+  min-width: 0;
+  padding: var(--oe-space-4);
+  border: 1px solid var(--oe-border);
+  border-radius: var(--oe-radius-lg);
+  background: var(--oe-surface);
+  color: var(--oe-text);
+  font-size: var(--oe-fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.signed-timeline-title {
+  margin: 0;
+  font-size: var(--oe-fs-lg);
+}
+.signed-timeline-intro {
+  margin: 0;
+  color: var(--oe-text-muted);
+}
+.signed-timeline-subtitle {
+  margin: var(--oe-space-2) 0 0;
+  font-size: var(--oe-fs-md);
+}
+
+.signed-timeline-before,
+.signed-timeline-points,
+.signed-timeline-segments {
+  display: grid;
+  gap: var(--oe-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.signed-timeline-before-item,
+.signed-timeline-point-item,
+.signed-timeline-segment-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--oe-space-2);
+  min-width: 0;
+}
+.signed-timeline-range {
+  flex: 0 0 auto;
+  font-family: var(--oe-font-mono);
+  color: var(--oe-text-muted);
+}
+
+.signed-timeline-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  padding-top: var(--oe-space-2);
+}
+.signed-timeline-axis {
+  position: relative;
+  min-width: 480px;
+  height: 56px;
+}
+.signed-timeline-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: var(--oe-border);
+}
+.signed-timeline-segment {
+  position: absolute;
+  top: calc(50% - 4px);
+  height: 8px;
+  border-radius: var(--oe-radius-sm);
+  background: var(--oe-state-released);
+}
+.signed-timeline-segment.is-lost {
+  background: var(--oe-state-refunded);
+}
+.signed-timeline-point {
+  position: absolute;
+  top: 50%;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border: 2px solid var(--oe-text);
+  border-radius: 50%;
+  background: var(--oe-surface);
+  color: var(--oe-text);
+}
+.signed-timeline-point.is-done {
+  border-color: var(--oe-state-released);
+  color: var(--oe-state-released);
+}
+.signed-timeline-point.is-late {
+  border-color: var(--oe-state-refunded);
+  color: var(--oe-state-refunded);
+}
+.signed-timeline-point.is-now {
+  border-color: var(--oe-state-locked);
+  color: var(--oe-state-locked);
+}
+
+.signed-timeline-point-item.is-done .icon { color: var(--oe-state-released); }
+.signed-timeline-point-item.is-late .icon { color: var(--oe-state-refunded); }
+.signed-timeline-point-item.is-now .icon { color: var(--oe-state-locked); }

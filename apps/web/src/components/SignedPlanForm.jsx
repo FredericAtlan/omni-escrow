@@ -67,11 +67,11 @@ function stepPreview(step, penalty, decimals) {
 }
 
 const fieldId = (key) => `signed-${key.replace(/\./g, '-')}`;
-const ui = (id, message) => ({
-  id,
-  'aria-invalid': message ? 'true' : undefined,
-  'aria-describedby': message ? `${id}-error` : undefined,
-});
+/** Attributes of a field: its error (when shown) and the help paragraph that describes its group (hint id). */
+const ui = (id, message, hint) => {
+  const described = [hint, message ? `${id}-error` : null].filter(Boolean).join(' ');
+  return { id, 'aria-invalid': message ? 'true' : undefined, 'aria-describedby': described || undefined };
+};
 
 function Field({ id, label, message, children }) {
   return (
@@ -136,6 +136,13 @@ export default function SignedPlanForm({
   const canAddStep = steps.length < maxStepsFor(tranches);
   const escrowCount = steps.length * (1 + tranches);
 
+  // 'Load an example': a quick-test plan (Kitchen refit: 0.20, dates 3 and 10, 2 tranches of 5 % every 2 minutes) in the free fields; the parties and the escrow stay as they are.
+  const loadExample = () => onChange({
+    ...plan,
+    name: t('signed.form.example.name'),
+    steps: [{ label: t('signed.form.example.label'), amount: '0.20', plannedMinutes: 3, finalMinutes: 10 }],
+    penalty: { tranches: 2, percent: 5, everyMinutes: 2 },
+  });
   const partyInput = (role) => {
     const key = role;
     const message = messageFor(key);
@@ -151,7 +158,8 @@ export default function SignedPlanForm({
           readOnly={locked(key)}
           onChange={(e) => update({ [role]: e.target.value })}
           onBlur={() => touch(key)}
-          {...ui(id, message)}
+          placeholder={t('signed.form.ph.address')}
+          {...ui(id, message, 'signed-hint-parties')}
         />
         {locked(key) && <p className="signed-form-hint">{t('signed.form.locked')}</p>}
       </Field>
@@ -163,6 +171,9 @@ export default function SignedPlanForm({
       <header className="signed-form-head">
         <h2 className="signed-form-title">{propose ? t('signed.form.title.propose') : t('signed.form.title.draft')}</h2>
         <p className="signed-form-intro">{propose ? t('signed.form.intro.propose') : t('signed.form.intro.draft')}</p>
+        {!propose && (
+          <button type="button" className="signed-form-link" onClick={loadExample}>{t('signed.form.example')}</button>
+        )}
       </header>
 
       {globalMessages.length > 0 && (
@@ -180,14 +191,19 @@ export default function SignedPlanForm({
             readOnly={locked('name')}
             onChange={(e) => update({ name: e.target.value })}
             onBlur={() => touch('name')}
-            {...ui(fieldId('name'), messageFor('name'))}
+            placeholder={t('signed.form.ph.name')}
+            {...ui(fieldId('name'), messageFor('name'), 'signed-hint-name')}
           />
+          <p className="signed-form-hint" id="signed-hint-name">{t('signed.explain.hint.name')}</p>
         </Field>
 
         {PARTIES.map((role) => partyInput(role))}
       </div>
+      <p className="signed-form-hint" id="signed-hint-parties">{t('signed.explain.hint.parties')}</p>
 
       <section className="signed-form-section" aria-label={t('signed.form.steps')}>
+        <p className="signed-form-hint" id="signed-hint-step">{t('signed.explain.hint.step')}</p>
+        <p className="signed-form-hint" id="signed-hint-dates">{t('signed.explain.hint.dates')}</p>
         {steps.map((step, i) => {
           const pre = (part) => `step.${i}.${part}`;
           const planned = messageFor(pre('plannedMinutes'));
@@ -210,7 +226,8 @@ export default function SignedPlanForm({
                     value={step.label}
                     onChange={(e) => setStep(i, { label: e.target.value })}
                     onBlur={() => touch(pre('label'))}
-                    {...ui(fieldId(pre('label')), messageFor(pre('label')))}
+                    placeholder={t('signed.form.ph.label')}
+                    {...ui(fieldId(pre('label')), messageFor(pre('label')), 'signed-hint-step')}
                   />
                 </Field>
                 <Field id={fieldId(pre('amount'))} label={t('signed.form.step.amount', { symbol })} message={messageFor(pre('amount'))}>
@@ -221,7 +238,8 @@ export default function SignedPlanForm({
                     value={step.amount}
                     onChange={(e) => setStep(i, { amount: e.target.value })}
                     onBlur={() => touch(pre('amount'))}
-                    {...ui(fieldId(pre('amount')), messageFor(pre('amount')))}
+                    placeholder={t('signed.form.ph.amount')}
+                    {...ui(fieldId(pre('amount')), messageFor(pre('amount')), 'signed-hint-step')}
                   />
                 </Field>
                 <Field id={fieldId(pre('plannedMinutes'))} label={t('signed.form.step.planned')} message={planned}>
@@ -234,7 +252,8 @@ export default function SignedPlanForm({
                     value={step.plannedMinutes}
                     onChange={(e) => setStep(i, { plannedMinutes: numberValue(e.target.value) })}
                     onBlur={() => touch(pre('plannedMinutes'))}
-                    {...ui(fieldId(pre('plannedMinutes')), planned)}
+                    placeholder={t('signed.form.ph.planned')}
+                    {...ui(fieldId(pre('plannedMinutes')), planned, 'signed-hint-dates')}
                   />
                 </Field>
                 <Field id={fieldId(pre('finalMinutes'))} label={t('signed.form.step.final')} message={final}>
@@ -247,7 +266,8 @@ export default function SignedPlanForm({
                     value={step.finalMinutes}
                     onChange={(e) => setStep(i, { finalMinutes: numberValue(e.target.value) })}
                     onBlur={() => touch(pre('finalMinutes'))}
-                    {...ui(fieldId(pre('finalMinutes')), final)}
+                    placeholder={t('signed.form.ph.final')}
+                    {...ui(fieldId(pre('finalMinutes')), final, 'signed-hint-dates')}
                   />
                 </Field>
               </div>
@@ -268,7 +288,7 @@ export default function SignedPlanForm({
               value={tranches}
               onChange={(e) => setPenalty({ tranches: Number(e.target.value) })}
               onBlur={() => touch('penalty.tranches')}
-              {...ui(fieldId('penalty.tranches'), messageFor('penalty.tranches'))}
+              {...ui(fieldId('penalty.tranches'), messageFor('penalty.tranches'), 'signed-hint-penalty')}
             >
               {trancheOptions.map((k) => <option key={k} value={k}>{k}</option>)}
             </select>
@@ -285,7 +305,8 @@ export default function SignedPlanForm({
               value={plan.penalty.percent}
               onChange={(e) => setPenalty({ percent: numberValue(e.target.value) })}
               onBlur={() => touch('penalty.percent')}
-              {...ui(fieldId('penalty.percent'), messageFor('penalty.percent'))}
+              placeholder={t('signed.form.ph.percent')}
+              {...ui(fieldId('penalty.percent'), messageFor('penalty.percent'), 'signed-hint-penalty')}
             />
           </Field>
           <Field id={fieldId('penalty.everyMinutes')} label={t('signed.form.penalty.every')} message={messageFor('penalty.everyMinutes')}>
@@ -299,10 +320,12 @@ export default function SignedPlanForm({
               value={plan.penalty.everyMinutes}
               onChange={(e) => setPenalty({ everyMinutes: numberValue(e.target.value) })}
               onBlur={() => touch('penalty.everyMinutes')}
-              {...ui(fieldId('penalty.everyMinutes'), messageFor('penalty.everyMinutes'))}
+              placeholder={t('signed.form.ph.every')}
+              {...ui(fieldId('penalty.everyMinutes'), messageFor('penalty.everyMinutes'), 'signed-hint-penalty')}
             />
           </Field>
         </div>
+        <p className="signed-form-hint" id="signed-hint-penalty">{t('signed.explain.hint.penalty')}</p>
         {tranches === 0 && <p className="signed-form-hint">{t('signed.form.penalty.none')}</p>}
         <p className="signed-form-hint">{t('signed.form.limit', { steps: steps.length, parts: 1 + tranches })}</p>
       </section>
